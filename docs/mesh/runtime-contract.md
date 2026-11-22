@@ -121,7 +121,7 @@ gateway matrix phải được đối soát (mục 11). `X` = mọi method của
 | `product-detail-bff` | `/api/v1/storefront/products/**` | GET | `edge/traefik` | `storefront-queries-product-detail`; gateway matrix |
 | `checkout-service` | `/api/v1/checkout/preview`, `/api/v1/checkout/submit` | POST | `edge/traefik` | `gateway-routes-checkout` |
 | `checkout-service` | `/api/v1/checkout/submissions/*`, `/api/v1/checkout/previews/*/voucher-options` | GET | `edge/traefik` | `gateway-routes-checkout` |
-| `order-service` | `/api/v1/orders/**`, `/api/v1/admin/orders/**`, `/api/v1/order-operations/**`, `/api/v1/admin/order-operations/**` | X | `edge/traefik` | Order public OpenAPI v1 |
+| `order-service` | `/api/v1/orders/**`, `/api/v1/admin/orders/**`, `/api/v1/order-operations/**`, `/api/v1/admin/order-operations/**`, `/api/v1/payment-support-tickets/**`, `/api/v1/admin/payment-support-tickets/**` | X | `edge/traefik` | Order public OpenAPI v1 |
 | `order-service` | `/internal/v1/checkout-order-submissions` | POST | `ecommerce/checkout-service` | `checkout-creates-order` |
 | `order-service` | `/internal/v1/checkout-order-submissions/*` | GET | `ecommerce/checkout-service` | `checkout-creates-order` |
 | `order-service` | `/internal/v1/orders/*/financial-reconciliation-case` | GET | `ecommerce/finance-ops`, `ecommerce/accounting-ops` | `finance-ops-decides-order-financial-reconciliation` |

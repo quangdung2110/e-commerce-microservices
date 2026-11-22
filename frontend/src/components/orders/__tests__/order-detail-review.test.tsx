@@ -102,6 +102,8 @@ describe("OrderDetailContent — đánh giá sau mua", () => {
     await screen.findByText("Chi tiết đơn hàng");
     expect(reviewApi.listPending).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "Đánh giá sản phẩm" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Báo vấn đề thanh toán" }).getAttribute("href"))
+      .toBe("/orders/1000201/payment-support");
   });
 
   it("danh sách chờ đánh giá lỗi không làm hỏng chi tiết đơn", async () => {

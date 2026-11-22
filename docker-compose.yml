@@ -1001,13 +1001,13 @@ services:
     labels:
       - "traefik.enable=true"
       # Buyer + Admin surface (Order public OpenAPI v1); the gateway never retries a command.
-      - "traefik.http.routers.order.rule=PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`)"
+      - "traefik.http.routers.order.rule=PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`) || PathPrefix(`/api/v1/payment-support-tickets/`)"
       - "traefik.http.routers.order.entrypoints=web"
       - "traefik.http.routers.order.service=order-service"
       - "traefik.http.routers.order.priority=40"
       - "traefik.http.routers.order.middlewares=authenticated@file,rate-limit-api@file,compress@file"
       # Admin namespace: authenticated identity; Order itself requires role ADMIN.
-      - "traefik.http.routers.order-admin.rule=PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)"
+      - "traefik.http.routers.order-admin.rule=PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`) || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)"
       - "traefik.http.routers.order-admin.entrypoints=web"
       - "traefik.http.routers.order-admin.service=order-service"
       - "traefik.http.routers.order-admin.priority=40"

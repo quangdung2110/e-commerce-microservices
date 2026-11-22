@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   MapPin,
   Bell,
@@ -30,6 +31,7 @@ import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/orders", label: "Đơn hàng của tôi", icon: ShoppingBag },
+  { href: "/payment-support", label: "Hỗ trợ thanh toán", icon: LifeBuoy },
   { href: "/vouchers", label: "Ví voucher", icon: Ticket },
   { href: "/reviews", label: "Đánh giá của tôi", icon: Star },
   { href: "/notifications", label: "Thông báo", icon: Bell },

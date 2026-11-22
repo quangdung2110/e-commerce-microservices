@@ -3,6 +3,13 @@
 Chỉ ghi thay đổi có thể được provider hoặc consumer quan sát. Refactor nội bộ
 không cần xuất hiện ở đây.
 
+## 2026-11-22 (Hỗ trợ thanh toán)
+
+- Order HTTP v1.2.0 thêm API yêu cầu hỗ trợ thanh toán của người mua và Admin.
+  Người mua có thể gửi báo cáo khi chưa thấy đơn, theo dõi và bổ sung thông tin.
+  Admin có thể lọc, phản hồi và cập nhật trạng thái. Phiên bản yêu cầu bảo vệ
+  thao tác cập nhật Admin khi có trao đổi mới. [Hợp đồng Order HTTP](http/order/v1/openapi.yaml).
+
 ## 2026-10-22 (Auth internal request signature)
 
 - Auth internal HTTP v1.1.0: hai operation `/internal/v1/auth/**` bắt buộc thêm header `X-Service-Signature`

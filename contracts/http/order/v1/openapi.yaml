@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Order Service Public API
-  version: 1.1.1
+  version: 1.2.0
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -21,6 +21,8 @@ tags:
     description: Buyer payment-attempt requests and reads.
   - name: Buyer Returns
     description: Buyer one-shot return request and refund-case reads.
+  - name: Payment Support
+    description: Buyer and Admin access to merchant payment support conversations.
   - name: Admin Orders
     description: Privileged order reads and pre-dispatch lifecycle commands.
   - name: Operations
@@ -431,6 +433,169 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/payment-support-tickets:
+    get:
+      tags: [Payment Support]
+      operationId: listMyPaymentSupportTickets
+      summary: List payment support tickets owned by the current Buyer
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/PaymentSupportOrderFilter'
+        - $ref: '#/components/parameters/PaymentSupportStatusFilter'
+        - $ref: '#/components/parameters/PaymentSupportCursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Payment Support]
+      operationId: createMyPaymentSupportTicket
+      summary: Report a payment issue to merchant support
+      description: >-
+        Order is optional for CHARGED_NO_ORDER. When supplied, it must belong to
+        the authenticated Buyer and the captured (or active) payment transaction
+        is associated by the service when available.
+        The Idempotency-Key is scoped to the Buyer for the life of the ticket.
+        Concurrent submissions with the same key wait for the first committed
+        write. The same key and normalized payload replay the 201 receipt.
+        A different payload with that key returns 409. The ticket records a
+        support conversation and has no effect on order or payment state.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentSupportTicket' }
+      responses:
+        '201':
+          description: Ticket accepted and immediately available.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Location:
+              description: Buyer ticket resource.
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentSupportTicketCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PaymentSupportConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/payment-support-tickets/{ticket_id}:
+    get:
+      tags: [Payment Support]
+      operationId: getMyPaymentSupportTicket
+      summary: Read the current Buyer’s ticket and conversation
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/PaymentSupportTicketId'
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/payment-support-tickets/{ticket_id}/messages:
+    post:
+      tags: [Payment Support]
+      operationId: addMyPaymentSupportMessage
+      summary: Add a Buyer message to their payment support conversation
+      description: >-
+        A new message reopens a RESOLVED ticket as OPEN. Keys are scoped to the
+        Buyer and ticket and retained for the life of the ticket. Concurrent
+        requests wait on the ticket write lock. A matching replay returns the
+        original receipt and a different payload with that key returns 409.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/PaymentSupportTicketId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentSupportBuyerMessage' }
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportUpdated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PaymentSupportConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/admin/payment-support-tickets:
+    get:
+      tags: [Payment Support]
+      operationId: listPaymentSupportTicketsAsAdmin
+      summary: List merchant payment support tickets as an Admin
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/PaymentSupportOrderFilter'
+        - $ref: '#/components/parameters/PaymentSupportStatusFilter'
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/PaymentSupportCategory' }
+        - $ref: '#/components/parameters/PaymentSupportCursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/admin/payment-support-tickets/{ticket_id}:
+    get:
+      tags: [Payment Support]
+      operationId: getPaymentSupportTicketAsAdmin
+      summary: Inspect a payment support ticket as an Admin
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/PaymentSupportTicketId'
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/admin/payment-support-tickets/{ticket_id}/updates:
+    post:
+      tags: [Payment Support]
+      operationId: updatePaymentSupportTicketAsAdmin
+      summary: Reply to a payment support ticket or change its status as an Admin
+      description: >-
+        Appends a Buyer-visible activity entry and applies the optional status
+        atomically. OPEN and IN_PROGRESS can both be used to reopen a RESOLVED
+        ticket. An Admin must provide the current expected_version for a new
+        update. Keys are scoped to the Admin and ticket and are retained for the
+        life of the ticket. Concurrent updates wait on the ticket write lock.
+        A matching key and payload replay the original receipt even after a
+        later update. A different payload with that key or a stale version on
+        a new update returns 409.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/PaymentSupportTicketId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentSupportAdminUpdate' }
+      responses:
+        '200': { $ref: '#/components/responses/PaymentSupportUpdated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PaymentSupportConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     gatewayIdentity:
@@ -454,6 +619,24 @@ components:
       required: true
       description: Same key and canonical payload replay; different payload returns 409.
       schema: { type: string, minLength: 16, maxLength: 128 }
+    PaymentSupportTicketId:
+      name: ticket_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PaymentSupportOrderFilter:
+      name: order_id
+      in: query
+      schema: { $ref: '#/components/schemas/OrderId' }
+    PaymentSupportStatusFilter:
+      name: status
+      in: query
+      schema: { $ref: '#/components/schemas/PaymentSupportStatus' }
+    PaymentSupportCursor:
+      name: cursor
+      in: query
+      description: Use the opaque next_cursor from the previous page with the same filters.
+      schema: { type: string, minLength: 1, maxLength: 128 }
     OrderId:
       name: order_id
       in: path
@@ -1144,7 +1327,144 @@ components:
               terminal_scope_state: { type: 'null' }
               finalized_at: { type: 'null' }
 
+    PaymentSupportCategory:
+      type: string
+      enum: [DUPLICATE_CHARGE, CHARGED_NO_ORDER, REFUND_NOT_RECEIVED, OTHER]
+    PaymentSupportStatus:
+      type: string
+      enum: [OPEN, IN_PROGRESS, RESOLVED]
+    PaymentSupportText:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: Plain text with at least one non-whitespace character.
+    CreatePaymentSupportTicket:
+      type: object
+      additionalProperties: false
+      required: [category, description]
+      properties:
+        order_id:
+          anyOf:
+            - $ref: '#/components/schemas/OrderId'
+            - type: 'null'
+          description: Required for categories other than CHARGED_NO_ORDER.
+        category: { $ref: '#/components/schemas/PaymentSupportCategory' }
+        description: { $ref: '#/components/schemas/PaymentSupportText' }
+    PaymentSupportBuyerMessage:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { $ref: '#/components/schemas/PaymentSupportText' }
+    PaymentSupportAdminUpdate:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      description: At least one of a reply and a change from the current status is required.
+      properties:
+        expected_version: { type: integer, minimum: 1, maximum: 2147483647 }
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/PaymentSupportStatus'
+            - type: 'null'
+        message:
+          anyOf:
+            - $ref: '#/components/schemas/PaymentSupportText'
+            - type: 'null'
+    PaymentSupportTicketCreated:
+      type: object
+      additionalProperties: false
+      required: [ticket_id]
+      properties:
+        ticket_id: { type: string, format: uuid }
+    PaymentSupportUpdateReceipt:
+      type: object
+      additionalProperties: false
+      required: [ticket_id, version, status]
+      properties:
+        ticket_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 2 }
+        status: { $ref: '#/components/schemas/PaymentSupportStatus' }
+    PaymentSupportTicketSummary:
+      type: object
+      additionalProperties: false
+      required: [ticket_id, buyer_id, order_id, order_code, category, status, created_at, updated_at]
+      properties:
+        ticket_id: { type: string, format: uuid }
+        buyer_id: { type: string, format: uuid }
+        order_id:
+          anyOf:
+            - $ref: '#/components/schemas/OrderId'
+            - type: 'null'
+        order_code: { type: [string, 'null'], maxLength: 32 }
+        category: { $ref: '#/components/schemas/PaymentSupportCategory' }
+        status: { $ref: '#/components/schemas/PaymentSupportStatus' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PaymentSupportTicketPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PaymentSupportTicketSummary' }
+        next_cursor: { type: [string, 'null'] }
+    PaymentSupportTicketDetail:
+      type: object
+      additionalProperties: false
+      required: [ticket, payment_transaction_id, description, version, updates]
+      properties:
+        ticket: { $ref: '#/components/schemas/PaymentSupportTicketSummary' }
+        payment_transaction_id: { type: [string, 'null'], maxLength: 120 }
+        description: { $ref: '#/components/schemas/PaymentSupportText' }
+        version: { type: integer, minimum: 1 }
+        updates:
+          type: array
+          description: Conversation activity in ascending version order.
+          items: { $ref: '#/components/schemas/PaymentSupportTicketUpdate' }
+    PaymentSupportTicketUpdate:
+      type: object
+      additionalProperties: false
+      required: [version, author, message, previous_status, status, created_at]
+      properties:
+        version: { type: integer, minimum: 2 }
+        author: { type: string, enum: [BUYER, ADMIN] }
+        message:
+          anyOf:
+            - $ref: '#/components/schemas/PaymentSupportText'
+            - type: 'null'
+        previous_status: { $ref: '#/components/schemas/PaymentSupportStatus' }
+        status: { $ref: '#/components/schemas/PaymentSupportStatus' }
+        created_at: { type: string, format: date-time }
+
   responses:
+    PaymentSupportPage:
+      description: Tickets ordered by creation time and ticket ID descending.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PaymentSupportTicketPage' }
+    PaymentSupportDetail:
+      description: Current ticket, linked order payment, and visible conversation.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PaymentSupportTicketDetail' }
+    PaymentSupportUpdated:
+      description: Completed support update and its resulting version.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PaymentSupportUpdateReceipt' }
+    PaymentSupportConflict:
+      description: IDEMPOTENCY_KEY_REUSED or STALE_PAYMENT_SUPPORT_VERSION.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     BadRequest:
       description: Malformed input, invalid cursor, range, or header.
       content:

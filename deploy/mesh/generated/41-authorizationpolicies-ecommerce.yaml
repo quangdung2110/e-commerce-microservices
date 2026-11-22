@@ -491,10 +491,14 @@ spec:
         - /api/v1/admin/order-operations/*
         - /api/v1/admin/orders
         - /api/v1/admin/orders/*
+        - /api/v1/admin/payment-support-tickets
+        - /api/v1/admin/payment-support-tickets/*
         - /api/v1/order-operations
         - /api/v1/order-operations/*
         - /api/v1/orders
         - /api/v1/orders/*
+        - /api/v1/payment-support-tickets
+        - /api/v1/payment-support-tickets/*
         ports:
         - '8080'
   - from:
