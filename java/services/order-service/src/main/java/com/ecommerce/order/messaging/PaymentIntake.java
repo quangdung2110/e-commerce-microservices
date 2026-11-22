@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 
 /**
  * order-payment-consumer (WF-ORDER-005): validates each Payment v2 fact against the
- * persisted attempt/refund mapping and the per-transaction financial version, then
+ * persisted attempt/refund mapping and the version of the affected financial entity, then
  * atomically writes the durable inbox and the workflow message (INV-ORD-018/027). It never
  * changes the master FSM and never calls Temporal. Disputes only touch reconciliation.
  */
@@ -115,7 +115,7 @@ public class PaymentIntake {
         });
     }
 
-    /** Re-routes a parked fact (PENDING_IDENTITY_BIND) inside the caller's transaction. */
+    /** Re-routes a parked or recoverable legacy fact inside the caller's transaction. */
     public void reprocess(InboxStore.InboxRow row) {
         CloudEvent event = CloudEvent.parse(json.mapper(), row.payloadJson());
         if (event == null || row.orderId() == null) {
@@ -203,7 +203,8 @@ public class PaymentIntake {
             }
             return "REJECTED:ATTEMPT_MISMATCH";
         }
-        if (!attempts.advanceVersion(txn, data.path("financial_state_version").asLong())) {
+        if (!attempts.acceptFinancialVersion(orderId, txn, "transaction", txn,
+                data.path("financial_state_version").asLong())) {
             return "REJECTED:STALE_FINANCIAL_VERSION";
         }
         if ("SUCCESS".equals(result) && (order.status() == OrderStatus.CANCELLED
@@ -241,6 +242,9 @@ public class PaymentIntake {
         if (found.isEmpty() || order.capturedTransactionId() == null || !order.capturedTransactionId().equals(txn)) {
             return "REJECTED:NO_MATCHING_REFUND_CASE";
         }
+        if (!matchesAttempt(orderId, txn, data)) {
+            return "REJECTED:ATTEMPT_MISMATCH";
+        }
         RefundStore.CaseRow refundCase = found.get();
         String refundTxn = data.path("refund_transaction_id").asText();
         if (refundCase.refundTransactionId() == null) {
@@ -253,7 +257,8 @@ public class PaymentIntake {
         if (amount != refundCase.amountLockedMinor() || !"VND".equals(data.path("refund_amount").path("currency").asText())) {
             return "REJECTED:REFUND_AMOUNT_MISMATCH";
         }
-        if (!attempts.advanceVersion(txn, data.path("financial_state_version").asLong())) {
+        if (!attempts.acceptFinancialVersion(orderId, txn, "refund", refundTxn,
+                data.path("financial_state_version").asLong())) {
             return "REJECTED:STALE_FINANCIAL_VERSION";
         }
         String result = switch (event.type().split("\\.")[4]) {
@@ -285,10 +290,18 @@ public class PaymentIntake {
             anomaly(order, txn, "DISPUTE_ON_UNCAPTURED_TRANSACTION", event);
             return "APPLIED";
         }
-        if (!attempts.advanceVersion(txn, data.path("financial_state_version").asLong())) {
-            return "REJECTED:STALE_FINANCIAL_VERSION";
+        if (!matchesAttempt(orderId, txn, data)) {
+            return "REJECTED:ATTEMPT_MISMATCH";
+        }
+        JsonNode amount = data.path("dispute_amount");
+        if (amount.path("amount_minor").asLong(-1) < 0 || !"VND".equals(amount.path("currency").asText())) {
+            return "REJECTED:INVALID_DISPUTE_AMOUNT";
         }
         String dispute = data.path("dispute_transaction_id").asText();
+        if (!attempts.acceptFinancialVersion(orderId, txn, "dispute", dispute,
+                data.path("financial_state_version").asLong())) {
+            return "REJECTED:STALE_FINANCIAL_VERSION";
+        }
         String kind = event.type().split("\\.")[4];
         reconciliation.open(orderId, ObligationType.PAYMENT_DISPUTE, dispute, "DISPUTE_" + kind.toUpperCase(),
                 List.of(new ReconciliationLedger.Evidence("PAYMENT_RECONCILIATION",
@@ -296,6 +309,12 @@ public class PaymentIntake {
                         digest(event), data.path("financial_state_version").asLong(), json.write(data))));
         meters.counter("order.payment.dispute", "kind", kind).increment();
         return "APPLIED";
+    }
+
+    private boolean matchesAttempt(long orderId, String txn, JsonNode data) {
+        return attempts.findByTransaction(txn)
+                .filter(row -> row.orderId() == orderId && row.attemptNumber() == data.path("payment_attempt_number").asInt())
+                .isPresent();
     }
 
     private void anomaly(OrderRow order, String txn, String detail, CloudEvent event) {

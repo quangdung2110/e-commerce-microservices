@@ -1,5 +1,6 @@
 package com.ecommerce.order.support;
 
+import com.ecommerce.order.client.Gateways;
 import com.ecommerce.order.messaging.FulfillmentIntake;
 import com.ecommerce.order.messaging.InspectionIntake;
 import com.ecommerce.order.messaging.PaymentIntake;
@@ -94,6 +95,8 @@ public abstract class AbstractIntegrationTest {
     protected TestWorkflowEnvironment temporal;
     @MockitoSpyBean
     protected OrderActivitiesImpl orderActivities;
+    @MockitoSpyBean(name = "fakePayment")
+    protected Gateways.Payment fakePayment;
     @Autowired
     protected PaymentIntake payments;
     @Autowired

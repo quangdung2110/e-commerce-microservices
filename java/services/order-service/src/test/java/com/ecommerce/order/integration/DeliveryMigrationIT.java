@@ -57,7 +57,7 @@ class DeliveryMigrationIT {
                         """, submissionToken, UUID.randomUUID(), "a".repeat(64));
 
                 Flyway flyway = Flyway.configure().dataSource(url, user, password).schemas(schema)
-                        .defaultSchema(schema).load();
+                        .defaultSchema(schema).target("3").load();
                 assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2); // V2 fulfilment + V3 notification trigger.
                 flyway.validate();
                 assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");

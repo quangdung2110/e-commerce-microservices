@@ -373,9 +373,9 @@ Ví dụ `REFUND_REVERSED`:
    cùng transaction với mutation.
 2. Validate `order_id` thuộc mình, `payment_transaction_id`/`payment_attempt_number`
    khớp `order_payment_attempts`, `amount.currency=VND`, amount khớp snapshot.
-3. `financial_state_version` phải > `last_financial_state_version` của **cùng**
-   transaction; nhỏ hơn/bằng → bỏ qua (đã xử lý hoặc out-of-order); không so sánh
-   giữa hai attempt.
+3. `financial_state_version` phải lớn hơn version đã nhận của cùng payment, refund
+   hoặc dispute entity. Trong cùng payment transaction, mỗi version được chấp nhận
+   một lần. Payment vẫn cấp version tăng dần trên toàn bộ payment transaction.
 4. Không suy luận: `PAYMENT_FAILED/EXPIRED/CANCELED` cho attempt không active → ghi
    nhận, không đổi trạng thái đơn; `PAYMENT_SUCCESS` cho attempt không active hoặc
    khi đã có capture → financial reconciliation, không thay `captured_payment_transaction_id`.

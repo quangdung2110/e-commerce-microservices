@@ -331,7 +331,7 @@ budget khi customer refund và không cho phép suy diễn/ghi lại wallet stat
 | `payment_transaction_id` | `VARCHAR(120) UNIQUE` | Identity bất biến do Payment trả. |
 | `amount_minor`, `currency` | `BIGINT`, `VARCHAR(3)` | Snapshot canonical `VND`; phải khớp order pricing snapshot và Payment event. |
 | `terminal_status` | `VARCHAR(32)` nullable | `NULL` maps to public `PENDING` after transaction identity is bound; otherwise `FAILED/EXPIRED/CANCELED/SUCCESS`. Initiation/unknown-create progress lives on `order_operations`, not an invented attempt state. Chỉ `FAILED` có thể mở attempt sau dưới deadline/hold guards. |
-| `last_financial_state_version` | `BIGINT NOT NULL DEFAULT 0` | Monotonic per **payment transaction**, không so sánh version giữa hai attempt khác nhau. |
+| `last_financial_state_version` | `BIGINT NOT NULL DEFAULT 0` | Max version của các financial fact đã nhận cho payment transaction, dùng để audit. |
 | `operation_id` | `UUID` nullable | Operation `PAYMENT_ATTEMPT` đã tạo attempt; durable replay scope (principal/type/key + digest) nằm trên `order_operations`, không dựa Redis TTL ([ADR-020 §19](./decisions/ADR-020-release-1-implementation-clarifications.md)) |
 | `terminal_reason_code` | `VARCHAR(64)` nullable | `error_code`/`reason_code` của fact terminal |
 | `created_at`, `resolved_at` | `TIMESTAMPTZ` | Bắt buộc để phục vụ PaymentAttempt API và audit deadline/race |
@@ -352,6 +352,11 @@ active trên `orders`. Matching `PAYMENT_SUCCESS` atomically sets
 second capture, is parked into financial reconciliation; it never silently replaces the
 captured identity. Chỉ `FAILED` trước `orders.payment_deadline_at` và khi resource holds
 chưa cleanup mới cho next attempt; `EXPIRED/CANCELED` không mở retry ở Order Release 1.
+
+`order_accepted_payment_facts` tra version từ các inbox fact đã được route hoặc apply theo
+`payment_transaction_id`, `refund_transaction_id` hoặc `dispute_transaction_id` tương ứng.
+Trong cùng payment transaction, mỗi version chỉ được chấp nhận một lần. Inbox phải giữ
+các fact đã chấp nhận để Order tra version khi replay và sau khi nâng cấp từ V3.
 
 ### 3.6. `order_refund_cases` và `order_refund_case_lines`
 

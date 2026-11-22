@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Replays Payment facts parked {@code PENDING_IDENTITY_BIND} once Order has bound the
- * transaction identity returned by its own HTTP command (WF-ORDER-008, data.md §3.6).
+ * Replays Payment facts after Order has bound the command's transaction identity. Also
+ * retries terminal refund facts suppressed by the legacy shared watermark (WF-ORDER-008).
  */
 @Component
 public class InboxReplayer {
@@ -28,7 +28,7 @@ public class InboxReplayer {
     public void replayIdentityBind(long orderId) {
         tx.executeWithoutResult(s -> {
             orders.lock(orderId);
-            for (InboxStore.InboxRow row : inbox.lockParked(orderId, "PENDING_IDENTITY_BIND")) {
+            for (InboxStore.InboxRow row : inbox.lockReplayablePaymentFacts(orderId)) {
                 payments.reprocess(row);
             }
         });

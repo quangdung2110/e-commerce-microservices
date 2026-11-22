@@ -89,7 +89,7 @@ không thay thế invariants trong PostgreSQL.
 | `INV-ORD-015` | Mỗi selected `order_line_id` dùng đúng full original quantity; refund amount bằng tổng immutable `net_amount_minor` của selected lines sau largest-remainder discount allocation | Case-line net snapshot + calculation lúc checkout/lock | `INVALID_REFUND_SCOPE` |
 | `INV-ORD-016` | Không tính lại discount/Promotion khi refund; inspection FAIL không chặn Payment command | Workflow boundary + locked amount | Không gọi Promotion; gọi Payment sau completion fact |
 | `INV-ORD-017` | Automatic admin force refund bị cấm nếu Inventory không thể release tất cả committed lines trước dispatch trong một transaction | Inventory response evidence | `ADMIN_REFUND_REQUIRES_ALL_UNDISPATCHED` |
-| `INV-ORD-018` | Payment fact phải khớp mapped attempt, order, amount, currency và financial version per transaction; consumer inbox durable | `order_payment_attempts` + inbox/version guard in same transaction | Stale/mismatched event rejected to reconciliation |
+| `INV-ORD-018` | Payment fact phải khớp mapped attempt, order, amount, currency và financial version của entity tương ứng | `order_payment_attempts` + durable inbox/version guard in same transaction | Stale/mismatched event rejected to reconciliation |
 | `INV-ORD-019` | Sau Payment financial watermark, active Saga chỉ forward-repair; không Inventory rollback hay Promotion `CANCEL_FINAL` | Master recovery state + remote-command checkpoint | `FINANCIAL_RECONCILIATION_REQUIRED`, never business rollback |
 | `INV-ORD-020` | Admin rejected pre-dispatch release không được tạo/refuse lifetime refund case | Durable admin attempt separate from refund case | Attempt terminal no-op; Buyer guard/case remains available |
 | `INV-ORD-022` | Chỉ một captured transaction được refund; chỉ durable `FAILED` fact có thể mở attempt kế tiếp dưới `INV-ORD-028` | Attempt mapping + immutable captured ID | Second/foreign capture → reconciliation |
@@ -179,8 +179,8 @@ and unselected lines.
 ### 5.4. Payment attempt lifecycle
 
 Order persists a numbered attempt before it exposes Payment client data. Retry init/cancel
-always targets the same `payment_transaction_id`; `financial_state_version` only orders
-facts from that transaction. Release 1 only permits a next attempt after `FAILED`, trước
+targets the same `payment_transaction_id`. Order compares `financial_state_version` within
+the affected payment, refund or dispute entity. Release 1 only permits a next attempt after `FAILED`, trước
 immutable order payment deadline và khi Inventory/Promotion holds vẫn được giữ.
 `EXPIRED` hoặc proven `CANCELED` đi cancellation cleanup và không retry-eligible.
 `PAYMENT_SUCCESS` atomically freezes

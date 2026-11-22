@@ -318,7 +318,8 @@ order còn active và quarantine mọi success mâu thuẫn với terminal non-c
 namespaced CloudEvents `type` trong Payment AsyncAPI v2. Before accepting/routing it validates
 full structured CloudEvent, `dataschema`, `(source,id)`, `order_id`, a persisted
 `payment_attempt_number`/transaction mapping, VND amount, currency and monotonic
-`financial_state_version` **per transaction**; then inserts a durable inbox record và
+`financial_state_version` **per financial entity** (`payment_transaction_id`,
+`refund_transaction_id` hoặc `dispute_transaction_id`); then inserts a durable inbox record và
 durable workflow message trong cùng local transaction với routing checkpoint. Kafka ACK
 sau commit này; dispatcher dùng `SignalWithStart`, workflow dedup theo
 `message_id=scope(source,event_id,target_workflow_id,message_type)`. Raw event ID alone
@@ -343,6 +344,12 @@ re-reserve Inventory hay tạo refund.
 master into `RETURN_REQUESTED` with `payment_status=REFUND_FAILED` and case
 `MANUAL_VERIFICATION_REQUIRED`; it never publishes an unconsumed failure event or creates another
 refund transaction.
+
+Một refund fact đến trước khi bind refund ID được park và replay. Version của dispute
+có thể cao hơn mà refund vẫn được route. Reconciler còn phục hồi refund terminal đã bị
+từ chối `STALE_FINANCIAL_VERSION` bởi guard cũ nếu có fact mới hơn từ entity khác và kết
+quả refund mới nhất khớp case hiện tại, không có dữ liệu mâu thuẫn. Nếu version mới nhất
+là reversal, reconciler route reversal và giữ success cũ trong inbox để audit.
 
 **Dispute events:** all five `DISPUTE_*` types attach/update a typed `PAYMENT_DISPUTE`
 obligation dưới durable reconciliation case envelope, với dispute identity,

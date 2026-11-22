@@ -1,11 +1,15 @@
 package com.ecommerce.order.integration;
 
+import com.ecommerce.order.client.RemoteResult;
+import com.ecommerce.order.messaging.PaymentIntake;
 import com.ecommerce.order.support.AbstractIntegrationTest;
 import com.ecommerce.order.support.ContractSchemas;
 import com.ecommerce.order.support.Fixtures;
 import com.ecommerce.order.workflow.WorkflowNames;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.time.Duration;
@@ -16,8 +20,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -102,6 +108,148 @@ class RefundFlowIT extends AbstractIntegrationTest {
         ContractSchemas.assertComponent(ContractSchemas.PUBLIC, "RefundCase", refundCase.body());
         ContractSchemas.assertComponent(ContractSchemas.PUBLIC, "OrderDetail",
                 buyerGet("/api/v1/orders/" + orderId, placed.user()).body());
+    }
+
+    @Test
+    void parkedRefundSurvivesInterleavedDisputesAndRejectsOnlyStaleRefundResults() throws Exception {
+        Placed placed = completed();
+        long orderId = placed.orderId();
+        String txn = activeTxn(orderId);
+        Response accepted = returnAC(placed);
+        assertThat(accepted.status()).isEqualTo(202);
+        String operationId = accepted.body().path("operation_id").asText();
+        awaitCase(orderId, "WAITING_INVENTORY_SCOPE_INSPECTION");
+
+        CountDownLatch paymentAccepted = new CountDownLatch(1);
+        CountDownLatch releaseReceipt = new CountDownLatch(1);
+        AtomicReference<String> refundTxn = new AtomicReference<>();
+        doAnswer(invocation -> {
+            RemoteResult result = (RemoteResult) invocation.callRealMethod();
+            refundTxn.set(result.body().path("refund_transaction_id").asText());
+            paymentAccepted.countDown();
+            if (!releaseReceipt.await(25, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Test did not release the Payment refund receipt");
+            }
+            return result;
+        }).when(fakePayment).refund(eq(txn), anyString(), anyString(),
+                argThat(body -> body != null && Long.toString(orderId).equals(body.path("order_id").asText())));
+
+        String disputeA = "DSP_00000000000000000000000001";
+        String disputeB = "DSP_00000000000000000000000002";
+        String success;
+        try {
+            inspectionCompleted(orderId, new long[][]{{placed.lines().get(0), 2, 2}, {placed.lines().get(2), 3, 3}});
+            assertThat(paymentAccepted.await(15, TimeUnit.SECONDS)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT refund_transaction_id FROM order_refund_cases WHERE order_id = ?",
+                    String.class, orderId)).isNull();
+            success = refundFact(placed, txn, refundTxn.get(), "refund.succeeded", 1015);
+            assertThat(deliverPaymentFact(orderId, success)).isEqualTo("PENDING_IDENTITY_BIND");
+            assertThat(deliverPaymentFact(orderId, disputeFact(orderId, txn, disputeA, "dispute.opened", 1020)))
+                    .isEqualTo("APPLIED");
+        } finally {
+            releaseReceipt.countDown();
+        }
+
+        awaitStatus(orderId, "REFUNDED");
+        await("scope closed", () -> "COMPLETED".equals(finalization(orderId)));
+        await("operation succeeded", () -> "SUCCEEDED".equals(operationStatus(operationId)));
+        assertThat(deliverPaymentFact(orderId, success)).isEqualTo("ROUTED");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM order_workflow_messages WHERE order_id = ? AND message_type = 'REFUND_RESULT'
+                  AND payload->>'result' = 'SUCCEEDED'
+                """, Integer.class, orderId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT last_financial_state_version FROM order_payment_attempts WHERE payment_transaction_id = ?
+                """, Long.class, txn)).isEqualTo(1020L);
+        assertThat(deliverPaymentFact(orderId, disputeFact(orderId, txn, disputeB, "dispute.opened", 1018)))
+                .isEqualTo("APPLIED");
+        assertThat(deliverPaymentFact(orderId, disputeFact(orderId, txn, disputeA, "dispute.lost", 1019)))
+                .isEqualTo("REJECTED:STALE_FINANCIAL_VERSION");
+        assertThat(deliverPaymentFact(orderId, disputeFact(orderId, txn, disputeB, "dispute.lost", 1020)))
+                .isEqualTo("REJECTED:STALE_FINANCIAL_VERSION");
+        assertThat(reconciliationCase(orderId).path("obligations")).hasSize(2);
+
+        assertThat(deliverPaymentFact(orderId, refundFact(placed, txn, refundTxn.get(), "refund.reversed", 1016)))
+                .isEqualTo("ROUTED");
+        awaitCase(orderId, "MANUAL_VERIFICATION_REQUIRED");
+        assertThat(order(orderId).get("payment_status")).isEqualTo("REFUND_FAILED");
+        assertThat(deliverPaymentFact(orderId, refundFact(placed, txn, refundTxn.get(), "refund.failed", 1014)))
+                .isEqualTo("REJECTED:STALE_FINANCIAL_VERSION");
+        assertThat(fakes.callsFor(orderId).stream().filter(call -> call.startsWith("payment.refund"))).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reconcilerRecoversTheLatestLegacyRefundResult(boolean hasReversal) throws Exception {
+        Placed placed = completed();
+        long orderId = placed.orderId();
+        String txn = activeTxn(orderId);
+        Response accepted = returnAC(placed);
+        assertThat(accepted.status()).isEqualTo(202);
+        String operationId = accepted.body().path("operation_id").asText();
+        awaitCase(orderId, "WAITING_INVENTORY_SCOPE_INSPECTION");
+        inspectionCompleted(orderId, new long[][]{{placed.lines().get(0), 2, 2}, {placed.lines().get(2), 3, 3}});
+        await("refund bound", () -> jdbc.queryForObject(
+                "SELECT refund_transaction_id FROM order_refund_cases WHERE order_id = ?", String.class, orderId) != null);
+        String refundTxn = jdbc.queryForObject(
+                "SELECT refund_transaction_id FROM order_refund_cases WHERE order_id = ?", String.class, orderId);
+        assertThat(deliverPaymentFact(orderId, disputeFact(orderId, txn, "DSP_00000000000000000000000003",
+                "dispute.opened", 2020))).isEqualTo("APPLIED");
+        String success = refundFact(placed, txn, refundTxn, "refund.succeeded", 2015);
+        String reversal = refundFact(placed, txn, refundTxn, "refund.reversed", 2016);
+        insertLegacyRejectedFact(orderId, txn, success);
+        if (hasReversal) {
+            insertLegacyRejectedFact(orderId, txn, reversal);
+        }
+
+        reconcilers.reconcileOnce();
+        if (hasReversal) {
+            awaitCase(orderId, "MANUAL_VERIFICATION_REQUIRED");
+            assertThat(deliverPaymentFact(orderId, reversal)).isEqualTo("ROUTED");
+            assertThat(deliverPaymentFact(orderId, success)).isEqualTo("REJECTED:STALE_FINANCIAL_VERSION");
+            assertThat(orderStatus(orderId)).isEqualTo("RETURN_REQUESTED");
+            assertThat(order(orderId).get("payment_status")).isEqualTo("REFUND_FAILED");
+            assertThat(notificationTemplates(orderId)).doesNotContain("ORDER_REFUNDED");
+            assertThat(obligation(reconciliationCase(orderId), "REFUND_REVERSAL")).isNotNull();
+        } else {
+            awaitStatus(orderId, "REFUNDED");
+            await("operation succeeded", () -> "SUCCEEDED".equals(operationStatus(operationId)));
+            assertThat(deliverPaymentFact(orderId, success)).isEqualTo("ROUTED");
+            assertThat(notificationTemplates(orderId)).containsOnlyOnce("ORDER_REFUNDED");
+        }
+        reconcilers.reconcileOnce();
+        assertThat(fakes.callsFor(orderId).stream().filter(call -> call.startsWith("payment.refund"))).hasSize(1);
+    }
+
+    private String refundFact(Placed placed, String txn, String refundTxn, String kind, long version) throws Exception {
+        return paymentEvent(placed.orderId(), kind, txn, 1, 0, Map.of(
+                "refund_transaction_id", refundTxn, "financial_state_version", version,
+                "refund_amount", Map.of("amount_minor", expectedRefund(placed.orderId(), placed.lines()), "currency", "VND"),
+                "reason_code", "REFUND_REVERSED_BY_PROVIDER"));
+    }
+
+    private String disputeFact(long orderId, String txn, String disputeTxn, String kind, long version) throws Exception {
+        return paymentEvent(orderId, kind, txn, 1, 0, Map.of(
+                "dispute_transaction_id", disputeTxn, "financial_state_version", version,
+                "dispute_amount", Map.of("amount_minor", 100_000, "currency", "VND")));
+    }
+
+    private String deliverPaymentFact(long orderId, String event) throws Exception {
+        payments.handle(Long.toString(orderId), event);
+        return jdbc.queryForObject("""
+                SELECT status || COALESCE(':' || reject_reason, '') FROM order_consumed_events
+                WHERE source = ? AND event_id = ?
+                """, String.class, PaymentIntake.SOURCE, mapper.readTree(event).path("id").asText());
+    }
+
+    private void insertLegacyRejectedFact(long orderId, String txn, String event) throws Exception {
+        JsonNode parsed = mapper.readTree(event);
+        jdbc.update("""
+                INSERT INTO order_consumed_events (source, event_id, event_type, order_id, stream_id, source_revision,
+                    payload_sha256, payload, status, reject_reason, received_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), 'REJECTED', 'STALE_FINANCIAL_VERSION', NOW() - INTERVAL '1 minute')
+                """, PaymentIntake.SOURCE, parsed.path("id").asText(), parsed.path("type").asText(), orderId, txn,
+                parsed.path("data").path("financial_state_version").asLong(), "a".repeat(64), event);
     }
 
     @Test

@@ -86,20 +86,29 @@ public class InboxStore {
                 .addValue("status", status).addValue("reason", reason));
     }
 
-    /** Parked rows for one order in arrival order, locked for replay. */
-    public List<InboxRow> lockParked(long orderId, String status) {
+    /** Parked and recoverable legacy Payment facts for one locked order, in arrival order. */
+    public List<InboxRow> lockReplayablePaymentFacts(long orderId) {
         return jdbc.query("""
-                SELECT * FROM order_consumed_events WHERE order_id = :order AND status = :status
-                ORDER BY received_at FOR UPDATE SKIP LOCKED
-                """, Map.of("order", orderId, "status", status), ROW);
+                SELECT e.* FROM order_consumed_events e
+                WHERE e.order_id = :order AND e.source = '/services/payment'
+                  AND (e.status = 'PENDING_IDENTITY_BIND' OR (e.status = 'REJECTED' AND e.event_id IN (
+                      SELECT event_id FROM order_recoverable_refund_facts WHERE order_id = :order
+                  )))
+                ORDER BY e.received_at, e.event_id FOR UPDATE OF e SKIP LOCKED
+                """, Map.of("order", orderId), ROW);
     }
 
-    /** Orders with parked work older than the given age, for the convergence reconciler. */
-    public List<Long> ordersWithParked(String status, int limit) {
+    /** Orders with Payment inbox work old enough for the convergence reconciler. */
+    public List<Long> ordersWithReplayablePaymentFacts(int limit) {
         return jdbc.query("""
-                SELECT DISTINCT order_id FROM order_consumed_events
-                WHERE status = :status AND order_id IS NOT NULL AND received_at < NOW() - INTERVAL '30 seconds'
-                LIMIT :limit
-                """, Map.of("status", status, "limit", limit), (rs, i) -> rs.getLong(1));
+                (SELECT DISTINCT order_id FROM order_recoverable_refund_facts
+                 WHERE received_at < NOW() - INTERVAL '30 seconds'
+                 LIMIT :limit)
+                UNION
+                (SELECT DISTINCT order_id FROM order_consumed_events
+                 WHERE source = '/services/payment' AND status = 'PENDING_IDENTITY_BIND'
+                   AND order_id IS NOT NULL AND received_at < NOW() - INTERVAL '30 seconds'
+                 LIMIT :limit)
+                """, Map.of("limit", limit), (rs, i) -> rs.getLong(1));
     }
 }
