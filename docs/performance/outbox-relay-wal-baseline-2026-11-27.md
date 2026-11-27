@@ -53,7 +53,9 @@ dùng chung chỗ với data của 6 service + Temporal.
   - **≈ 17–22 phút** ở 2,4–3,0 MiB/s.
 - Trần 4 GiB chỉ nên dùng nếu tăng PVC lên 20 GiB; trần 2 GiB cho cửa sổ quá ngắn ở mức tải cao nhất.
 
-Alert đặt ở **60%** (1,8 GiB) và **80%** (2,4 GiB) của 3 GiB, cộng dự báo đầy đĩa 30 phút bằng `predict_linear`.
+Alert đặt ở **60%** (1,8 GiB, chờ 1 phút) và **80%** (2,4 GiB, chờ 30 s) của 3 GiB.
+Follow-up dùng `safe_wal_size / rate(WAL)` để cảnh báo còn dưới 10 phút, và dự báo đầy đĩa từ dung lượng filesystem
+khả dụng thực bằng `predict_linear`. Bảng dữ liệu và index cũng chiếm cùng filesystem.
 
 ## Tái hiện
 

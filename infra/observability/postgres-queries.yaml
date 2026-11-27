@@ -24,7 +24,8 @@ pg_replication_slots_custom:
     SELECT slot_name,
            database,
            coalesce(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn), 0) AS unconfirmed_bytes,
-           coalesce(safe_wal_size, -1)                                             AS safe_bytes
+           coalesce(safe_wal_size, -1) AS safe_bytes,
+           CASE WHEN wal_status IN ('unreserved', 'lost') THEN 1 ELSE 0 END AS unsafe
     FROM pg_replication_slots
   metrics:
     - slot_name:
@@ -38,4 +39,7 @@ pg_replication_slots_custom:
         description: "WAL from confirmed_flush_lsn to the current LSN: how far the consumer has not confirmed"
     - safe_bytes:
         usage: "GAUGE"
-        description: "Bytes left before max_slot_wal_keep_size invalidates the slot; -1 when unlimited"
+        description: "Bytes left before invalidation; -1 when unlimited or unavailable (check unsafe)"
+    - unsafe:
+        usage: "GAUGE"
+        description: "1 if the slot is unreserved or lost; NULL safe_wal_size is not proof of safety"

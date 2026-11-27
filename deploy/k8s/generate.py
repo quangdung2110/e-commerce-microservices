@@ -132,7 +132,7 @@ EXTRA_SERVICES = {
 # lớp riêng, chưa có.
 NOT_DEPLOYED = {
     "user-migrate", "auth-migrate", "observability-init", "prometheus", "alertmanager", "grafana", "loki", "jaeger",
-    "otel-collector", "redis-exporter", "checkout-redis-exporter", "postgres-exporter", "kafka-exporter",
+    "otel-collector", "redis-exporter", "checkout-redis-exporter", "postgres-exporter", "kafka-exporter", "cdc-monitor",
 }
 
 # Tên compose dùng trong env/cấu hình nhưng nằm ở namespace khác: ExternalName cùng tên, để giá trị

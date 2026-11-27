@@ -82,7 +82,26 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+        - name: volume-metrics
+          image: python:3.12-alpine
+          command: ["python", "-I", "/monitor/cdc-monitor.py", "--pgdata", "/pgdata", "--port", "9188"]
+          ports:
+            - name: volume-metrics
+              containerPort: 9188
+          volumeMounts:
+            - name: data
+              mountPath: /pgdata
+              readOnly: true
+            - name: cdc-monitor
+              mountPath: /monitor
+              readOnly: true
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
       volumes:
+        - name: cdc-monitor
+          configMap:
+            name: cdc-monitor
         - name: init
           configMap:
             name: postgres-init

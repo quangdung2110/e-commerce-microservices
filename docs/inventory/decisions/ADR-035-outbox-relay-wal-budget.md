@@ -19,7 +19,7 @@ evidence:
 
 `Accepted`. Đổi cấu hình connector của cả 6 outbox (Inventory, Order, Payment, Product, Promotion, Review), tham số
 PostgreSQL dùng chung, heap Kafka Connect; thêm 7 alert + 1 dashboard row; thêm guard retention và WAL guard opt-in
-trong Inventory. Không đổi contract HTTP/event, không đổi schema.
+trong Inventory. Giữ contract HTTP/event. Bản follow-up thêm watermark retention và bảng heartbeat kỹ thuật qua migration mới.
 
 ## Context
 
@@ -52,8 +52,8 @@ sinh WAL ước tính **0,75–3,0 MiB/s**.
 
 **D1. Giới hạn queue theo byte, và đặt heap đúng biến.** Cả 6 artifact connector thêm
 `"max.queue.size.in.bytes": "16777216"` (16 MiB) bên cạnh `max.batch.size=2048` / `max.queue.size=8192`. Byte limit
-được Debezium kiểm tra song song với record limit, nên queue có trần bộ nhớ xác định. Kafka Connect dùng
-`HEAP_OPTS: -Xms512m -Xmx1g` (compose và k8s); 6 × 16 MiB queue + 6 × 32 MiB producer buffer cần headroom này.
+được Debezium kiểm tra song song với record limit. Heap còn phải chứa batch đang xử lý, object overhead và producer buffers. Kafka Connect dùng
+`HEAP_OPTS: -Xms512m -Xmx1g` (compose và k8s, memory limit container k8s 2 GiB); 6 × 16 MiB queue + 6 × 32 MiB producer buffer cần headroom này.
 
 **D2. Đặt trần WAL hữu hạn.** `max_slot_wal_keep_size=3GB` trong `deploy/k8s/infra/postgres.yaml` và
 `docker-compose.yml`. Công thức chọn: `min(0,4 × thể tích, R × T × 1,5)` với `T` = cửa sổ chịu lỗi CDC. Trên PVC
@@ -67,20 +67,24 @@ này, không phải hằng số của code.
 slot inactive, **không còn slot nào**, retained > 60% / > 80%, dự báo đầy đĩa 30 phút, tuổi backlog > 30 s (trigger đã
 có trong operations.md §2 nhưng chưa từng được implement), và retention bị tạm dừng. `rules-test.yml` có case promtool
 cho cả nhánh kêu và nhánh không kêu. Budget là trần đang cấu hình **kể cả khi nó thấp hơn 3 GiB**
-(`max(setting > 0) or vector(3GiB)`); bản đầu dùng `clamp_min` đã bỏ qua trần hạ thấp và làm ngưỡng 60%/80% không bao
+(`max(setting >= 0) or vector(3GiB)` trong follow-up); bản đầu dùng `clamp_min` đã bỏ qua trần hạ thấp và làm ngưỡng 60%/80% không bao
 giờ chạm tới — phát hiện trong drill ngày 27/11 và sửa trước khi commit.
 
-**D4. Retention nhường relay.** `Reconciliation.applyRetention()` dừng xoá `published_event` khi slot tồn tại nhưng
-không có consumer, hoặc `confirmed_flush_lsn` tụt hơn `inventory.outbox.retention-pause-above-bytes` (mặc định
-256 MiB), và phát `inventory_retention_paused`. Ba trạng thái được phân biệt rõ: slot **tồn tại nhưng chết/quá tụt** →
-dừng purge; **không có slot** (connector chưa từng đăng ký, hoặc slot đã bị bỏ có chủ đích) → không có WAL bị giữ, purge
-như trước, và `OutboxRelaySlotsMissing` bắt trường hợp không còn slot nào; **probe lỗi** (thiếu quyền/không kết nối được)
-→ trạng thái unknown, dừng purge. Service đọc được slot nhờ `GRANT pg_monitor` trong
-`infra/postgres/service-roles.sh` (chỉ `pg_read_all_settings`/`pg_read_all_stats`/`pg_stat_scan_tables`, không mở
-quyền đọc dữ liệu).
+**D4. Retention chỉ xoá prefix đã kiểm chứng ở Kafka.** Migration V3 thêm
+`export_retention.kafka_verified_sequence`. Mặc định bảo vệ mọi row còn giữ sau rollout, lấy retention floor cũ làm
+ranh giới lịch sử đã bị xoá. Tool `scripts/ops/InventoryOutboxRecovery.java` kiểm tra đủ mọi event của một prefix
+liên tiếp trong bảng, đối chiếu topic, key, payload, event identity và headers ở Kafka trước khi cập nhật watermark.
+Purge phải thoả cả tuổi 30 ngày và `sequence <= kafka_verified_sequence` trong cùng transaction có row lock.
+Một prefix có thể có khoảng trống sequence do rollback, nhưng không được bỏ qua row còn trong bảng.
+
+Probe slot lỗi, vắng slot, slot `unreserved`/`lost`, hoặc sample cũ hơn 15 s đều dừng purge. Byte lag và `active`
+chỉ là điều kiện bổ sung. Sau khi thay slot, watermark vẫn giữ nguyên trong PostgreSQL, nên slot mới không chứng minh
+prefix cũ đã được gửi. Các snapshot session và job đã hoàn thành vẫn được cleanup độc lập.
+Verifier cần được vận hành định kỳ trước retention 30 ngày. Thiếu bằng chứng thì giữ dữ liệu và cảnh báo, thay vì
+cho phép purge theo dung lượng backlog. Nguồn replay và lần replay đã có ack vẫn an toàn khi tool bị retry hoặc crash.
 
 **D5. WAL guard là opt-in.** `inventory.wal-guard.enabled=false` mặc định; khi bật, mutation fail closed với `503` nếu
-`retained > freeze-at-bytes` (mặc định 80% của 3 GiB). Mặc định tắt vì tự động chặn ghi biến một sự cố hạ tầng thành lỗi
+`retained >= freeze-at-bytes` (mặc định 80% của 3 GiB). Mặc định tắt vì tự động chặn ghi biến một sự cố hạ tầng thành lỗi
 cho Checkout/Order ngay lập tức; chỉ bật sau khi đã chạy drill và có quy trình mở lại.
 
 ## Phương án bị loại
@@ -98,13 +102,15 @@ cho Checkout/Order ngay lập tức; chỉ bật sau khi đã chạy drill và c
 ## Hệ quả và giới hạn
 
 - Khi trần bị chạm, PostgreSQL **vô hiệu hoá slot** tại checkpoint kế tiếp. Connector `FAILED`; Inventory phải phát lại
-  từ `published_event` (còn trong 30 ngày), Review tự snapshot lại được (default `initial`).
+  từ `published_event` còn được giữ. Review dùng `initial` chỉ snapshot khi chưa có offset. Với offset cũ trỏ tới WAL
+  đã mất, cần quy trình phục hồi rõ ràng, không giả định restart sẽ tự snapshot.
 - Cửa sổ chịu lỗi ở tải cao nhất (600/s SKU nguội + các service khác) chỉ còn ~20 phút. Muốn dài hơn phải tăng PVC lên
   20 GiB và đặt lại trần; đó là quyết định dung lượng, không phải config.
 - **Chưa có tool phát lại.** ADR này bảo toàn nguồn dữ liệu (retention pause) nhưng quy trình phát lại vẫn là thao tác
   vận hành thủ công: xác định khoảng thiếu từ mốc sequence, đọc `published_event`, phát lại đúng key/payload, xử lý trùng.
-- **Heap Kafka Connect chưa có metric.** Image có sẵn JMX Prometheus agent (`ENABLE_JMX_EXPORTER=true`, cổng 9404) nhưng
-  việc mở listener + scrape là thay đổi riêng, chưa làm trong lượt này; drill dùng `jcmd <pid> GC.heap_info`.
+- **Heap Kafka Connect chưa có metric.** Entrypoint có hỗ trợ `ENABLE_JMX_EXPORTER=true` và cổng 9404, nhưng
+  image local kiểm tra lại chưa có jar/config agent. Cần cung cấp agent/config đã pin trước khi bật listener và scrape.
+  Drill ban đầu dùng `jcmd <pid> GC.heap_info`.
 - Số đo baseline là **ước lượng từ hai phép đo** (WAL/event đo trực tiếp, throughput lấy từ benchmark cũ), không phải
   phép đo đồng thời trên stack đầy đủ. Drill đầu tiên trên stack thật phải xác nhận lại R trước khi tin cửa sổ 20–50 phút.
 
@@ -143,6 +149,32 @@ Ba điều rút ra, đã ghi vào [runbook](../../observability/runbook.md):
    giữ WAL. Drill tối thiểu ngày 27/11 đã xong và pass.
 2. Viết quy trình phát lại từ `published_event` (kèm kiểm tra trùng).
 3. Đo lại R trên stack thật và thay bảng ước lượng trong baseline (drill vừa rồi dùng nguồn WAL tổng hợp, không đo R).
-4. Quyết định một tín hiệu cho hai trạng thái mà `active` bỏ sót: connector **pause** và outbox **idle** (ví dụ đọc trạng
-   thái connector qua Connect REST/JMX, hoặc `heartbeat.action.query` để tạo mốc confirm khi idle). Chưa làm trong lượt này.
+4. Follow-up đã thêm Connect REST monitor và heartbeat kỹ thuật cho cả sáu connector. Kiểm chứng lại trên deployment thực sau rollout.
 5. Metric heap Kafka Connect (`ENABLE_JMX_EXPORTER=true`, cổng 9404) nếu muốn giám sát liên tục thay vì `jcmd` khi drill.
+
+## Follow-up sau review ngày 27/11
+
+- Probe sau lần thành công được reset khi lỗi. Retention dùng sample có tuổi tối đa 15 s và WAL guard opt-in cũng
+  fail closed khi chưa có sample, sample lỗi hoặc hết hạn.
+- Warning 60% chờ 1 phút, critical 80% chờ 30 s. Ở 3 MiB/s, ngưỡng 3 GiB tới sau khoảng 17,1 phút, nên thời gian
+  chờ cũ 10/5 phút quá dài. Thêm alert khi `safe_wal_size / rate(WAL)` dưới 10 phút và alert ngay khi slot không an toàn.
+  Giá trị trần 0 cũng được dùng đúng làm budget.
+- Sửa tên file query trong ConfigMap k8s thành `queries.yaml`. Cả hai lớp render phải resolve đúng đường dẫn exporter đọc.
+- `cdc-monitor.py` đọc Connect REST và `statvfs` của volume PostgreSQL. Alert phát hiện thiếu từng slot mong đợi,
+  connector/task pause hoặc failed, monitor lỗi, đĩa còn dưới 10% hoặc dự báo hết chỗ trong 30 phút.
+  PVC request 10 GiB không được giả định là dung lượng filesystem thực trên kind.
+- Migration heartbeat thêm một bảng kỹ thuật ở mỗi database. Publication chứa bảng này. Filter SMT loại record
+  heartbeat trước EventRouter. `heartbeat.action.query` update một row cố định mỗi 60 s để slot idle có thể xác nhận WAL.
+  Review bổ sung quyền/topic heartbeat tương ứng. Không tạo event nghiệp vụ giả.
+- Compose mặc định theo dõi năm connector. Khi bật profile Payment, đặt
+  `CDC_EXPECTED_CONNECTORS=product,promotion,inventory,order,review,payment`. Kubernetes theo dõi cả sáu.
+- Replay kiểm tra từng batch tối đa 10.000 event và 16 MiB payload, giới hạn byte được kiểm tra trước khi fetch dữ liệu. `audit` chỉ đọc, `verify` ghi watermark nếu đủ bằng chứng,
+  `replay` gửi phần thiếu với `acks=all`, giữ identity/key/payload/headers và kiểm tra lại Kafka trước commit watermark.
+  Kafka timestamp của bản replay là thời điểm gửi mới, còn thời gian nghiệp vụ trong payload được giữ nguyên.
+- Mở rộng metric heap/JMX và đo R nghiệp vụ đồng thời trên stack đầy đủ vẫn là việc vận hành tiếp theo.
+  Drill sáu slot trong `scripts/ops/tests/verify_outbox_relay.py` dùng broker và consumer thật nhưng không chạy Order/Search.
+
+Kiểm chứng follow-up trong fixture riêng ngày 27/11 gồm 79 test Inventory pass trên PostgreSQL 16.15,
+Prometheus rule tests pass, và sáu connector từ artifact hiện tại đồng thời xác nhận WAL khi outbox idle.
+Drill recovery xác nhận verify dừng khi thiếu event, replay gửi phần thiếu, retry giữ watermark, header từ CDC gốc
+khớp verifier, và payload xung đột không làm watermark tiến. Fixture không dùng database/slot của stack chính.

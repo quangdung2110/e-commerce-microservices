@@ -110,7 +110,7 @@ groups:
       - record: outbox:wal_budget_bytes
         # A finite ceiling is the budget, including one lowered during an incident; only the
         # unlimited default (-1) falls back to the 3 GiB operating budget (ADR-035).
-        expr: max(pg_settings_max_slot_wal_keep_size_bytes{job="postgres"} > 0) or vector(3221225472)
+        expr: max(pg_settings_max_slot_wal_keep_size_bytes{job="postgres"} >= 0) or vector(3221225472)
       - record: outbox:wal_retained_bytes:max
         expr: max by (slot_name, database) (pg_replication_slots_pg_wal_lsn_diff{job="postgres"})
       - record: outbox:wal_unconfirmed_bytes:max
@@ -140,7 +140,7 @@ groups:
           description: 'Kafka Connect never registered a connector, or every slot was dropped. See docs/observability/runbook.md#outboxrelayslotsmissing.'
       - alert: OutboxWalRetainedWarning
         expr: outbox:wal_retained_bytes:max > 0.6 * scalar(outbox:wal_budget_bytes)
-        for: 10m
+        for: 1m
         labels: {severity: warning, owner: platform}
         annotations:
           summary: 'Slot {{ $labels.slot_name }} holds more than 60% of the WAL budget'
@@ -148,24 +148,74 @@ groups:
           description: 'CDC is behind and PostgreSQL cannot recycle WAL. See docs/observability/runbook.md#outboxwalretainedwarning.'
       - alert: OutboxWalRetainedCritical
         expr: outbox:wal_retained_bytes:max > 0.8 * scalar(outbox:wal_budget_bytes)
-        for: 5m
+        for: 30s
         labels: {severity: critical, owner: platform}
         annotations:
           summary: 'Slot {{ $labels.slot_name }} holds more than 80% of the WAL budget'
           runbook_url: 'http://localhost:3001/d/backend-observability'
           description: 'Act before max_slot_wal_keep_size invalidates the slot. See docs/observability/runbook.md#outboxwalretainedcritical.'
       - alert: OutboxWalDiskExhaustionPredicted
-        # 10 GiB volume, keep 20% free; on() ignores the label mismatch between the slot series and
-        # the unlabelled WAL size, so the alert still names the slot that is holding the WAL.
+        # statvfs measures the real filesystem, including tables, indexes and other users of it.
         expr: >
-          outbox:wal_retained_bytes:max > 268435456
-          and on() outbox:wal_projected_bytes_30m > 0.8 * 10737418240
-        for: 5m
+          cdc_filesystem_available_bytes / cdc_filesystem_size_bytes < 0.1
+          or predict_linear(cdc_filesystem_available_bytes[15m], 1800) < 0
+        for: 1m
         labels: {severity: critical, owner: platform}
         annotations:
           summary: 'pg_wal is projected to exhaust the PostgreSQL volume within 30 minutes'
           runbook_url: 'http://localhost:3001/d/backend-observability'
           description: 'Freeze writes and restore the relay. See docs/observability/runbook.md#outboxwaldiskexhaustionpredicted.'
+      - alert: OutboxWalInvalidationSoon
+        expr: >
+          pg_replication_slots_custom_safe_bytes{job="postgres"} >= 0
+          and pg_replication_slots_custom_safe_bytes{job="postgres"}
+            / scalar(max(rate(pg_wal_written_bytes{job="postgres"}[5m]))) < 600
+        for: 30s
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Slot {{ $labels.slot_name }} has less than 10 minutes of WAL headroom'
+          description: 'Use safe_wal_size and measured WAL rate to act before checkpoint invalidation.'
+      - alert: OutboxRelaySlotUnsafe
+        expr: pg_replication_slots_custom_unsafe{job="postgres"} == 1
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Slot {{ $labels.slot_name }} is unreserved or lost'
+          description: 'Preserve the outbox and verify/replay the missing prefix before allowing retention.'
+      - alert: OutboxRelaySlotMissing
+        expr: cdc_expected_slot unless on (slot_name, database) pg_replication_slots_active{job="postgres"}
+        for: 1m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Required slot {{ $labels.slot_name }} is missing'
+          description: 'Other slots being healthy does not prove this connector is relaying.'
+      - alert: OutboxConnectorNotRunning
+        expr: cdc_connector_running == 0
+        for: 1m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Connector {{ $labels.connector }} or its tasks are not RUNNING'
+          description: 'Check Connect REST status for PAUSED, FAILED, MISSING or unassigned tasks.'
+      - alert: OutboxMonitorFailed
+        expr: cdc_monitor_connect_success == 0 or cdc_monitor_filesystem_success == 0
+        for: 1m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'CDC monitoring cannot read its source'
+          description: 'Restore the monitor before treating absent relay or filesystem metrics as healthy.'
+      - alert: OutboxRelayProbeStale
+        expr: inventory_outbox_relay_slot_known == 0 or inventory_outbox_relay_probe_age_seconds > 15
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Inventory relay probe is unknown or stale'
+          description: 'Restore the database probe before allowing published-event cleanup.'
+      - alert: OutboxVerificationLag
+        expr: inventory_outbox_oldest_unverified_seconds > 86400
+        for: 10m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Inventory Kafka verification is more than one day behind'
+          description: 'Run the bounded verifier before Kafka retention expires. Replay only after auditing missing events.'
       - alert: OutboxBacklogAge
         # Implements the 30 s / 60 s triggers of docs/inventory/operations.md §2; the page threshold is
         # handled by operations, this rule makes the warning threshold real.

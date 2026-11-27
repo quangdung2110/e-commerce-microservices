@@ -67,3 +67,4 @@ __debezium-heartbeat.promotion-db     1
 __debezium-heartbeat.inventory-db     1
 __debezium-heartbeat.order-db         1
 __debezium-heartbeat.payment-db       1
+__debezium-heartbeat.review           1

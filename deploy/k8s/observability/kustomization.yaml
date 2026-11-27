@@ -35,7 +35,7 @@ configMapGenerator:
       - optional-targets.py=../../../infra/observability/optional-targets.py
   - name: postgres-exporter-queries
     files:
-      - postgres-queries.yaml=../../../infra/observability/postgres-queries.yaml
+      - queries.yaml=../../../infra/observability/postgres-queries.yaml
   - name: alertmanager-config
     files:
       - alertmanager.yml=../../../infra/observability/alertmanager.yml

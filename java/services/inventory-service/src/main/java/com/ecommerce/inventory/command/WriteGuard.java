@@ -17,7 +17,8 @@ public class WriteGuard {
 
     private final InventoryProperties properties;
     private final AtomicLong unsequencedOutbox = new AtomicLong();
-    private final AtomicLong walRetained = new AtomicLong();
+    private final AtomicLong walRetained = new AtomicLong(Long.MAX_VALUE);
+    private volatile long walSampledAtNanos;
 
     public WriteGuard(InventoryProperties properties) {
         this.properties = properties;
@@ -30,7 +31,15 @@ public class WriteGuard {
         if (unsequencedOutbox.get() > properties.outbox().maxUnsequenced()) {
             throw ApiException.unavailable("Outbox backlog exceeds its safe capacity; writes fail closed");
         }
-        if (properties.walGuard().enabled() && walRetained.get() > properties.walGuard().freezeAtBytes()) {
+        if (!properties.walGuard().enabled()) {
+            return;
+        }
+        boolean walSampleExpired = walSampledAtNanos == 0
+                || System.nanoTime() - walSampledAtNanos > properties.outbox().relayProbeMaxAge().toNanos();
+        if (walSampleExpired) {
+            throw ApiException.unavailable("Inventory writes are frozen: WAL relay probe is unknown or stale");
+        }
+        if (walRetained.get() >= properties.walGuard().freezeAtBytes()) {
             throw ApiException.unavailable(
                     "Inventory writes are frozen: PostgreSQL WAL retention reached its ceiling");
         }
@@ -42,6 +51,12 @@ public class WriteGuard {
 
     public void updateWalRetained(long bytes) {
         walRetained.set(bytes);
+        walSampledAtNanos = System.nanoTime();
+    }
+
+    public void markWalUnknown() {
+        walRetained.set(Long.MAX_VALUE);
+        walSampledAtNanos = 0;
     }
 
     public long unsequencedOutbox() {

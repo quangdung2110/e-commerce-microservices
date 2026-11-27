@@ -74,6 +74,7 @@ inventory:
     retention-pause-above-bytes: ${INVENTORY_RETENTION_PAUSE_BYTES:268435456}
     # Logical replication slot of debezium-connector-inventory-outbox.json; the relay metrics read it.
     slot-name: inventory_published_slot
+    relay-probe-max-age: ${INVENTORY_RELAY_PROBE_MAX_AGE:15s}
   wal-guard:
     # Opt-in: freeze mutations when the slot holds more than freeze-at-bytes (ADR-035). Alert-only by default.
     enabled: ${INVENTORY_WAL_GUARD_ENABLED:false}

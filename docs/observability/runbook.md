@@ -176,110 +176,148 @@ một replica, vì hàng đợi nằm ở pool (xem hai mục trên).
 
 ### OutboxRelaySlotInactive
 
-Owner: platform. Một logical replication slot của Debezium không còn consumer trong 5 phút. PostgreSQL vẫn ghi WAL
-nhưng không thể thu hồi phần slot đang giữ, nên `pg_wal` tăng dần cho tới trần
-(`max_slot_wal_keep_size=3GB`) hoặc tới khi đầy đĩa. Kiểm tra connector/task:
-
-```bash
-curl -s http://localhost:8084/connectors/inventory-outbox-connector/status
-```
-
-Task `FAILED` thường là lỗi xác thực SCRAM, sai schema/ publication, hoặc record quá lớn. Không xoá slot để "dọn" WAL
-khi chưa xác định event nào chưa tới Kafka: xoá slot là mất khả năng replay từ vị trí cũ. Khởi động lại connector sẽ
-tiếp tục từ offset đã lưu nếu slot còn (`wal_status` khác `lost`).
+Owner platform. Slot không có consumer trong 5 phút. Xem status connector và mọi task bằng
+`GET /connectors/<name>/status`. Giữ slot và offset để relay có thể tiếp tục từ checkpoint cũ khi WAL còn đủ.
+`active=true` chỉ cho biết có kết nối. Connector PAUSED vẫn có thể giữ kết nối này.
 
 ### OutboxRelaySlotsMissing
 
-Owner: platform. postgres-exporter không thấy logical replication slot nào: Kafka Connect chưa từng đăng ký connector,
-hoặc toàn bộ slot đã bị xoá. Kiểm tra danh sách connector và slot:
+Owner platform. Không còn slot nào được exporter nhìn thấy. Kiểm tra exporter và danh sách connector.
+`OutboxRelaySlotMissing` kiểm tra từng slot mong đợi, nên mất riêng Inventory vẫn được phát hiện khi năm slot khác
+còn hoạt động. Giữ outbox và mốc `kafka_verified_sequence`. Slot mới không phục hồi được WAL đã mất.
 
-```bash
-curl -s http://localhost:8084/connectors
-```
+### OutboxConnectorNotRunning
 
-```sql
-SELECT slot_name, database, active FROM pg_replication_slots;
-```
-
-Vắng slot không phải là "sạch": không có slot nghĩa là không relay nào đang chuyển outbox sang Kafka. Chạy lại
-`infra/kafka-connect/register-connectors.sh` (idempotent) sau khi Connect khỏe; connector sẽ tự tạo lại slot ở offset
-mới — mọi event phát sinh trong lúc không có slot **không** được relay và phải phát lại từ `published_event`.
-
-**Connector bị `PAUSED` không kích hoạt alert này.** Debezium giữ kết nối replication khi task bị pause qua REST API,
-nên `pg_replication_slots.active` vẫn là `true` dù không có record nào được đọc. Đã kiểm chứng trong drill ADR-035
-(2026-11-27): pause → `active=1`, chỉ khi container Connect chết `active` mới về `false`. Vì vậy:
-
-- alert này bắt **consumer chết/hỏng**, không bắt "đang pause";
-- một connector pause nhưng backlog nhỏ vẫn lọt qua cả `active` lẫn ngưỡng `unconfirmed` của retention guard — kiểm tra
-  trực tiếp `curl :8084/connectors/<name>/status` khi nghi ngờ;
-- backlog do pause sẽ hiện ở `OutboxWalRetainedWarning` khi vượt 60% budget.
+Owner platform. REST monitor báo connector hoặc task PAUSED, FAILED, UNASSIGNED hoặc MISSING trong một phút.
+Kiểm tra lỗi Kafka/Connect, authentication và record quá lớn. `OutboxMonitorFailed` cho biết monitor không đọc được
+REST hoặc filesystem. Khôi phục đường metric trước khi dùng sự vắng metric để kết luận hệ thống khỏe.
 
 ### OutboxWalRetainedWarning
 
-Owner: platform. Slot giữ hơn 60% hạn mức (1,8 GiB trên 3 GiB). CDC chậm hơn nhịp sinh dữ liệu; alert này là tín hiệu
-sớm, chưa phải sự cố. Xem phần nào đang giữ nhiều nhất:
+Owner platform. WAL retained vượt 60% budget trong một phút. Budget dùng trần PostgreSQL hiện tại kể cả khi hạ
+thấp hoặc bằng 0. Giá trị unlimited dùng budget vận hành 3 GiB. Xem slot tụt xa nhất và tốc độ sinh WAL cluster-wide.
 
 ```sql
 SELECT slot_name, database, active, wal_status,
-       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))       AS retained,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS unconfirmed,
-       pg_size_pretty(safe_wal_size)                                            AS safe
+       pg_size_pretty(safe_wal_size) AS safe
 FROM pg_replication_slots ORDER BY restart_lsn NULLS LAST;
 ```
 
-`retained` là phần không thể thu hồi; `unconfirmed` là phần consumer chưa xác nhận; `safe` là khoảng còn lại trước khi
-slot bị vô hiệu. Kiểm tra tốc độ ghi WAL (`rate(pg_wal_written_bytes[15m])`) và dung lượng `pg_wal_size_bytes`. Xử lý
-nguyên nhân (broker/Connect chậm, task bị treo, vòng retry `errors.retry`) trước khi nghĩ tới việc nâng trần.
-
-**WAL của bảng ngoài publication không làm tiến `confirmed_flush_lsn`.** Debezium chỉ confirm theo *record đã xử lý*;
-WAL do các bảng khác sinh ra (stock_position, Temporal, DB khác trên cùng instance) được stream qua nhưng không đẩy
-`flush_lsn` của slot. Đã kiểm chứng trong drill ADR-035: sau khi resume, `sent_lsn` bám sát current nhưng
-`confirmed_flush_lsn` đứng yên ở mốc record cuối, `retained`/alert vẫn giữ cho tới khi một **event thật** tiếp theo được
-phát (drill phải phát thêm 3 outbox event thì slot mới confirm và nhả WAL). Khi chẩn đoán:
-
-- nếu connector `RUNNING`, `pg_stat_replication.sent_lsn` sát current và Kafka không còn lag → relay **không** hỏng,
-  chỉ là outbox đang im;
-- xác nhận bằng `SELECT pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), flush_lsn)) FROM pg_stat_replication`;
-- chờ event outbox kế tiếp (hoặc phát một event hợp lệ qua đường outbox, không ghi tay `published_event`) rồi kiểm tra
-  `confirmed_flush_lsn` nhảy lên. Không xoá slot, không hạ trần để "dọn" WAL này.
+Drill ban đầu ghi nhận outbox idle giữ WAL dù connector RUNNING. Bản follow-up thêm bảng
+`public.debezium_heartbeat` trong từng publication và `heartbeat.action.query` update row định kỳ.
+Filter SMT bỏ record kỹ thuật trước EventRouter. Sau rollout, xác nhận `confirmed_flush_lsn` tiến lên ngay cả khi
+không có event nghiệp vụ. Nếu không tiến, kiểm tra migration, quyền UPDATE và membership publication.
 
 ### OutboxWalRetainedCritical
 
-Owner: platform + Inventory. Slot giữ hơn 80% hạn mức (2,4 GiB trên 3 GiB). Hành động ngay theo runbook "Kafka chậm kéo
-dài" trong [operations.md §4](../inventory/operations.md):
+Owner platform + Inventory. WAL retained vượt 80% budget trong 30 s. Giảm nguồn tạo WAL và khôi phục relay.
+Nếu thời gian còn lại quá ngắn, bật `INVENTORY_WRITE_FREEZE=true` và rollout tất cả instance liên quan.
+Các service khác và worker nền vẫn có thể ghi trên cùng PostgreSQL, nên tiếp tục kiểm tra dung lượng đĩa.
+Chỉ mở lại khi slot usable, backlog giảm và đĩa có khoảng dự phòng.
 
-1. Giảm tải ghi nếu có thể (job bulk, import, load test).
-2. Sửa chỗ nghẽn của Connect/Kafka; xác nhận `confirmed_flush_lsn` tiến lên.
-3. Nếu không kịp và `safe_wal_size` giảm nhanh: bật `INVENTORY_WRITE_FREEZE=true` (rollout các instance, vì giá trị
-   đọc lúc khởi động). Các service khác vẫn ghi vào cùng PostgreSQL, nên phải kiểm tra dung lượng đĩa tiếp.
+### OutboxWalInvalidationSoon
 
-Không tự ý `pg_drop_replication_slot`: slot bị vô hiệu hoá (hoặc bị xoá) nghĩa là phải phát lại thủ công từ
-`published_event`, và connector chạy `snapshot.mode=no_data` nên không tự đọc lại bảng.
+Owner platform + Inventory. `safe_wal_size / rate(WAL)` dưới 10 phút, chờ 30 s trước khi page.
+Khoảng chờ cũ 10/5 phút có thể dài hơn phần budget còn lại ở 2,5–3 MiB/s.
+
+### OutboxRelaySlotUnsafe
+
+Owner platform + Inventory. Slot unreserved hoặc lost báo ngay. Giữ published facts và đối chiếu prefix thiếu.
+`safe_wal_size=NULL` không chứng minh an toàn vì NULL cũng xuất hiện ở slot đã lost.
 
 ### OutboxWalDiskExhaustionPredicted
 
-Owner: platform + Inventory. `pg_wal` được dự báo chạm 80% thể tích (10 GiB → 8 GiB) trong 30 phút nếu giữ nguyên nhịp
-ghi 15 phút gần nhất. Đây là mức phải dừng ghi, không phải mức để theo dõi thêm: khi `pg_wal` đầy, mọi database trên
-instance đều không ghi được, kể cả Temporal và các service không liên quan tới connector đang chậm.
+Owner platform + Inventory. Monitor đọc dung lượng khả dụng thực qua statvfs trên volume PostgreSQL.
+Rule báo khi còn dưới 10% hoặc xu hướng free bytes trong 15 phút dự báo hết chỗ trong 30 phút.
+Bảng, index và các dữ liệu khác trên cùng filesystem đều được tính. Trên kind, PVC request 10 GiB có thể nằm trên
+filesystem host lớn hơn mà không có quota tương ứng. Xác minh capacity thực sau rollout.
 
-Thứ tự: xác nhận slot nào đang giữ (`retained`), bật freeze cho service tạo WAL nhiều nhất, khôi phục Connect, rồi mở lại
-khi `unconfirmed` giảm và `pg_wal_size_bytes` có khoảng dự phòng.
+Giảm tải, khôi phục relay và freeze khi cần. `outbox:wal_projected_bytes_30m` chỉ là ước lượng sinh WAL trong trường
+hợp không tái sử dụng, không được dùng riêng để suy ra dung lượng còn trống.
 
 ### OutboxBacklogAge
 
-Owner: backend (Inventory + Platform). Event cũ nhất chưa được sequencer gán số thứ tự đã quá 30 giây
-(trigger "oldest unpublished > 30 s" của operations.md §2). Nguyên nhân thường gặp: sequencer mất lease, DB chậm, hoặc
-`WORKERS_ENABLED=false` trên mọi instance. Kiểm tra lease và log sequencer; đây là backlog **trước** relay, khác với
-WAL retained (backlog sau relay).
+Owner Inventory + Platform. Outbox chưa được gán sequence quá 30 s trong 5 phút. Kiểm tra sequencer và lease.
+Đây là backlog trước relay. Để đánh giá các row chưa được verifier chứng minh, xem thêm
+`inventory_outbox_oldest_unverified_seconds` và `inventory_outbox_kafka_verified_sequence`.
 
 ### OutboxRetentionPaused
 
-Owner: backend. Job retention đã tự dừng xoá `published_event` vì relay đang tụt hoặc slot không đọc được (ADR-035).
-Đây là hành vi bảo vệ: `published_event` là nguồn phát lại thủ công duy nhất khi connector không đọc lại bảng
-(`snapshot.mode=no_data`). Alert kéo dài 30 phút nghĩa là CDC đã tụt ít nhất 30 phút. Mở lại retention bằng cách xử lý
-nguyên nhân CDC, không bằng cách tắt guard; nếu bảng phình quá lớn, ưu tiên khôi phục relay trước rồi để retention chạy
-bù một lượt. Lưu ý: **không có slot nào** thì retention vẫn chạy (không có WAL bị giữ) — trạng thái đó do
-`OutboxRelaySlotsMissing` báo, không phải alert này.
+Owner backend. Published-event retention dừng khi probe lỗi, vắng slot, slot không an toàn, sample quá 15 s,
+hoặc có row quá retention nhưng chưa nằm trong prefix đã kiểm chứng Kafka. Metric được cập nhật khi job retention
+chạy nên không biểu thị chính xác thời điểm CDC bắt đầu chậm. Khôi phục relay và chạy verifier.
+Các snapshot session hết hạn và job đã hoàn thành vẫn được cleanup độc lập. `OutboxRelayProbeStale` báo probe chưa xác định hoặc quá 15 s.
+
+### Inventory outbox verification and replay
+
+Migration V3 thêm `export_retention.kafka_verified_sequence`. Các row còn giữ sau rollout bắt đầu ở trạng thái
+chưa kiểm chứng. Lịch sử đã purge được biểu diễn bởi retention floor cũ và không thể khôi phục chỉ bằng migration.
+Chạy verifier định kỳ trước cửa sổ retention 30 ngày. `OutboxVerificationLag` cảnh báo khi prefix chưa kiểm chứng đã cũ hơn một ngày. Khi chưa có bằng chứng, cleanup giữ row lại.
+
+Tool `scripts/ops/InventoryOutboxRecovery.java` dùng JDK source launcher trong image Debezium đang chạy.
+Cung cấp file properties Kafka và env file ở thư mục bảo mật ngoài repository. Role PostgreSQL cần SELECT trên
+published_event và SELECT/UPDATE trên export_retention. Principal Kafka cần Read/Describe các topic Inventory.
+Chỉ replay cần thêm Write. Giữ TLS/SASL tương ứng với môi trường.
+
+Env file gồm `OUTBOX_JDBC_URL`, `OUTBOX_DB_USER`, `OUTBOX_DB_PASSWORD`, `OUTBOX_KAFKA_PROPERTIES`.
+Trong container local, URL là `jdbc:postgresql://postgres:5432/inventory_service` và đường dẫn properties có thể là
+`/run/recovery/kafka.properties`. File properties chứa bootstrap.servers và authentication của operator.
+
+Chọn prefix đã commit từ watermark hiện tại, tối đa 10.000 row và 16 MiB payload mỗi batch. Giảm mốc cuối nếu batch vượt dung lượng này.
+
+```sql
+SELECT max(sequence) FROM (
+  SELECT sequence FROM published_event
+  WHERE sequence > (SELECT kafka_verified_sequence FROM export_retention WHERE id=1)
+  ORDER BY sequence LIMIT 10000
+) batch;
+```
+
+Thay thư mục và mốc 1234 bằng các giá trị vừa xác định.
+
+```bash
+docker run --rm --network ecommerce-network \
+  --env-file /secure/recovery/recovery.env \
+  --mount type=bind,source=/absolute/repo/scripts/ops,target=/ops,readonly \
+  --mount type=bind,source=/secure/recovery,target=/run/recovery,readonly \
+  --entrypoint java debezium/connect:3.0.0.Final -Xmx256m \
+  -cp '/kafka/libs/*:/kafka/connect/debezium-connector-postgres/*' \
+  /ops/InventoryOutboxRecovery.java audit 1234
+```
+
+- `audit` chỉ đọc và báo số event thiếu.
+- `verify` đối chiếu đủ mọi row trong prefix ở Kafka rồi commit watermark dưới row lock.
+- `replay` gửi phần thiếu theo sequence với key, payload và headers gốc. Producer dùng acks=all và idempotence,
+  sau đó consumer đọc lại trước khi commit watermark. Kafka timestamp là thời điểm gửi mới để event cũ không bị loại
+  ngay bởi topic retention. Thời gian nghiệp vụ trong payload giữ nguyên.
+
+Trước replay, freeze nguồn tạo event và pause connector liên quan. Ghi nhận checkpoint của consumer nghiệp vụ,
+phối hợp retry/inbox/dedup của Order và revision guard của Search. Delivery ở Kafka chưa chứng minh nghiệp vụ đã áp
+ dụng thành công. Crash sau gửi nhưng trước commit watermark có thể gây gửi trùng khi retry. Consumer vẫn phải
+chống áp dụng hai lần theo event identity. Tool chỉ có phạm vi Inventory và không sửa stock, command, ledger, slot
+hay Connect offsets.
+
+Chạy batch kế tiếp cho tới hết khoảng thiếu. Resume connector, xác nhận slot tiến và consumer xử lý xong rồi mở lại
+ghi. Nếu còn event thiếu hoặc payload/header xung đột, watermark không tiến. Tool dừng khi scan quá 10 phút hoặc
+topic retention tiến trong lúc scan để operator thử lại batch nhỏ hơn.
+
+Kubernetes chạy tool từ pod operator có quyền mạng, credentials và classpath tương đương. Metric mới của Connect
+chỉ mở cho Prometheus. Compose bật cdc-monitor cùng Prometheus. Khi bật Payment profile, thêm payment vào
+`CDC_EXPECTED_CONNECTORS`. Mesh bootstrap mặc định chỉ cài Redis exporter, nên cần triển khai lớp observability
+đầy đủ để các alert được đánh giá.
+
+Thứ tự rollout là áp dụng role/ownership PostgreSQL, chạy migration của cả sáu service, rồi đăng ký lại connector
+bằng artifact mới. Sau đó rollout infra và observability, kiểm tra helper table trong publication và các metric
+`pg_replication_slots_custom_unsafe`, `cdc_connector_running`, `cdc_filesystem_available_bytes`.
+Trên Compose, chạy lại `observability-init` để tạo thêm file discovery cdc.json. Trên Kubernetes, init container
+Prometheus tạo hai target riêng cho REST monitor và filesystem monitor. Chạy audit/verify cho prefix hiện còn giữ
+trước khi dựa vào cleanup định kỳ.
+
+Drill độc lập được chạy bằng `python scripts/ops/tests/verify_outbox_relay.py`. Script tạo network/container riêng,
+dùng sáu slot và consumer Kafka thật rồi tự dọn fixture. Order/Search runtime và thông lượng nghiệp vụ đồng thời
+cần được xác nhận thêm trước production.
 
 ## Tài liệu nền
 

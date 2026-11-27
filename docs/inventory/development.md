@@ -16,7 +16,7 @@
 | Workers | Availability projector, warehouse fan-out, readiness publisher, fenced export sequencer, detection-only reconciliation (hourly bucket scan, daily ledger replay, 5-minute orphan scan, continuous availability audit), retention and outbox backpressure. |
 | Automated tests | Domain/property tests and Testcontainers integration tests listed in the service README, including emitted CloudEvents validated against `contracts/events/inventory/v1`. |
 | Relay smoke test | Throwaway PostgreSQL + Kafka + `debezium/connect:3.0.0.Final`: `published_event` rows reach `t.inventory.stock.events.v1`/`t.inventory.order.events.v1` with the documented key and full sequenced CloudEvent. |
-| Relay budget smoke test (ADR-035) | Connector config shows `max.queue.size.in.bytes=16777216`; `pg_replication_slots` exposes `safe_wal_size` after `max_slot_wal_keep_size=3GB`; postgres-exporter serves `pg_wal_size_bytes`, `pg_replication_slots_pg_wal_lsn_diff` and `pg_replication_slots_custom_unconfirmed_bytes`; pausing the connector raises `OutboxRelaySlotInactive` and `inventory_retention_paused` after one retention pass. |
+| Relay budget smoke test (ADR-035) | Connector config shows `max.queue.size.in.bytes=16777216`; `pg_replication_slots` exposes `safe_wal_size` after `max_slot_wal_keep_size=3GB`; postgres-exporter serves `pg_wal_size_bytes`, `pg_replication_slots_pg_wal_lsn_diff` and `pg_replication_slots_custom_unconfirmed_bytes`; pausing the connector raises `OutboxConnectorNotRunning` through the REST monitor. Retention requires a fresh usable slot and a Kafka-verified prefix, and preserves old unverified facts even when slot lag is small. |
 
 ## Preconditions before production
 

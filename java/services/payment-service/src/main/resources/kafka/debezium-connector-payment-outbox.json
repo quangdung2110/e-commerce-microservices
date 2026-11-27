@@ -15,12 +15,17 @@
     "publication.autocreate.mode": "filtered",
     "slot.name": "payment_outbox_slot",
     "snapshot.mode": "no_data",
-    "table.include.list": "public.outbox_events",
+    "table.include.list": "public.outbox_events,public.debezium_heartbeat",
     "tombstones.on.delete": "false",
     "key.converter": "org.apache.kafka.connect.storage.StringConverter",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter.schemas.enable": "false",
-    "transforms": "outbox,paymentTopic",
+    "transforms": "dropHeartbeat,outbox,paymentTopic",
+    "predicates": "heartbeatTable",
+    "predicates.heartbeatTable.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",
+    "predicates.heartbeatTable.pattern": ".*\\.public\\.debezium_heartbeat",
+    "transforms.dropHeartbeat.type": "org.apache.kafka.connect.transforms.Filter",
+    "transforms.dropHeartbeat.predicate": "heartbeatTable",
     "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
     "transforms.outbox.table.field.event.id": "event_id",
     "transforms.outbox.table.field.event.key": "partition_key",
@@ -41,6 +46,7 @@
     "max.queue.size.in.bytes": "16777216",
     "poll.interval.ms": "500",
     "heartbeat.interval.ms": "60000",
+    "heartbeat.action.query": "UPDATE public.debezium_heartbeat SET updated_at = clock_timestamp() WHERE id = 1",
     "provide.transaction.metadata": "false"
   }
 }

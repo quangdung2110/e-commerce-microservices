@@ -151,3 +151,19 @@ metadata:
 spec:
   type: ExternalName
   externalName: kafka.data.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cdc-monitor
+spec:
+  type: ExternalName
+  externalName: cdc-monitor.data.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-volume-metrics
+spec:
+  type: ExternalName
+  externalName: postgres-volume-metrics.data.svc.cluster.local

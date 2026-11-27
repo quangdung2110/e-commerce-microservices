@@ -40,7 +40,7 @@ public record InventoryProperties(
     }
 
     public record Outbox(long maxUnsequenced, Duration retention, long retentionPauseAboveBytes,
-                         String slotName) {
+                         String slotName, Duration relayProbeMaxAge) {
     }
 
     /** Opt-in fail-closed switch on WAL retained by the CDC slot (ADR-035); alerts run regardless. */

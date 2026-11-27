@@ -26,11 +26,15 @@ resources:
   - kafka-topics-init.yaml
   - postgres-roles-init.yaml
   - networkpolicies.yaml
+  - cdc-metrics.yaml
 
 # Không còn Service LoadBalancer cho hạ tầng (mesh ADR-002): LoadBalancer của Docker Desktop mở cổng
 # trên mọi interface của máy. Công cụ local dùng deploy/k8s/port-forward-dev.sh (bind 127.0.0.1).
 
 configMapGenerator:
+  - name: cdc-monitor
+    files:
+      - cdc-monitor.py=../../../infra/observability/cdc-monitor.py
   - name: checkout-redis-acl
     files:
       - checkout-redis.acl

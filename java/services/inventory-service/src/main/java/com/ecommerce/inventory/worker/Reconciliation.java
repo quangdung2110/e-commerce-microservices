@@ -42,13 +42,16 @@ public class Reconciliation {
     private final AtomicLong walRetainedBytes = new AtomicLong();
     private final AtomicLong walUnconfirmedBytes = new AtomicLong();
     private final AtomicLong walSafeBytes = new AtomicLong(-1);
-    /** 1 once a probe has succeeded, 0 while the relay state is unknown (retention fails closed). */
+    /** 1 after a successful probe, reset to 0 on failure (retention fails closed). */
     private final AtomicLong relaySlotKnown = new AtomicLong();
     /** 1 when the slot row exists, 0 when the probe confirmed there is no slot at all. */
     private final AtomicLong relaySlotPresent = new AtomicLong();
     /** 1 while a consumer is attached; 0 when the slot is abandoned or absent. */
     private final AtomicLong relaySlotActive = new AtomicLong();
     private final AtomicLong retentionPaused = new AtomicLong();
+    private final AtomicLong kafkaVerifiedSequence = new AtomicLong();
+    private final AtomicLong oldestUnverifiedSeconds = new AtomicLong();
+    private volatile RelaySample relaySample;
     private final AtomicLong dirtyBacklog = new AtomicLong();
     private final AtomicLong oldestPendingSeconds = new AtomicLong();
     private final AtomicLong orphanReservations = new AtomicLong();
@@ -64,7 +67,13 @@ public class Reconciliation {
     }
 
     /** One probe of the logical replication slot that relays the outbox (ADR-035). */
-    record RelaySlot(boolean active, long retained, long unconfirmed, long safe) {
+    record RelaySlot(boolean active, long retained, long unconfirmed, long safe, String walStatus) {
+        boolean usable() {
+            return "reserved".equals(walStatus) || "extended".equals(walStatus);
+        }
+    }
+
+    private record RelaySample(RelaySlot slot, Instant observedAt) {
     }
 
     public Reconciliation(JdbcTemplate jdbc, OutboxStore outbox, ReservationStore reservations, WriteGuard writeGuard,
@@ -85,6 +94,13 @@ public class Reconciliation {
         meters.gauge("inventory_outbox_relay_slot_active", relaySlotActive);
         meters.gauge("inventory_outbox_relay_slot_present", relaySlotPresent);
         meters.gauge("inventory_retention_paused", retentionPaused);
+        meters.gauge("inventory_outbox_relay_slot_known", relaySlotKnown);
+        meters.gauge("inventory_outbox_relay_probe_age_seconds", this, reconciliation -> {
+            RelaySample sample = reconciliation.relaySample;
+            return sample == null ? -1 : age(sample.observedAt(), Instant.now(clock));
+        });
+        meters.gauge("inventory_outbox_kafka_verified_sequence", kafkaVerifiedSequence);
+        meters.gauge("inventory_outbox_oldest_unverified_seconds", oldestUnverifiedSeconds);
         meters.gauge("inventory_availability_dirty_backlog", dirtyBacklog);
         meters.gauge("inventory_availability_oldest_pending_seconds", oldestPendingSeconds);
         meters.gauge("inventory_reservations_orphaned", orphanReservations);
@@ -97,11 +113,15 @@ public class Reconciliation {
     /** Feeds outbox backpressure, the outbox/availability lag alerts and the WAL guard (ADR-035). */
     public void refreshBacklog() {
         Instant now = Instant.now(clock);
+        // Sample independently of the other backlog queries. A still-fresh good sample stays
+        // usable during the next query, without briefly freezing healthy concurrent commands.
+        refreshRelaySlot();
         long count = outbox.unsequencedCount();
         unsequenced.set(count);
         writeGuard.updateUnsequencedOutbox(count);
         oldestUnsequencedSeconds.set(age(outbox.oldestUnsequencedAt(), now));
-        refreshRelaySlot();
+        kafkaVerifiedSequence.set(outbox.kafkaVerifiedSequence());
+        oldestUnverifiedSeconds.set(age(outbox.oldestUnverifiedAt(), now));
         Long dirty = jdbc.queryForObject("SELECT count(*) FROM sku_availability_dirty", Long.class);
         dirtyBacklog.set(dirty == null ? 0 : dirty);
         Timestamp oldestDirty = jdbc.queryForObject("SELECT min(first_marked_at) FROM sku_availability_dirty",
@@ -116,8 +136,7 @@ public class Reconciliation {
      * Reads how much WAL the relay slot holds (ADR-035). Three outcomes:
      * <ul>
      *   <li>row returned — the slot exists; its state decides whether retention pauses;</li>
-     *   <li>no row — the connector was never registered here (or its slot was dropped on purpose),
-     *       so there is no relay holding WAL and retention behaves as before;</li>
+     *   <li>no row — the required relay is absent, so retention pauses;</li>
      *   <li>query failure — the state stays unknown and retention fails closed.</li>
      * </ul>
      */
@@ -128,11 +147,13 @@ public class Reconciliation {
                     SELECT active,
                            coalesce(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), 0)         AS retained,
                            coalesce(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn), 0) AS unconfirmed,
-                           coalesce(safe_wal_size, -1)                                             AS safe
+                           coalesce(safe_wal_size, -1) AS safe, wal_status
                     FROM pg_replication_slots WHERE slot_name = ?
                     """, (rs, rowNum) -> new RelaySlot(rs.getBoolean("active"), rs.getLong("retained"),
-                    rs.getLong("unconfirmed"), rs.getLong("safe")), slot);
+                    rs.getLong("unconfirmed"), rs.getLong("safe"), rs.getString("wal_status")), slot);
             if (row == null) {
+                relaySample = null;
+                writeGuard.markWalUnknown();
                 relaySlotKnown.set(1);
                 relaySlotPresent.set(0);
                 relaySlotActive.set(0);
@@ -144,14 +165,23 @@ public class Reconciliation {
             walRetainedBytes.set(row.retained());
             walUnconfirmedBytes.set(row.unconfirmed());
             walSafeBytes.set(row.safe());
-            writeGuard.updateWalRetained(row.retained());
+            relaySample = new RelaySample(row, Instant.now(clock));
+            if (row.usable()) {
+                writeGuard.updateWalRetained(row.retained());
+            } else {
+                writeGuard.markWalUnknown();
+            }
         } catch (EmptyResultDataAccessException e) {
-            // No slot at all: nothing is holding WAL; keep the previous behaviour of purging by age.
+            // Missing required slots need recovery; preserve the original facts.
+            relaySample = null;
+            writeGuard.markWalUnknown();
             relaySlotKnown.set(1);
             relaySlotPresent.set(0);
             relaySlotActive.set(0);
         } catch (DataAccessException e) {
-            // Permission or connection problem: keep the state unknown so retention stays paused.
+            relaySample = null;
+            relaySlotKnown.set(0);
+            writeGuard.markWalUnknown();
             log.warn("cannot read relay slot {} metrics: {}", slot, e.getMessage());
         }
     }
@@ -260,23 +290,28 @@ public class Reconciliation {
      */
     public void applyRetention() {
         Instant now = Instant.now(clock);
+        Instant cutoff = now.minus(properties.outbox().retention());
         long pauseAbove = properties.outbox().retentionPauseAboveBytes();
-        boolean unknown = relaySlotKnown.get() == 0;
-        boolean relayBehind = relaySlotPresent.get() == 1
-                && (relaySlotActive.get() == 0 || walUnconfirmedBytes.get() > pauseAbove);
-        boolean pause = unknown || relayBehind;
+        RelaySample sample = relaySample;
+        boolean unknown = sample == null
+                || Duration.between(sample.observedAt(), now).compareTo(properties.outbox().relayProbeMaxAge()) > 0;
+        boolean relayBehind = !unknown && (!sample.slot().active() || !sample.slot().usable()
+                || sample.slot().unconfirmed() > pauseAbove);
+        Instant oldestUnverified = outbox.oldestUnverifiedAt();
+        boolean unverifiedExpired = oldestUnverified != null && oldestUnverified.isBefore(cutoff);
+        boolean pause = unknown || relayBehind || unverifiedExpired;
         retentionPaused.set(pause ? 1 : 0);
         if (pause) {
             log.warn("retention paused: slot {} known={} present={} active={} unconfirmed={} B (pause above {} B)",
                     properties.outbox().slotName(), relaySlotKnown.get(), relaySlotPresent.get(),
                     relaySlotActive.get(), walUnconfirmedBytes.get(), pauseAbove);
-            return;
         }
-        Instant cutoff = now.minus(properties.outbox().retention());
         transactions.executeWithoutResult(status -> {
-            int purged = outbox.purgePublishedBefore(cutoff);
-            if (purged > 0) {
-                log.info("retention removed {} published facts older than {}", purged, cutoff);
+            if (!pause) {
+                int purged = outbox.purgePublishedBefore(cutoff);
+                if (purged > 0) {
+                    log.info("retention removed {} published facts older than {}", purged, cutoff);
+                }
             }
             jdbc.update("DELETE FROM snapshot_session WHERE expires_at < ?", Timestamp.from(now));
             jdbc.update("DELETE FROM availability_fanout_job WHERE completed_at < ?", Timestamp.from(cutoff));

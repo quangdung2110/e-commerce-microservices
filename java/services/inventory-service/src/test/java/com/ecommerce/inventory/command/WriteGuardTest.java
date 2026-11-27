@@ -17,7 +17,7 @@ class WriteGuardTest {
     private static InventoryProperties properties(boolean enabled, long freezeAt) {
         return new InventoryProperties(false, null, null, null, null,
                 new InventoryProperties.Outbox(100_000, Duration.ofDays(30), 268_435_456L,
-                        "inventory_published_slot"),
+                        "inventory_published_slot", Duration.ofSeconds(15)),
                 new InventoryProperties.WalGuard(enabled, freezeAt), null, null);
     }
 
@@ -45,5 +45,15 @@ class WriteGuardTest {
         guard.updateWalRetained(FREEZE_AT - 1);
 
         assertThatCode(guard::assertWritable).doesNotThrowAnyException();
+    }
+
+    @Test
+    void enabledGuardFailsClosedBeforeItsFirstSampleAndAfterAProbeFailure() {
+        WriteGuard guard = new WriteGuard(properties(true, FREEZE_AT));
+        assertThatThrownBy(guard::assertWritable).isInstanceOf(ApiException.class);
+        guard.updateWalRetained(0);
+        assertThatCode(guard::assertWritable).doesNotThrowAnyException();
+        guard.markWalUnknown();
+        assertThatThrownBy(guard::assertWritable).isInstanceOf(ApiException.class);
     }
 }

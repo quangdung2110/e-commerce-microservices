@@ -4,11 +4,13 @@ import com.ecommerce.inventory.worker.AvailabilityProjector;
 import com.ecommerce.inventory.worker.ExportSequencer;
 import com.ecommerce.inventory.worker.ReadinessPublisher;
 import com.ecommerce.inventory.worker.Reconciliation;
+import com.ecommerce.inventory.store.OutboxStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
@@ -42,6 +44,10 @@ class AuditCorrectionsIT extends AbstractIntegrationTest {
     ReadinessPublisher readiness;
     @Autowired
     ExportSequencer sequencer;
+    @Autowired
+    OutboxStore outbox;
+    @Autowired
+    TransactionTemplate transactions;
 
     // ── Identity checks on the decoded path ───────────────────────────────────
 
@@ -80,7 +86,8 @@ class AuditCorrectionsIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM published_event", Integer.class)).isPositive();
 
         jdbc.update("UPDATE published_event SET created_at = now() - interval '31 days'");
-        reconciliation.applyRetention();
+        jdbc.update("UPDATE export_retention SET kafka_verified_sequence = (SELECT max(sequence) FROM published_event)");
+        transactions.executeWithoutResult(status -> outbox.purgePublishedBefore(java.time.Instant.now().minusSeconds(30L * 86400)));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM published_event", Integer.class)).isZero();
         long floor = jdbc.queryForObject("SELECT retention_floor FROM export_retention WHERE id = 1", Long.class);
         assertThat(floor).isPositive();

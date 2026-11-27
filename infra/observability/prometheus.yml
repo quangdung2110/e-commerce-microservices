@@ -62,6 +62,10 @@ scrape_configs:
     static_configs:
       - targets: [kafka-exporter:9308]
         labels: {service: kafka}
+  - job_name: cdc-monitor
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/cdc.json]
+        refresh_interval: 15s
   - job_name: observability
     static_configs:
       - targets: [prometheus:9090]

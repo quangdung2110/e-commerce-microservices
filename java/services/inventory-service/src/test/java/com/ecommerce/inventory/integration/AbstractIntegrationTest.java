@@ -71,7 +71,7 @@ public abstract class AbstractIntegrationTest {
                          stock_movement, stock_position, warehouse
                 RESTART IDENTITY CASCADE""");
         jdbc.execute("ALTER SEQUENCE export_sequence RESTART WITH 1");
-        jdbc.update("UPDATE export_retention SET retention_floor = 0");
+        jdbc.update("UPDATE export_retention SET retention_floor = 0, kafka_verified_sequence = 0");
         jdbc.update("UPDATE worker_lease SET holder = NULL, fencing_token = 0, expires_at = 'epoch'");
     }
 

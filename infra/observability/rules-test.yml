@@ -244,7 +244,7 @@ tests:
       - series: 'pg_replication_slots_pg_wal_lsn_diff{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}'
         values: '2000000000x30'
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 0m
         alertname: OutboxWalRetainedWarning
         exp_alerts: []
       - eval_time: 13m
@@ -269,7 +269,7 @@ tests:
       - series: 'pg_replication_slots_pg_wal_lsn_diff{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}'
         values: '2600000000x30'
     alert_rule_test:
-      - eval_time: 4m
+      - eval_time: 0m
         alertname: OutboxWalRetainedCritical
         exp_alerts: []
       - eval_time: 9m
@@ -284,18 +284,13 @@ tests:
               summary: 'Slot inventory_published_slot holds more than 80% of the WAL budget'
               runbook_url: 'http://localhost:3001/d/backend-observability'
               description: 'Act before max_slot_wal_keep_size invalidates the slot. See docs/observability/runbook.md#outboxwalretainedcritical.'
-  # pg_wal at 7.5 GB growing ~0.67 MB/s as measured by rate() over the first 10 samples:
-  # 7.5 GB + 30 min = 8.7 GB > 80% of the 10 GiB volume.
+  # Actual filesystem space includes data and indexes; WAL alone can stay small.
   - interval: 1m
     input_series:
-      - series: 'pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}'
-        values: '-1x40'
-      - series: 'pg_replication_slots_pg_wal_lsn_diff{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}'
-        values: '1000000000x40'
-      - series: 'pg_wal_size_bytes{job="postgres"}'
-        values: '7500000000x40'
-      - series: 'pg_wal_written_bytes{job="postgres",server="postgres:5432"}'
-        values: '0+60000000x40'
+      - series: 'cdc_filesystem_available_bytes{job="cdc-monitor"}'
+        values: '2500000000-60000000x40'
+      - series: 'cdc_filesystem_size_bytes{job="cdc-monitor"}'
+        values: '10737418240x40'
     alert_rule_test:
       - eval_time: 3m
         alertname: OutboxWalDiskExhaustionPredicted
@@ -304,8 +299,7 @@ tests:
         alertname: OutboxWalDiskExhaustionPredicted
         exp_alerts:
           - exp_labels:
-              slot_name: inventory_published_slot
-              database: inventory_service
+              job: cdc-monitor
               owner: platform
               severity: critical
             exp_annotations:
@@ -351,3 +345,165 @@ tests:
               summary: 'Published-event retention is paused while the relay is behind'
               runbook_url: 'http://localhost:3001/d/backend-observability'
               description: 'The replay source is being preserved. Restore CDC before retention resumes. See docs/observability/runbook.md#outboxretentionpaused.'
+  # ADR-035 regressions: ramp, zero ceiling, partial slot loss, PAUSED and real disk pressure.
+  - interval: 1m
+    input_series:
+    - series: pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}
+      values: 3221225472x20
+    - series: pg_replication_slots_pg_wal_lsn_diff{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}
+      values: 0+188743680x20
+    alert_rule_test:
+    - eval_time: 12m
+      alertname: OutboxWalRetainedWarning
+      exp_alerts:
+      - exp_labels:
+          slot_name: inventory_published_slot
+          database: inventory_service
+          severity: warning
+          owner: platform
+        exp_annotations:
+          summary: Slot inventory_published_slot holds more than 60% of the WAL budget
+          runbook_url: http://localhost:3001/d/backend-observability
+          description: CDC is behind and PostgreSQL cannot recycle WAL. See docs/observability/runbook.md#outboxwalretainedwarning.
+    - eval_time: 15m
+      alertname: OutboxWalRetainedCritical
+      exp_alerts:
+      - exp_labels:
+          slot_name: inventory_published_slot
+          database: inventory_service
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: Slot inventory_published_slot holds more than 80% of the WAL budget
+          runbook_url: http://localhost:3001/d/backend-observability
+          description: Act before max_slot_wal_keep_size invalidates the slot. See docs/observability/runbook.md#outboxwalretainedcritical.
+  - interval: 1m
+    input_series:
+    - series: pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}
+      values: '0x5'
+    promql_expr_test:
+    - expr: outbox:wal_budget_bytes
+      eval_time: 2m
+      exp_samples:
+      - labels: outbox:wal_budget_bytes
+        value: 0
+  - interval: 1m
+    input_series:
+    - series: cdc_expected_slot{connector="inventory-outbox-connector",slot_name="inventory_published_slot",database="inventory_service"}
+      values: 1x5
+    - series: pg_replication_slots_active{job="postgres",slot_name="order_outbox_slot",database="order_service"}
+      values: 1x5
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: OutboxRelaySlotMissing
+      exp_alerts:
+      - exp_labels:
+          slot_name: inventory_published_slot
+          database: inventory_service
+          connector: inventory-outbox-connector
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: Required slot inventory_published_slot is missing
+          description: Other slots being healthy does not prove this connector is relaying.
+  - interval: 1m
+    input_series:
+    - series: cdc_connector_running{connector="inventory-outbox-connector"}
+      values: '0x5'
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: OutboxConnectorNotRunning
+      exp_alerts:
+      - exp_labels:
+          connector: inventory-outbox-connector
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: Connector inventory-outbox-connector or its tasks are not RUNNING
+          description: Check Connect REST status for PAUSED, FAILED, MISSING or unassigned tasks.
+  - interval: 1m
+    input_series:
+    - series: pg_replication_slots_custom_unsafe{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}
+      values: 1x5
+    alert_rule_test:
+    - eval_time: 0m
+      alertname: OutboxRelaySlotUnsafe
+      exp_alerts:
+      - exp_labels:
+          slot_name: inventory_published_slot
+          database: inventory_service
+          job: postgres
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: Slot inventory_published_slot is unreserved or lost
+          description: Preserve the outbox and verify/replay the missing prefix before allowing retention.
+  - interval: 1m
+    input_series:
+    - series: pg_wal_written_bytes{job="postgres"}
+      values: 0+188743680x5
+    - series: pg_replication_slots_custom_safe_bytes{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}
+      values: 524288000x5
+    alert_rule_test:
+    - eval_time: 3m
+      alertname: OutboxWalInvalidationSoon
+      exp_alerts:
+      - exp_labels:
+          slot_name: inventory_published_slot
+          database: inventory_service
+          job: postgres
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: Slot inventory_published_slot has less than 10 minutes of WAL headroom
+          description: Use safe_wal_size and measured WAL rate to act before checkpoint invalidation.
+  - interval: 1m
+    input_series:
+    - series: cdc_filesystem_size_bytes{job="cdc-monitor"}
+      values: 10737418240x5
+    - series: cdc_filesystem_available_bytes{job="cdc-monitor"}
+      values: 536870912x5
+    - series: pg_wal_size_bytes{job="postgres"}
+      values: 1073741824x5
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: OutboxWalDiskExhaustionPredicted
+      exp_alerts:
+      - exp_labels:
+          job: cdc-monitor
+          severity: critical
+          owner: platform
+        exp_annotations:
+          summary: pg_wal is projected to exhaust the PostgreSQL volume within 30 minutes
+          runbook_url: http://localhost:3001/d/backend-observability
+          description: Freeze writes and restore the relay. See docs/observability/runbook.md#outboxwaldiskexhaustionpredicted.
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_relay_probe_age_seconds{service="inventory-service"}
+      values: 16x15
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: OutboxRelayProbeStale
+      exp_alerts:
+      - exp_labels:
+          service: inventory-service
+          severity: warning
+          owner: backend
+        exp_annotations:
+          summary: Inventory relay probe is unknown or stale
+          description: Restore the database probe before allowing published-event cleanup.
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_oldest_unverified_seconds{service="inventory-service"}
+      values: 86401x15
+    alert_rule_test:
+    - eval_time: 11m
+      alertname: OutboxVerificationLag
+      exp_alerts:
+      - exp_labels:
+          service: inventory-service
+          severity: warning
+          owner: backend
+        exp_annotations:
+          summary: Inventory Kafka verification is more than one day behind
+          description: Run the bounded verifier before Kafka retention expires. Replay only after auditing missing events.

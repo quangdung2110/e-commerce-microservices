@@ -90,6 +90,10 @@ WHERE (t.typtype IN ('e', 'd', 'r') OR (t.typtype = 'c' AND c.relkind = 'c'))
   AND NOT EXISTS (SELECT 1 FROM pg_depend d
                   WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
 \gexec
+-- The Review migration adds its technical heartbeat table to its existing publication.
+SELECT format('ALTER PUBLICATION %I OWNER TO %I', pubname, :'role')
+FROM pg_publication WHERE pg_get_userbyid(pubowner) <> :'role'
+\gexec
 -- What the superuser creates by hand until the next run stays usable by the service.
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA %I GRANT ALL ON %s TO %I',
               n.nspname, kind, :'role')

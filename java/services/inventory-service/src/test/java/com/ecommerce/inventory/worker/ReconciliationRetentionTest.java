@@ -17,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,14 +48,18 @@ class ReconciliationRetentionTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private Reconciliation reconciliation;
+    private final Clock clock = mock(Clock.class);
+    private static final Instant NOW = Instant.parse("2026-11-27T00:00:00Z");
 
     @BeforeEach
     void setUp() {
         InventoryProperties properties = new InventoryProperties(false, null, null, null, null,
-                new InventoryProperties.Outbox(100_000, Duration.ofDays(30), PAUSE_ABOVE, SLOT),
+                new InventoryProperties.Outbox(100_000, Duration.ofDays(30), PAUSE_ABOVE, SLOT, Duration.ofSeconds(15)),
                 new InventoryProperties.WalGuard(false, 0), null, null);
         reconciliation = new Reconciliation(jdbc, outbox, mock(ReservationStore.class), writeGuard,
-                transactions, Clock.systemUTC(), properties, meters);
+                transactions, clock, properties, meters);
+        when(clock.instant()).thenReturn(NOW);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(outbox.unsequencedCount()).thenReturn(0L);
         when(outbox.oldestUnsequencedAt()).thenReturn(null);
         when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(0L);
@@ -97,7 +103,7 @@ class ReconciliationRetentionTest {
 
     @Test
     void keepsRetentionPausedWhenTheConsumerIsAbandoned() {
-        stubSlot(new Reconciliation.RelaySlot(false, 12_000_000L, 0, -1));
+        stubSlot(new Reconciliation.RelaySlot(false, 12_000_000L, 0, -1, "reserved"));
 
         reconciliation.refreshBacklog();
         reconciliation.applyRetention();
@@ -109,7 +115,7 @@ class ReconciliationRetentionTest {
 
     @Test
     void pausesRetentionWhileTheConsumerIsBehind() {
-        stubSlot(new Reconciliation.RelaySlot(true, 900_000_000L, PAUSE_ABOVE + 1, -1));
+        stubSlot(new Reconciliation.RelaySlot(true, 900_000_000L, PAUSE_ABOVE + 1, -1, "reserved"));
 
         reconciliation.refreshBacklog();
         reconciliation.applyRetention();
@@ -122,7 +128,7 @@ class ReconciliationRetentionTest {
     }
 
     @Test
-    void purgesWhenNoSlotExistsBecauseNothingIsRetainingWal() {
+    void preservesReplaySourceWhenTheRequiredSlotIsMissing() {
         when(jdbc.queryForObject(anyString(),
                 ArgumentMatchers.<RowMapper<Reconciliation.RelaySlot>>any(), eq(SLOT)))
                 .thenThrow(new EmptyResultDataAccessException(1));
@@ -130,19 +136,77 @@ class ReconciliationRetentionTest {
         reconciliation.refreshBacklog();
         reconciliation.applyRetention();
 
-        assertThat(paused()).isZero();
+        assertThat(paused()).isEqualTo(1);
         assertThat(meters.get("inventory_outbox_relay_slot_present").gauge().value()).isZero();
-        verify(outbox).purgePublishedBefore(any());
+        verify(outbox, never()).purgePublishedBefore(any());
     }
 
     @Test
     void purgesWhenTheRelayIsConfirmedHealthy() {
-        stubSlot(new Reconciliation.RelaySlot(true, 12_000_000L, 0, -1));
+        stubSlot(new Reconciliation.RelaySlot(true, 12_000_000L, 0, -1, "reserved"));
 
         reconciliation.refreshBacklog();
         reconciliation.applyRetention();
 
         assertThat(paused()).isZero();
         verify(outbox).purgePublishedBefore(any());
+    }
+
+    @Test
+    void invalidatesAPreviouslyHealthyProbeWhenTheNextProbeFails() {
+        stubSlot(new Reconciliation.RelaySlot(true, 12_000_000L, 0, -1, "reserved"));
+        reconciliation.refreshBacklog();
+        when(jdbc.queryForObject(anyString(),
+                ArgumentMatchers.<RowMapper<Reconciliation.RelaySlot>>any(), eq(SLOT)))
+                .thenThrow(new DataAccessResourceFailureException("probe failed"));
+        reconciliation.refreshBacklog();
+        reconciliation.applyRetention();
+        assertThat(paused()).isEqualTo(1);
+        verify(outbox, never()).purgePublishedBefore(any());
+    }
+
+    @Test
+    void pausesWhenAHealthySampleExpires() {
+        stubSlot(new Reconciliation.RelaySlot(true, 0, 0, 1000, "reserved"));
+        reconciliation.refreshBacklog();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(16));
+        reconciliation.applyRetention();
+        assertThat(paused()).isEqualTo(1);
+        verify(outbox, never()).purgePublishedBefore(any());
+    }
+
+    @Test
+    void disappearanceInvalidatesAPreviouslyHealthySlot() {
+        stubSlot(new Reconciliation.RelaySlot(true, 0, 0, 1000, "reserved"));
+        reconciliation.refreshBacklog();
+        when(jdbc.queryForObject(anyString(),
+                ArgumentMatchers.<RowMapper<Reconciliation.RelaySlot>>any(), eq(SLOT)))
+                .thenThrow(new EmptyResultDataAccessException(1));
+        reconciliation.refreshBacklog();
+        reconciliation.applyRetention();
+        assertThat(paused()).isEqualTo(1);
+        verify(outbox, never()).purgePublishedBefore(any());
+    }
+
+    @Test
+    void preservesOldUnverifiedEventsEvenWithAnActiveSlotAndTinyLag() {
+        stubSlot(new Reconciliation.RelaySlot(true, 100, 100, 1000, "reserved"));
+        when(outbox.oldestUnverifiedAt()).thenReturn(NOW.minus(Duration.ofDays(31)));
+        reconciliation.refreshBacklog();
+        reconciliation.applyRetention();
+        assertThat(paused()).isEqualTo(1);
+        verify(outbox, never()).purgePublishedBefore(any());
+    }
+
+    @Test
+    void aReplacementSlotDoesNotProveOldEventsWereDelivered() {
+        stubSlot(new Reconciliation.RelaySlot(false, 0, 0, -1, "lost"));
+        when(outbox.oldestUnverifiedAt()).thenReturn(NOW.minus(Duration.ofDays(31)));
+        reconciliation.refreshBacklog();
+        stubSlot(new Reconciliation.RelaySlot(true, 0, 0, 1000, "reserved"));
+        reconciliation.refreshBacklog();
+        reconciliation.applyRetention();
+        verify(outbox, never()).purgePublishedBefore(any());
+        assertThat(paused()).isEqualTo(1);
     }
 }

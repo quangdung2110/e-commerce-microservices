@@ -293,6 +293,21 @@ services:
     networks:
       - ecommerce-network
 
+  cdc-monitor:
+    image: python:3.12-alpine
+    command: ["python", "-I", "/monitor/cdc-monitor.py"]
+    environment:
+      CDC_CONNECT_URL: http://kafka-connect:8083
+      CDC_PGDATA: /pgdata
+      # Add payment when its optional profile is enabled.
+      CDC_EXPECTED_CONNECTORS: ${CDC_EXPECTED_CONNECTORS:-product,promotion,inventory,order,review}
+    volumes:
+      - ./infra/observability/cdc-monitor.py:/monitor/cdc-monitor.py:ro
+      - postgres-data:/pgdata:ro
+    mem_limit: 64m
+    networks: [ecommerce-network]
+    restart: unless-stopped
+
   # Đăng ký các Debezium outbox connector (one-shot, idempotent). Connect không tự nhớ connector
   # nếu volume/topic cấu hình bị xoá, và event outbox tạo lúc connector vắng mặt không được
   # phát lại (snapshot.mode=no_data), nên bước này chạy mỗi lần `docker compose up`.

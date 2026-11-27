@@ -43,6 +43,8 @@ spec:
           env:
             - name: OBSERVABILITY_OPTIONAL_SERVICES
               value: payment notification
+            - name: CDC_METRICS_TARGETS
+              value: cdc-monitor:9405 postgres-volume-metrics:9188
           volumeMounts:
             - name: optional-targets-script
               mountPath: /config
