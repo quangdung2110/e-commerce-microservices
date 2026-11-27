@@ -66,7 +66,9 @@ này, không phải hằng số của code.
 (`unconfirmed_bytes`, `safe_bytes`). `rules.yml` thêm group `outbox-relay-recording`/`-alerts` với 7 alert:
 slot inactive, **không còn slot nào**, retained > 60% / > 80%, dự báo đầy đĩa 30 phút, tuổi backlog > 30 s (trigger đã
 có trong operations.md §2 nhưng chưa từng được implement), và retention bị tạm dừng. `rules-test.yml` có case promtool
-cho cả nhánh kêu và nhánh không kêu.
+cho cả nhánh kêu và nhánh không kêu. Budget là trần đang cấu hình **kể cả khi nó thấp hơn 3 GiB**
+(`max(setting > 0) or vector(3GiB)`); bản đầu dùng `clamp_min` đã bỏ qua trần hạ thấp và làm ngưỡng 60%/80% không bao
+giờ chạm tới — phát hiện trong drill ngày 27/11 và sửa trước khi commit.
 
 **D4. Retention nhường relay.** `Reconciliation.applyRetention()` dừng xoá `published_event` khi slot tồn tại nhưng
 không có consumer, hoặc `confirmed_flush_lsn` tụt hơn `inventory.outbox.retention-pause-above-bytes` (mặc định
@@ -106,8 +108,41 @@ cho Checkout/Order ngay lập tức; chỉ bật sau khi đã chạy drill và c
 - Số đo baseline là **ước lượng từ hai phép đo** (WAL/event đo trực tiếp, throughput lấy từ benchmark cũ), không phải
   phép đo đồng thời trên stack đầy đủ. Drill đầu tiên trên stack thật phải xác nhận lại R trước khi tin cửa sổ 20–50 phút.
 
+## Drill trên stack thật (2026-11-27)
+
+Chạy trên stack tối thiểu nhưng thật (`postgres`, `kafka`, `zookeeper`, `kafka-connect`, `inventory-service` build từ
+Dockerfile, `postgres-exporter`, `prometheus`); máy chỉ còn 6,1 GB RAM nên không bật đủ 41 container, chỉ có 1 trong 6
+slot và không có consumer nghiệp vụ. Override của drill (retention `PT30S`, pause threshold `1 MB`, worker interval
+`PT10S`, trần WAL của instance `1 GB`) chỉ nằm trong `.tmp`, không commit.
+
+| Bước | Kết quả |
+|---|---|
+| Connector nhận cấu hình | `max.queue.size.in.bytes=16777216`, batch 2048, queue 8192, `snapshot.mode=no_data` |
+| Dừng Connect | slot `active=false`; 20 event thật chờ trong outbox |
+| Sinh WAL (bảng scratch ngoài publication) | retained **690 MB**, `safe_wal_size` **384 MB**, `wal_status=reserved` |
+| Alert | `OutboxRelaySlotInactive` firing sau 5 m; `OutboxWalRetainedWarning` firing sau 10 m (ngưỡng đọc budget 1 GiB vừa hạ) |
+| Retention guard | `inventory_retention_paused=1`, log mỗi 10 s; 20 event đã quá retention vẫn còn |
+| Resume | connector `RUNNING`; Kafka offset **50 → 70**; `unconfirmed` → **0** sau khi phát thêm 3 event thật |
+| Checkpoint | retained **690 MB → 234 kB**, `pg_wal` 721 → 96 MB; cả 7 alert resolve |
+| Retention chạy lại | "retention removed 21 published facts"; mọi row drill bị xoá |
+
+Ba điều rút ra, đã ghi vào [runbook](../../observability/runbook.md):
+
+1. **Connector `PAUSED` giữ kết nối replication**, nên `pg_replication_slots.active` vẫn `true` dù không đọc record nào
+   → `OutboxRelaySlotInactive` chỉ bắt consumer chết. Trong drill (retention 30 s) điều này khiến 50 event chưa relay bị
+   purge trước khi guard kịp bật, vì `active` trông vẫn khỏe và `unconfirmed` còn dưới ngưỡng. Với retention 30 ngày
+   của production, backlog chưa relay 30 ngày sẽ vượt `unconfirmed` 256 MiB và guard chặn — nhưng không được dùng
+   `active` để kết luận "đang relay".
+2. **WAL của bảng ngoài publication không đẩy `confirmed_flush_lsn`.** Debezium chỉ confirm theo record đã xử lý, nên một
+   outbox im ắng giữ WAL lại dù connector khoẻ; drill phải phát thêm event thật thì slot mới confirm và nhả WAL.
+3. **Bug rule budget** (xem D3) được tìm thấy ở đây và sửa trước khi đóng.
+
 ## Việc còn lại trước khi coi là đóng
 
-1. Chạy drill "pause connector → sinh tải → quan sát alert/retention → resume → đếm event" trên stack thật.
+1. Drill đầy đủ: 6 slot dùng chung + consumer thật (Order/Search), trên máy đủ RAM; xác nhận hành vi khi nhiều slot cùng
+   giữ WAL. Drill tối thiểu ngày 27/11 đã xong và pass.
 2. Viết quy trình phát lại từ `published_event` (kèm kiểm tra trùng).
-3. Đo lại R trên stack thật và thay bảng ước lượng trong baseline.
+3. Đo lại R trên stack thật và thay bảng ước lượng trong baseline (drill vừa rồi dùng nguồn WAL tổng hợp, không đo R).
+4. Quyết định một tín hiệu cho hai trạng thái mà `active` bỏ sót: connector **pause** và outbox **idle** (ví dụ đọc trạng
+   thái connector qua Connect REST/JMX, hoặc `heartbeat.action.query` để tạo mốc confirm khi idle). Chưa làm trong lượt này.
+5. Metric heap Kafka Connect (`ENABLE_JMX_EXPORTER=true`, cổng 9404) nếu muốn giám sát liên tục thay vì `jcmd` khi drill.

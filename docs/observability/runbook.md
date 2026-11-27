@@ -205,6 +205,15 @@ Vắng slot không phải là "sạch": không có slot nghĩa là không relay 
 `infra/kafka-connect/register-connectors.sh` (idempotent) sau khi Connect khỏe; connector sẽ tự tạo lại slot ở offset
 mới — mọi event phát sinh trong lúc không có slot **không** được relay và phải phát lại từ `published_event`.
 
+**Connector bị `PAUSED` không kích hoạt alert này.** Debezium giữ kết nối replication khi task bị pause qua REST API,
+nên `pg_replication_slots.active` vẫn là `true` dù không có record nào được đọc. Đã kiểm chứng trong drill ADR-035
+(2026-11-27): pause → `active=1`, chỉ khi container Connect chết `active` mới về `false`. Vì vậy:
+
+- alert này bắt **consumer chết/hỏng**, không bắt "đang pause";
+- một connector pause nhưng backlog nhỏ vẫn lọt qua cả `active` lẫn ngưỡng `unconfirmed` của retention guard — kiểm tra
+  trực tiếp `curl :8084/connectors/<name>/status` khi nghi ngờ;
+- backlog do pause sẽ hiện ở `OutboxWalRetainedWarning` khi vượt 60% budget.
+
 ### OutboxWalRetainedWarning
 
 Owner: platform. Slot giữ hơn 60% hạn mức (1,8 GiB trên 3 GiB). CDC chậm hơn nhịp sinh dữ liệu; alert này là tín hiệu
@@ -221,6 +230,18 @@ FROM pg_replication_slots ORDER BY restart_lsn NULLS LAST;
 `retained` là phần không thể thu hồi; `unconfirmed` là phần consumer chưa xác nhận; `safe` là khoảng còn lại trước khi
 slot bị vô hiệu. Kiểm tra tốc độ ghi WAL (`rate(pg_wal_written_bytes[15m])`) và dung lượng `pg_wal_size_bytes`. Xử lý
 nguyên nhân (broker/Connect chậm, task bị treo, vòng retry `errors.retry`) trước khi nghĩ tới việc nâng trần.
+
+**WAL của bảng ngoài publication không làm tiến `confirmed_flush_lsn`.** Debezium chỉ confirm theo *record đã xử lý*;
+WAL do các bảng khác sinh ra (stock_position, Temporal, DB khác trên cùng instance) được stream qua nhưng không đẩy
+`flush_lsn` của slot. Đã kiểm chứng trong drill ADR-035: sau khi resume, `sent_lsn` bám sát current nhưng
+`confirmed_flush_lsn` đứng yên ở mốc record cuối, `retained`/alert vẫn giữ cho tới khi một **event thật** tiếp theo được
+phát (drill phải phát thêm 3 outbox event thì slot mới confirm và nhả WAL). Khi chẩn đoán:
+
+- nếu connector `RUNNING`, `pg_stat_replication.sent_lsn` sát current và Kafka không còn lag → relay **không** hỏng,
+  chỉ là outbox đang im;
+- xác nhận bằng `SELECT pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), flush_lsn)) FROM pg_stat_replication`;
+- chờ event outbox kế tiếp (hoặc phát một event hợp lệ qua đường outbox, không ghi tay `published_event`) rồi kiểm tra
+  `confirmed_flush_lsn` nhảy lên. Không xoá slot, không hạ trần để "dọn" WAL này.
 
 ### OutboxWalRetainedCritical
 
