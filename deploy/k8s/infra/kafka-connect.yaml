@@ -89,7 +89,8 @@ spec:
             - name: CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN
               value: ^SCRAM_PASSWORD_DEBEZIUM_[A-Z]+$
             - name: HEAP_OPTS
-              value: -Xms256m -Xmx512m
+              # Six outbox connectors share this worker (ADR-035): 6 x 16 MiB queues plus producer buffers.
+              value: -Xms512m -Xmx1g
             # Một worker. Chỉ proxy mTLS cùng pod có thể gọi listener gốc.
             - name: CONNECT_LISTENERS
               value: http://127.0.0.1:8083

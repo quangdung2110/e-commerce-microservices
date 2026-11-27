@@ -38,6 +38,10 @@ ALTER ROLE :"role" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION 
 ALTER DATABASE :"db" OWNER TO :"role";
 REVOKE CONNECT, TEMPORARY ON DATABASE :"db" FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE :"db" TO :"role";
+-- Read-only statistics: a service must be able to report how much WAL its own CDC slot holds
+-- (pg_replication_slots, pg_stat_wal) for the relay alerts of ADR-035. pg_monitor grants only
+-- pg_read_all_settings/pg_read_all_stats/pg_stat_scan_tables, never data access.
+GRANT pg_monitor TO :"role";
 SQL
 
   psql -X -q -v ON_ERROR_STOP=1 -d "$db" -v role="$role" <<'SQL'

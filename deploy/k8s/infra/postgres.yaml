@@ -39,6 +39,11 @@ spec:
             - max_replication_slots=10
             - -c
             - max_wal_senders=10
+            # WAL is shared: one stalled connector would otherwise hold WAL until the 10 GiB volume
+            # fills (ADR-035). 3 GiB is ~50 min of CDC outage at 1 MiB/s, ~20 min at 2.5 MiB/s;
+            # OutboxWalRetained* alerts fire at 60% and 80%, before a checkpoint can invalidate a slot.
+            - -c
+            - max_slot_wal_keep_size=3GB
             - -c
             - max_connections=300
             - -c

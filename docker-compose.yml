@@ -270,7 +270,9 @@ services:
       SCRAM_PASSWORD_DEBEZIUM_ORDER: *kafka-pw-debezium-order
       SCRAM_PASSWORD_DEBEZIUM_PAYMENT: *kafka-pw-debezium-payment
       SCRAM_PASSWORD_DEBEZIUM_REVIEW: *kafka-pw-debezium-review
-      CONNECT_HEAP_MAX_SIZE: 512m
+      # The image maps HEAP_OPTS to KAFKA_HEAP_OPTS; CONNECT_HEAP_MAX_SIZE is not read by debezium/connect.
+      # Six outbox connectors share this worker: 6 x 16 MiB queues + 6 x 32 MiB producer buffers need headroom.
+      HEAP_OPTS: "-Xms512m -Xmx1g"
     # The Connect REST API has no authentication: it can read connector configs (database
     # credentials) and register new connectors. Loopback only.
     ports:
@@ -337,6 +339,9 @@ services:
       - max_replication_slots=10
       - -c
       - max_wal_senders=10
+      # Same ceiling as deploy/k8s/infra/postgres.yaml so a drill here matches production (ADR-035).
+      - -c
+      - max_slot_wal_keep_size=3GB
       # Local shared DB: Temporal plus all service pools and CDC exceed the default 100.
       - -c
       - max_connections=300
@@ -1681,6 +1686,10 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.20.1
     environment:
       DATA_SOURCE_NAME: postgresql://postgres:postgres@postgres:5432/postgres?sslmode=disable
+      # WAL retained by each logical slot (ADR-035, docs/inventory/operations.md §4).
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./infra/observability/postgres-queries.yaml:/etc/postgres-exporter/queries.yaml:ro
     networks: [ecommerce-network]
     restart: unless-stopped
 

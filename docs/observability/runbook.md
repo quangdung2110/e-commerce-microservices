@@ -174,6 +174,92 @@ serialization failure vẫn còn sau hai lần retry nội bộ. Kiểm tra `dea
 ([data.md](../inventory/data.md#required-lock-order)): đó là bug, không phải chuyện năng lực. Alert này ít khi kêu với
 một replica, vì hàng đợi nằm ở pool (xem hai mục trên).
 
+### OutboxRelaySlotInactive
+
+Owner: platform. Một logical replication slot của Debezium không còn consumer trong 5 phút. PostgreSQL vẫn ghi WAL
+nhưng không thể thu hồi phần slot đang giữ, nên `pg_wal` tăng dần cho tới trần
+(`max_slot_wal_keep_size=3GB`) hoặc tới khi đầy đĩa. Kiểm tra connector/task:
+
+```bash
+curl -s http://localhost:8084/connectors/inventory-outbox-connector/status
+```
+
+Task `FAILED` thường là lỗi xác thực SCRAM, sai schema/ publication, hoặc record quá lớn. Không xoá slot để "dọn" WAL
+khi chưa xác định event nào chưa tới Kafka: xoá slot là mất khả năng replay từ vị trí cũ. Khởi động lại connector sẽ
+tiếp tục từ offset đã lưu nếu slot còn (`wal_status` khác `lost`).
+
+### OutboxRelaySlotsMissing
+
+Owner: platform. postgres-exporter không thấy logical replication slot nào: Kafka Connect chưa từng đăng ký connector,
+hoặc toàn bộ slot đã bị xoá. Kiểm tra danh sách connector và slot:
+
+```bash
+curl -s http://localhost:8084/connectors
+```
+
+```sql
+SELECT slot_name, database, active FROM pg_replication_slots;
+```
+
+Vắng slot không phải là "sạch": không có slot nghĩa là không relay nào đang chuyển outbox sang Kafka. Chạy lại
+`infra/kafka-connect/register-connectors.sh` (idempotent) sau khi Connect khỏe; connector sẽ tự tạo lại slot ở offset
+mới — mọi event phát sinh trong lúc không có slot **không** được relay và phải phát lại từ `published_event`.
+
+### OutboxWalRetainedWarning
+
+Owner: platform. Slot giữ hơn 60% hạn mức (1,8 GiB trên 3 GiB). CDC chậm hơn nhịp sinh dữ liệu; alert này là tín hiệu
+sớm, chưa phải sự cố. Xem phần nào đang giữ nhiều nhất:
+
+```sql
+SELECT slot_name, database, active, wal_status,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))       AS retained,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS unconfirmed,
+       pg_size_pretty(safe_wal_size)                                            AS safe
+FROM pg_replication_slots ORDER BY restart_lsn NULLS LAST;
+```
+
+`retained` là phần không thể thu hồi; `unconfirmed` là phần consumer chưa xác nhận; `safe` là khoảng còn lại trước khi
+slot bị vô hiệu. Kiểm tra tốc độ ghi WAL (`rate(pg_wal_written_bytes[15m])`) và dung lượng `pg_wal_size_bytes`. Xử lý
+nguyên nhân (broker/Connect chậm, task bị treo, vòng retry `errors.retry`) trước khi nghĩ tới việc nâng trần.
+
+### OutboxWalRetainedCritical
+
+Owner: platform + Inventory. Slot giữ hơn 80% hạn mức (2,4 GiB trên 3 GiB). Hành động ngay theo runbook "Kafka chậm kéo
+dài" trong [operations.md §4](../inventory/operations.md):
+
+1. Giảm tải ghi nếu có thể (job bulk, import, load test).
+2. Sửa chỗ nghẽn của Connect/Kafka; xác nhận `confirmed_flush_lsn` tiến lên.
+3. Nếu không kịp và `safe_wal_size` giảm nhanh: bật `INVENTORY_WRITE_FREEZE=true` (rollout các instance, vì giá trị
+   đọc lúc khởi động). Các service khác vẫn ghi vào cùng PostgreSQL, nên phải kiểm tra dung lượng đĩa tiếp.
+
+Không tự ý `pg_drop_replication_slot`: slot bị vô hiệu hoá (hoặc bị xoá) nghĩa là phải phát lại thủ công từ
+`published_event`, và connector chạy `snapshot.mode=no_data` nên không tự đọc lại bảng.
+
+### OutboxWalDiskExhaustionPredicted
+
+Owner: platform + Inventory. `pg_wal` được dự báo chạm 80% thể tích (10 GiB → 8 GiB) trong 30 phút nếu giữ nguyên nhịp
+ghi 15 phút gần nhất. Đây là mức phải dừng ghi, không phải mức để theo dõi thêm: khi `pg_wal` đầy, mọi database trên
+instance đều không ghi được, kể cả Temporal và các service không liên quan tới connector đang chậm.
+
+Thứ tự: xác nhận slot nào đang giữ (`retained`), bật freeze cho service tạo WAL nhiều nhất, khôi phục Connect, rồi mở lại
+khi `unconfirmed` giảm và `pg_wal_size_bytes` có khoảng dự phòng.
+
+### OutboxBacklogAge
+
+Owner: backend (Inventory + Platform). Event cũ nhất chưa được sequencer gán số thứ tự đã quá 30 giây
+(trigger "oldest unpublished > 30 s" của operations.md §2). Nguyên nhân thường gặp: sequencer mất lease, DB chậm, hoặc
+`WORKERS_ENABLED=false` trên mọi instance. Kiểm tra lease và log sequencer; đây là backlog **trước** relay, khác với
+WAL retained (backlog sau relay).
+
+### OutboxRetentionPaused
+
+Owner: backend. Job retention đã tự dừng xoá `published_event` vì relay đang tụt hoặc slot không đọc được (ADR-035).
+Đây là hành vi bảo vệ: `published_event` là nguồn phát lại thủ công duy nhất khi connector không đọc lại bảng
+(`snapshot.mode=no_data`). Alert kéo dài 30 phút nghĩa là CDC đã tụt ít nhất 30 phút. Mở lại retention bằng cách xử lý
+nguyên nhân CDC, không bằng cách tắt guard; nếu bảng phình quá lớn, ưu tiên khôi phục relay trước rồi để retention chạy
+bù một lượt. Lưu ý: **không có slot nào** thì retention vẫn chạy (không có WAL bị giữ) — trạng thái đó do
+`OutboxRelaySlotsMissing` báo, không phải alert này.
+
 ## Tài liệu nền
 
 Spring Boot 3.3 cần bridge và exporter riêng cho OTLP; custom HTTP client phải dùng builder/registry được instrument: [Spring tracing](https://docs.spring.io/spring-boot/3.3/reference/actuator/tracing.html). Collector Docker log source dùng metadata và persisted positions: [Alloy Docker logs](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.docker/). Badger phù hợp cấu hình Jaeger local một node có persistence: [Jaeger Badger](https://www.jaegertracing.io/docs/2.20/storage/badger/).

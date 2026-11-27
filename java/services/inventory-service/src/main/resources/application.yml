@@ -69,6 +69,15 @@ inventory:
     # More unsequenced outbox rows than this fails new mutations closed (ADR-027).
     max-unsequenced: ${INVENTORY_OUTBOX_MAX_UNSEQUENCED:100000}
     retention: 30d
+    # Retention keeps published_event as the manual replay source; while the CDC relay is this far
+    # behind (or its slot is abandoned), purging pauses instead of deleting un-replayed facts (ADR-035).
+    retention-pause-above-bytes: ${INVENTORY_RETENTION_PAUSE_BYTES:268435456}
+    # Logical replication slot of debezium-connector-inventory-outbox.json; the relay metrics read it.
+    slot-name: inventory_published_slot
+  wal-guard:
+    # Opt-in: freeze mutations when the slot holds more than freeze-at-bytes (ADR-035). Alert-only by default.
+    enabled: ${INVENTORY_WAL_GUARD_ENABLED:false}
+    freeze-at-bytes: ${INVENTORY_WAL_GUARD_FREEZE_BYTES:2576980377}
   export:
     snapshot-ttl: 24h
   workers:

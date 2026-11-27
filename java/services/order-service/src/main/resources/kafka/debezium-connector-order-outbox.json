@@ -42,6 +42,7 @@
     "errors.retry.delay.max.ms": "300000",
     "max.batch.size": "2048",
     "max.queue.size": "8192",
+    "max.queue.size.in.bytes": "16777216",
     "poll.interval.ms": "200",
 
     "heartbeat.interval.ms": "60000",

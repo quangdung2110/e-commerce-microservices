@@ -99,3 +99,87 @@ groups:
           summary: 'More than 1% of Inventory commands end INVENTORY_BUSY on {{ $labels.service }}'
           runbook_url: 'http://localhost:3001/d/backend-observability'
           description: 'Lock timeout, deadlock or serialization failure after two internal retries. See docs/observability/runbook.md#inventorycommandbusy.'
+  # Outbox → Kafka relay health (ADR-035, docs/performance/outbox-relay-wal-baseline-2026-11-27.md).
+  # WAL held by a logical replication slot is cluster-wide: the slot that lags furthest decides how
+  # much WAL PostgreSQL cannot recycle, and pg_wal lives inside the same volume as every service's
+  # data, so a stalled connector degrades every database on the instance (docs/inventory/operations.md §4).
+  # All input metrics come from postgres-exporter (infra/observability/postgres-queries.yaml adds the
+  # two the built-in collectors lack).
+  - name: outbox-relay-recording
+    rules:
+      - record: outbox:wal_budget_bytes
+        # Configured ceiling, or the 3 GiB operating budget while max_slot_wal_keep_size is still -1.
+        expr: clamp_min(max(pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}), 3221225472)
+      - record: outbox:wal_retained_bytes:max
+        expr: max by (slot_name, database) (pg_replication_slots_pg_wal_lsn_diff{job="postgres"})
+      - record: outbox:wal_unconfirmed_bytes:max
+        expr: max by (slot_name, database) (pg_replication_slots_custom_unconfirmed_bytes{job="postgres"})
+      - record: outbox:wal_projected_bytes_30m
+        # Current pg_wal size plus the next 30 minutes at the WAL generation rate of the last 15.
+        expr: scalar(max(pg_wal_size_bytes{job="postgres"})) + rate(pg_wal_written_bytes{job="postgres"}[15m]) * 1800
+  - name: outbox-relay-alerts
+    rules:
+      - alert: OutboxRelaySlotInactive
+        expr: pg_replication_slots_active{job="postgres"} == 0
+        for: 5m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'CDC slot {{ $labels.slot_name }} ({{ $labels.database }}) has no consumer'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Connector or task stopped while PostgreSQL keeps writing WAL. See docs/observability/runbook.md#outboxrelayslotinactive.'
+      - alert: OutboxRelaySlotsMissing
+        # Absence is not health: with no slot at all, nothing is relaying any outbox to Kafka.
+        # (Retention proceeds in that case, because nothing is holding WAL — ADR-035.)
+        expr: absent(pg_replication_slots_active{job="postgres"})
+        for: 5m
+        labels: {severity: warning, owner: platform}
+        annotations:
+          summary: 'No logical replication slot is visible on PostgreSQL'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Kafka Connect never registered a connector, or every slot was dropped. See docs/observability/runbook.md#outboxrelayslotsmissing.'
+      - alert: OutboxWalRetainedWarning
+        expr: outbox:wal_retained_bytes:max > 0.6 * scalar(outbox:wal_budget_bytes)
+        for: 10m
+        labels: {severity: warning, owner: platform}
+        annotations:
+          summary: 'Slot {{ $labels.slot_name }} holds more than 60% of the WAL budget'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'CDC is behind and PostgreSQL cannot recycle WAL. See docs/observability/runbook.md#outboxwalretainedwarning.'
+      - alert: OutboxWalRetainedCritical
+        expr: outbox:wal_retained_bytes:max > 0.8 * scalar(outbox:wal_budget_bytes)
+        for: 5m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Slot {{ $labels.slot_name }} holds more than 80% of the WAL budget'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Act before max_slot_wal_keep_size invalidates the slot. See docs/observability/runbook.md#outboxwalretainedcritical.'
+      - alert: OutboxWalDiskExhaustionPredicted
+        # 10 GiB volume, keep 20% free; on() ignores the label mismatch between the slot series and
+        # the unlabelled WAL size, so the alert still names the slot that is holding the WAL.
+        expr: >
+          outbox:wal_retained_bytes:max > 268435456
+          and on() outbox:wal_projected_bytes_30m > 0.8 * 10737418240
+        for: 5m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'pg_wal is projected to exhaust the PostgreSQL volume within 30 minutes'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Freeze writes and restore the relay. See docs/observability/runbook.md#outboxwaldiskexhaustionpredicted.'
+      - alert: OutboxBacklogAge
+        # Implements the 30 s / 60 s triggers of docs/inventory/operations.md §2; the page threshold is
+        # handled by operations, this rule makes the warning threshold real.
+        expr: inventory_outbox_oldest_unsequenced_seconds > 30
+        for: 5m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Oldest unsequenced outbox row is {{ $value }}s old'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Export sequencer is stalled or its lease was lost. See docs/observability/runbook.md#outboxbacklogage.'
+      - alert: OutboxRetentionPaused
+        expr: inventory_retention_paused == 1
+        for: 30m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Published-event retention is paused while the relay is behind'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'The replay source is being preserved. Restore CDC before retention resumes. See docs/observability/runbook.md#outboxretentionpaused.'

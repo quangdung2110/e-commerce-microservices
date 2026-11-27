@@ -137,6 +137,14 @@ spec:
           envFrom:
             - secretRef:
                 name: postgres-exporter
+          env:
+            # WAL retained by each logical slot (ADR-035, docs/inventory/operations.md §4).
+            - name: PG_EXPORTER_EXTEND_QUERY_PATH
+              value: /etc/postgres-exporter/queries.yaml
+          volumeMounts:
+            - name: queries
+              mountPath: /etc/postgres-exporter
+              readOnly: true
           ports:
             - name: metrics
               containerPort: 9187
@@ -146,6 +154,10 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+      volumes:
+        - name: queries
+          configMap:
+            name: postgres-exporter-queries
 ---
 apiVersion: v1
 kind: Service

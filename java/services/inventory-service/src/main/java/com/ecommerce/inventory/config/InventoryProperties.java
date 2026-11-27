@@ -14,6 +14,7 @@ public record InventoryProperties(
         Reservation reservation,
         Availability availability,
         Outbox outbox,
+        WalGuard walGuard,
         Export export,
         Workers workers) {
 
@@ -38,7 +39,12 @@ public record InventoryProperties(
     public record Availability(Duration freshnessBudget) {
     }
 
-    public record Outbox(long maxUnsequenced, Duration retention) {
+    public record Outbox(long maxUnsequenced, Duration retention, long retentionPauseAboveBytes,
+                         String slotName) {
+    }
+
+    /** Opt-in fail-closed switch on WAL retained by the CDC slot (ADR-035); alerts run regardless. */
+    public record WalGuard(boolean enabled, long freezeAtBytes) {
     }
 
     public record Export(Duration snapshotTtl) {
