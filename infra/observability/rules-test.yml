@@ -212,6 +212,29 @@ tests:
               summary: 'No logical replication slot is visible on PostgreSQL'
               runbook_url: 'http://localhost:3001/d/backend-observability'
               description: 'Kafka Connect never registered a connector, or every slot was dropped. See docs/observability/runbook.md#outboxrelayslotsmissing.'
+  # A ceiling lowered during an incident is the budget: 500 MiB -> warning above 300 MiB.
+  - interval: 1m
+    input_series:
+      - series: 'pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}'
+        values: '524288000x30'
+      - series: 'pg_replication_slots_pg_wal_lsn_diff{job="postgres",slot_name="inventory_published_slot",database="inventory_service"}'
+        values: '320000000x30'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: OutboxWalRetainedWarning
+        exp_alerts:
+          - exp_labels:
+              slot_name: inventory_published_slot
+              database: inventory_service
+              owner: platform
+              severity: warning
+            exp_annotations:
+              summary: 'Slot inventory_published_slot holds more than 60% of the WAL budget'
+              runbook_url: 'http://localhost:3001/d/backend-observability'
+              description: 'CDC is behind and PostgreSQL cannot recycle WAL. See docs/observability/runbook.md#outboxwalretainedwarning.'
+      - eval_time: 13m
+        alertname: OutboxWalRetainedCritical
+        exp_alerts: []
   # Ceiling still -1 (as shipped), so the recording rule uses the 3 GiB operating budget:
   # 60% = 1932735283 B, 80% = 2576980377 B.
   - interval: 1m

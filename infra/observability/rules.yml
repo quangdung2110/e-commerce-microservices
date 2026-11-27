@@ -108,8 +108,9 @@ groups:
   - name: outbox-relay-recording
     rules:
       - record: outbox:wal_budget_bytes
-        # Configured ceiling, or the 3 GiB operating budget while max_slot_wal_keep_size is still -1.
-        expr: clamp_min(max(pg_settings_max_slot_wal_keep_size_bytes{job="postgres"}), 3221225472)
+        # A finite ceiling is the budget, including one lowered during an incident; only the
+        # unlimited default (-1) falls back to the 3 GiB operating budget (ADR-035).
+        expr: max(pg_settings_max_slot_wal_keep_size_bytes{job="postgres"} > 0) or vector(3221225472)
       - record: outbox:wal_retained_bytes:max
         expr: max by (slot_name, database) (pg_replication_slots_pg_wal_lsn_diff{job="postgres"})
       - record: outbox:wal_unconfirmed_bytes:max
