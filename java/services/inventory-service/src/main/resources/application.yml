@@ -84,8 +84,10 @@ inventory:
   workers:
     enabled: ${WORKERS_ENABLED:true}
     instance-id: ${HOSTNAME:inventory-local}
+    # Poll delay when no dirty work is claimable or the claim fails.
     projector-interval: PT0.2S
-    projector-batch-size: 200
+    projector-batch-size: ${INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE:16}
+    projector-parallelism: ${INVENTORY_WORKERS_PROJECTOR_PARALLELISM:1}
     fanout-interval: PT0.5S
     fanout-batch-size: 500
     readiness-interval: PT0.5S

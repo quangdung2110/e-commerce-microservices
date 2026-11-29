@@ -4,15 +4,21 @@ import com.ecommerce.inventory.common.Ids;
 import com.ecommerce.inventory.config.InventoryProperties;
 import com.ecommerce.inventory.service.AvailabilityProjection;
 import com.ecommerce.inventory.store.AvailabilityStore;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Claims durable dirty SKUs and recomputes each in its own short transaction, outside any
@@ -28,36 +34,93 @@ public class AvailabilityProjector {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final InventoryProperties.Workers settings;
+    private final Timer claimDuration;
+    private final Timer beforeClaimWait;
+    private final Timer afterClaimWait;
+    private final Timer recomputeDuration;
+    private final Counter staleClaims;
+    private final AtomicInteger active = new AtomicInteger();
+    private final AtomicInteger peakActive = new AtomicInteger();
+    private final AtomicInteger largestBatch = new AtomicInteger();
 
     public AvailabilityProjector(AvailabilityStore store, AvailabilityProjection projection,
-                                 TransactionTemplate transactions, Clock clock, InventoryProperties properties) {
+                                  TransactionTemplate transactions, Clock clock, InventoryProperties properties,
+                                  MeterRegistry meters) {
         this.store = store;
         this.projection = projection;
         this.transactions = transactions;
         this.clock = clock;
         this.settings = properties.workers();
+        claimDuration = meters.timer("inventory.projector.claim.duration");
+        beforeClaimWait = waitTimer(meters, "before.claim");
+        afterClaimWait = waitTimer(meters, "after.claim");
+        recomputeDuration = meters.timer("inventory.projector.recompute.duration");
+        staleClaims = meters.counter("inventory.projector.stale.claims");
+        meters.gauge("inventory.projector.active", active);
+        meters.gauge("inventory.projector.active.peak", peakActive);
+        meters.gauge("inventory.projector.claim.size.peak", largestBatch);
     }
 
-    /** @return number of SKUs recomputed */
+    /** Drives one batch synchronously when the background runner is disabled. */
     public int runOnce() {
-        Instant now = now();
-        List<AvailabilityStore.DirtyClaim> claims = transactions.execute(status ->
-                store.claimDirty(settings.projectorBatchSize(), now, now.plus(settings.claimTtl())));
+        List<AvailabilityStore.DirtyClaim> claims = claimBatch();
+        long queuedAt = System.nanoTime();
         int done = 0;
-        for (AvailabilityStore.DirtyClaim claim : claims == null ? List.<AvailabilityStore.DirtyClaim>of() : claims) {
-            try {
-                transactions.executeWithoutResult(status -> {
-                    projection.evaluate(claim.skuId(), false, traceId(claim.correlationId()),
-                            traceId(claim.causationId()), now());
-                    store.finishDirty(claim);
-                });
+        for (AvailabilityStore.DirtyClaim claim : claims) {
+            if (recompute(claim, queuedAt)) {
                 done++;
-            } catch (RuntimeException e) {
-                // The lease expires and another pass retries; the mark keeps its age.
-                log.warn("availability recompute failed for sku {}", claim.skuId(), e);
             }
         }
         return done;
+    }
+
+    List<AvailabilityStore.DirtyClaim> claimBatch() {
+        List<AvailabilityStore.DirtyClaim> claims = claimDuration.record(() -> transactions.execute(status -> {
+            Instant startedAt = now();
+            return store.claimDirty(settings.projectorBatchSize(), startedAt, startedAt.plus(settings.claimTtl()));
+        }));
+        largestBatch.accumulateAndGet(claims.size(), Math::max);
+        Instant committedAt = clock.instant();
+        for (AvailabilityStore.DirtyClaim claim : claims) {
+            Duration age = Duration.between(claim.firstMarkedAt(), committedAt);
+            beforeClaimWait.record(age.isNegative() ? Duration.ZERO : age);
+        }
+        return claims;
+    }
+
+    boolean recompute(AvailabilityStore.DirtyClaim claim, long queuedAt) {
+        long startedAt = System.nanoTime();
+        afterClaimWait.record(startedAt - queuedAt, TimeUnit.NANOSECONDS);
+        peakActive.accumulateAndGet(active.incrementAndGet(), Math::max);
+        try {
+            boolean finished = Boolean.TRUE.equals(transactions.execute(status -> {
+                projection.evaluate(claim.skuId(), false, traceId(claim.correlationId()),
+                        traceId(claim.causationId()), now());
+                boolean owned = store.finishDirty(claim);
+                if (!owned) {
+                    status.setRollbackOnly();
+                }
+                return owned;
+            }));
+            if (!finished) {
+                staleClaims.increment();
+            }
+            return finished;
+        } catch (RuntimeException e) {
+            // The lease expires and another pass retries; the mark keeps its age.
+            log.warn("availability recompute failed for sku {}", claim.skuId(), e);
+            return false;
+        } finally {
+            active.decrementAndGet();
+            recomputeDuration.record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private static Timer waitTimer(MeterRegistry meters, String stage) {
+        return Timer.builder("inventory.projector.wait." + stage)
+                .publishPercentileHistogram()
+                .maximumExpectedValue(Duration.ofMinutes(2))
+                .register(meters);
     }
 
     static String traceId(String value) {

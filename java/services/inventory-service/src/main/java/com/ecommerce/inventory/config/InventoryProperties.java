@@ -55,6 +55,7 @@ public record InventoryProperties(
             String instanceId,
             Duration projectorInterval,
             int projectorBatchSize,
+            int projectorParallelism,
             Duration fanoutInterval,
             int fanoutBatchSize,
             Duration readinessInterval,
@@ -70,5 +71,13 @@ public record InventoryProperties(
             int availabilityAuditBatchSize,
             String ledgerReplayCron,
             Duration retentionInterval) {
+        public Workers {
+            if (projectorParallelism < 1 || projectorParallelism > 2) {
+                throw new IllegalArgumentException("projector-parallelism must be 1 or 2");
+            }
+            if (projectorBatchSize < 1 || projectorInterval == null || !projectorInterval.isPositive()) {
+                throw new IllegalArgumentException("projector batch size and idle interval must be positive");
+            }
+        }
     }
 }
