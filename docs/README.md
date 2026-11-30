@@ -308,6 +308,9 @@ attribution. Chưa có manifest Kubernetes trong repository — mọi bảo đ�
 | [performance/outbox-relay-wal-baseline-2026-11-27.md](./performance/outbox-relay-wal-baseline-2026-11-27.md) | Baseline (trước khi sửa) cho phát hiện P2 "queue Debezium theo record, backlog dồn sang PostgreSQL": một transaction một outbox event ~1 KiB sinh ≈ 1 434 B WAL, ~8 KiB sinh ≈ 9 082 B (khuếch đại 1,1–1,4×); slot inactive + `CHECKPOINT` vẫn giữ WAL (`wal_status=reserved`, `safe_wal_size` NULL khi trần là -1); `pg_wal` 48 → 80 MB khi giữ 64 MB. Suy ra nhịp sinh WAL 0,75–3,0 MiB/s từ throughput đã benchmark, chọn trần 3 GiB cho PVC 10 GiB ([Inventory ADR-035](./inventory/decisions/ADR-035-outbox-relay-wal-budget.md)). |
 | [performance/promotion-claim-storm-2026-10-17.md](./performance/promotion-claim-storm-2026-10-17.md) | Mô phỏng flash sale Promotion: 1000 người tranh 100 suất `LIMITED_CLAIM` trên PostgreSQL + Redis thật (đúng 100 suất, không ai nhận hai lần, crash sau `SPOP` được sweeper cứu); lỗi nạp script Lua dựa trên `Resource` làm 1000 claim xếp hàng sau một khóa I/O (Lua 12,7 s → 0,12 s; toàn bộ 12,5–14,4 s → 1,6–2,8 s). Gồm giới hạn của số đo và cách tái hiện. |
 
+Benchmark dispatcher mới nhất: [Order rolling claim, 21/10/2026](./performance/order-dispatcher-rolling-benchmark-2026-10-21.md),
+so ADR-029 và ADR-030 với cùng 8 slot, healthy/straggler và tải mở; giữ evidence, giới hạn và lệnh tái hiện.
+
 ## 12. Frontend (`docs/frontend/`)
 
 Ứng dụng Next.js trong `frontend/` gồm storefront và trang quản trị `/admin`.
