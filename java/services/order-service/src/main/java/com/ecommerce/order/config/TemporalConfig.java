@@ -9,6 +9,8 @@ import com.ecommerce.order.workflow.ReconciliationWorkflowImpl;
 import com.ecommerce.order.workflow.RefundWorkflowImpl;
 import com.uber.m3.tally.RootScopeBuilder;
 import com.uber.m3.tally.Scope;
+import io.grpc.netty.shaded.io.grpc.netty.GrpcSslContexts;
+import io.grpc.netty.shaded.io.netty.handler.ssl.SslContextBuilder;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowClientOptions;
@@ -25,7 +27,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.util.StringUtils;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
@@ -36,14 +43,16 @@ public class TemporalConfig {
 
     @Bean(destroyMethod = "shutdown")
     public WorkflowServiceStubs workflowServiceStubs(
-            OrderProperties properties,
+            OrderProperties properties, Environment environment,
             @Qualifier("temporalMetricsScope") ObjectProvider<Scope> metrics,
-            @Value("${order.temporal.health-check-attempt-timeout}") Duration healthCheckAttemptTimeout) {
+            @Value("${order.temporal.health-check-attempt-timeout}") Duration healthCheckAttemptTimeout) throws IOException {
+        var temporal = properties.temporal();
         // The SDK uses this deadline when WorkerFactory.start() fetches server capabilities.
         var options = WorkflowServiceStubsOptions.newBuilder()
-                .setTarget(properties.temporal().target())
+                .setTarget(temporal.target())
                 .setHealthCheckAttemptTimeout(healthCheckAttemptTimeout);
         metrics.ifAvailable(options::setMetricsScope);
+        configureTransport(options, temporal, environment.matchesProfiles("production"));
         return WorkflowServiceStubs.newServiceStubs(options.build());
     }
 
@@ -58,6 +67,52 @@ public class TemporalConfig {
         };
         return new RootScopeBuilder().reporter(reporter)
                 .reportEvery(com.uber.m3.util.Duration.ofSeconds(1));
+    }
+
+    static void configureTransport(WorkflowServiceStubsOptions.Builder options, OrderProperties.Temporal temporal,
+                                   boolean production) throws IOException {
+        var transport = temporal.transport();
+        if (transport == null || transport.mode() == null) {
+            throw new IllegalArgumentException("Temporal TLS mode must be configured");
+        }
+        if (transport.mode() == OrderProperties.TemporalTlsMode.PLAINTEXT) {
+            if (production) {
+                throw new IllegalArgumentException("Temporal TLS is required in the production profile");
+            }
+            return;
+        }
+        if (!StringUtils.hasText(temporal.target()) || !StringUtils.hasText(temporal.namespace())) {
+            throw new IllegalArgumentException("Temporal TLS requires a target and namespace");
+        }
+        if (transport.mode() == OrderProperties.TemporalTlsMode.TLS) {
+            String apiKey = Files.readString(requiredFile(transport.apiKeyFile(), "API key")).strip();
+            if (apiKey.isEmpty()) {
+                throw new IllegalArgumentException("Temporal API key file is empty");
+            }
+            options.addApiKey(() -> apiKey);
+            if (!StringUtils.hasText(transport.caFile())) {
+                options.setEnableHttps(true);
+                return;
+            }
+        }
+
+        SslContextBuilder context = GrpcSslContexts.forClient();
+        if (StringUtils.hasText(transport.caFile())) {
+            context.trustManager(requiredFile(transport.caFile(), "CA").toFile());
+        }
+        if (transport.mode() == OrderProperties.TemporalTlsMode.MTLS) {
+            context.keyManager(requiredFile(transport.certFile(), "client certificate").toFile(),
+                    requiredFile(transport.keyFile(), "client key").toFile());
+        }
+        options.setSslContext(context.build());
+    }
+
+    private static Path requiredFile(String value, String purpose) {
+        Path file = StringUtils.hasText(value) ? Path.of(value) : null;
+        if (file == null || !Files.isRegularFile(file) || !Files.isReadable(file)) {
+            throw new IllegalArgumentException("A readable Temporal " + purpose + " file is required");
+        }
+        return file;
     }
 
     @Bean
