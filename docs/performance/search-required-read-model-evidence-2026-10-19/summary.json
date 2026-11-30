@@ -1,0 +1,1814 @@
+{
+  "baseline-cards-ready": {
+    "environment": {
+      "fixture_sha256": "364D7E487D7BABA8662776EB24093AB44F1996C001446C2CA24B0145EB1C0D0E",
+      "sizes": [
+        10000,
+        60000
+      ],
+      "other_containers": [
+        "inventory-bench-inventory-service-1 eclipse-temurin:21-jre-alpine",
+        "inventory-bench-postgres-1 postgres:16-alpine"
+      ],
+      "git_head": "cee1eb78e5810d9bcdcb049ed730fe9f297a40fe",
+      "load_script_sha256": "B7B47905425772DACFC9F6E9D5AFAAFE42D91940F64924986C5825E97E180BA2",
+      "started_utc": "2026-10-19T13:48:05.9877618Z",
+      "duration": "45s",
+      "label": "baseline-cards-ready",
+      "compose_sha256": "25E11E9DE427190342B2E6D23CEABB81D56022877904B92BDD6D55826B8F78FA",
+      "docker": "16 15969447936",
+      "cutover_script_sha256": "535B252E1C49E8B197665C0BFCCB5E9345B21BE8EF3329ABACB75B919BEF05EE",
+      "jar_sha256": "81A50257EBC8E08A6E8071DC53ACB17DED51FC8686200E86F20FA5CAA317A461",
+      "harness_sha256": "79354C1ADCBC22DF4587EEFEA44F22035713A2A2B7E89991648B35FA99B6AAF1",
+      "config": "{\"search\":{\"product-index\":{\"enabled\":true}}}",
+      "rate": 30
+    },
+    "sizes": {
+      "10000": {
+        "warmup": {
+          "completed_views": 901,
+          "success_views": 901,
+          "success_http_reads": 1802,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 30.009116113,
+          "latency_ms_all_outcomes": {
+            "p(99)": 5839,
+            "max": 6280,
+            "count": 901,
+            "avg": 1875.2630410654829,
+            "med": 1637,
+            "p(95)": 4662
+          },
+          "latency_ms_success": {
+            "p(95)": 4662,
+            "p(99)": 5839,
+            "max": 6280,
+            "count": 901,
+            "avg": 1875.299667036626,
+            "med": 1637
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 170,
+              "failed": 0
+            },
+            "10": {
+              "views": 359,
+              "failed": 0
+            },
+            "20": {
+              "views": 344,
+              "failed": 0
+            },
+            "30": {
+              "views": 28,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1802
+          }
+        },
+        "home": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 2702,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.015190888,
+          "latency_ms_all_outcomes": {
+            "p(99)": 41,
+            "max": 139,
+            "count": 1351,
+            "avg": 13.97779422649889,
+            "med": 13,
+            "p(95)": 21
+          },
+          "latency_ms_success": {
+            "avg": 13.993338267949667,
+            "med": 13,
+            "p(95)": 21,
+            "p(99)": 41,
+            "max": 139,
+            "count": 1351
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 281,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 299,
+              "failed": 0
+            },
+            "40": {
+              "views": 171,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 2702
+          }
+        },
+        "browse": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 1351,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.016090162,
+          "latency_ms_all_outcomes": {
+            "avg": 64.78830495928942,
+            "med": 21,
+            "p(95)": 398.5,
+            "p(99)": 635,
+            "max": 1195,
+            "count": 1351
+          },
+          "latency_ms_success": {
+            "med": 21,
+            "p(95)": 398.5,
+            "p(99)": 635,
+            "max": 1195,
+            "count": 1351,
+            "avg": 64.80754996299038
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 281,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 170,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1351
+          }
+        },
+        "cutover-home": {
+          "completed_views": 1221,
+          "success_views": 453,
+          "success_http_reads": 906,
+          "view_failure_rate": 0.628992628992629,
+          "dropped_views": 1480,
+          "total_mismatch": 0,
+          "wall_s": 117.918729685,
+          "latency_ms_all_outcomes": {
+            "avg": 17781.99180999181,
+            "med": 29994,
+            "p(95)": 30000,
+            "p(99)": 30003.8,
+            "max": 30019,
+            "count": 1221
+          },
+          "latency_ms_success": {
+            "avg": 26.163355408388522,
+            "med": 14,
+            "p(95)": 93.19999999999993,
+            "p(99)": 150.48000000000002,
+            "max": 196,
+            "count": 453
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 280,
+              "failed": 0
+            },
+            "10": {
+              "views": 173,
+              "failed": 0
+            },
+            "30": {
+              "views": 99,
+              "failed": 99
+            },
+            "40": {
+              "views": 28,
+              "failed": 28
+            },
+            "50": {
+              "views": 129,
+              "failed": 129
+            },
+            "60": {
+              "views": 99,
+              "failed": 99
+            },
+            "70": {
+              "views": 28,
+              "failed": 28
+            },
+            "80": {
+              "views": 129,
+              "failed": 129
+            },
+            "90": {
+              "views": 99,
+              "failed": 99
+            },
+            "100": {
+              "views": 27,
+              "failed": 27
+            },
+            "110": {
+              "views": 130,
+              "failed": 130
+            }
+          },
+          "http_status_counts": {
+            "200": 906,
+            "504": 257,
+            "0": 1279
+          },
+          "swap_log_utc": "2026-10-19T13:52:14.495458358Z",
+          "paired_swap": false,
+          "http_reads_definitely_sent_after_swap": {
+            "200": 228,
+            "504": 257,
+            "0": 1279
+          }
+        },
+        "cutover": {
+          "converged": false,
+          "elapsed_s": 142.76011276245117,
+          "status": "COMPLETED",
+          "checkpoint": {
+            "stage": "DONE",
+            "products_index": "products_v2",
+            "categories_index": "categories_v2",
+            "categories_cursor": null,
+            "products_cursor": null,
+            "resume_attempts": 0,
+            "previous_products_index": "products_v1",
+            "previous_categories_index": "categories_v1",
+            "cutover_at": "2026-10-19T13:52:14.408379263Z",
+            "tail_replay": "INCOMPLETE"
+          },
+          "cursor_probes": [
+            {
+              "elapsed_s": 23.200961351394653,
+              "status": 200,
+              "total": 10000
+            },
+            {
+              "elapsed_s": 83.26871800422668,
+              "status": 200,
+              "total": 10000
+            },
+            {
+              "elapsed_s": 134.85889744758606,
+              "status": 200,
+              "total": 10000
+            },
+            {
+              "elapsed_s": 142.76008105278015,
+              "status": 200,
+              "total": 10000
+            }
+          ],
+          "grouping_queries": 1536.0,
+          "card_queries": 283.0
+        },
+        "query_counters_total": {
+          "product_groups": 1541.0,
+          "product_cards": 6767.0
+        }
+      },
+      "60000": {
+        "warmup": {
+          "completed_views": 900,
+          "success_views": 900,
+          "success_http_reads": 1800,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 29.998286637,
+          "latency_ms_all_outcomes": {
+            "avg": 150.61666666666667,
+            "med": 29,
+            "p(95)": 633.0999999999999,
+            "p(99)": 723.0999999999999,
+            "max": 782,
+            "count": 900
+          },
+          "latency_ms_success": {
+            "max": 782,
+            "count": 900,
+            "avg": 150.63555555555556,
+            "med": 29,
+            "p(95)": 633.0999999999999,
+            "p(99)": 723.0999999999999
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 267,
+              "failed": 0
+            },
+            "10": {
+              "views": 305,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 28,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1800
+          }
+        },
+        "home": {
+          "completed_views": 1350,
+          "success_views": 1350,
+          "success_http_reads": 2700,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 44.995370589,
+          "latency_ms_all_outcomes": {
+            "avg": 25.428148148148146,
+            "med": 24,
+            "p(95)": 37.549999999999955,
+            "p(99)": 49,
+            "max": 72,
+            "count": 1350
+          },
+          "latency_ms_success": {
+            "avg": 25.43777777777778,
+            "med": 24,
+            "p(95)": 37.549999999999955,
+            "p(99)": 49,
+            "max": 72,
+            "count": 1350
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 281,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 169,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 2700
+          }
+        },
+        "browse": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 1351,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.019879957,
+          "latency_ms_all_outcomes": {
+            "p(99)": 3394.5,
+            "max": 3616,
+            "count": 1351,
+            "avg": 346.499629903775,
+            "med": 22,
+            "p(95)": 2435.5
+          },
+          "latency_ms_success": {
+            "avg": 346.5136935603257,
+            "med": 22,
+            "p(95)": 2435.5,
+            "p(99)": 3394.5,
+            "max": 3616,
+            "count": 1351
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 279,
+              "failed": 0
+            },
+            "10": {
+              "views": 301,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 171,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1351
+          }
+        },
+        "cutover-home": {
+          "completed_views": 1234,
+          "success_views": 451,
+          "success_http_reads": 902,
+          "view_failure_rate": 0.6345218800648298,
+          "dropped_views": 1466,
+          "total_mismatch": 0,
+          "wall_s": 119.86116296200001,
+          "latency_ms_all_outcomes": {
+            "avg": 17451.343598055104,
+            "med": 27977.5,
+            "p(95)": 30001,
+            "p(99)": 30004,
+            "max": 30010,
+            "count": 1234
+          },
+          "latency_ms_success": {
+            "med": 26,
+            "p(95)": 55.5,
+            "p(99)": 91,
+            "max": 117,
+            "count": 451,
+            "avg": 29.86917960088692
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 281,
+              "failed": 0
+            },
+            "10": {
+              "views": 170,
+              "failed": 0
+            },
+            "20": {
+              "views": 13,
+              "failed": 13
+            },
+            "30": {
+              "views": 86,
+              "failed": 86
+            },
+            "40": {
+              "views": 100,
+              "failed": 100
+            },
+            "50": {
+              "views": 70,
+              "failed": 70
+            },
+            "60": {
+              "views": 86,
+              "failed": 86
+            },
+            "70": {
+              "views": 70,
+              "failed": 70
+            },
+            "80": {
+              "views": 100,
+              "failed": 100
+            },
+            "90": {
+              "views": 86,
+              "failed": 86
+            },
+            "100": {
+              "views": 69,
+              "failed": 69
+            },
+            "110": {
+              "views": 101,
+              "failed": 101
+            },
+            "120": {
+              "views": 2,
+              "failed": 2
+            }
+          },
+          "http_status_counts": {
+            "200": 902,
+            "504": 399,
+            "0": 1167
+          },
+          "swap_log_utc": "2026-10-19T13:58:55.93971232Z",
+          "paired_swap": false,
+          "http_reads_definitely_sent_after_swap": {
+            "200": 264,
+            "504": 399,
+            "0": 1167
+          }
+        },
+        "cutover": {
+          "converged": false,
+          "elapsed_s": 140.27949476242065,
+          "status": "COMPLETED",
+          "checkpoint": {
+            "stage": "DONE",
+            "products_index": "products_v2",
+            "categories_index": "categories_v2",
+            "categories_cursor": null,
+            "products_cursor": null,
+            "resume_attempts": 0,
+            "previous_products_index": "products_v1",
+            "previous_categories_index": "categories_v1",
+            "cutover_at": "2026-10-19T13:58:55.845891634Z",
+            "tail_replay": "INCOMPLETE"
+          },
+          "cursor_probes": [
+            {
+              "elapsed_s": 20.64487886428833,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 55.27275776863098,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 121.37774419784546,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 136.03836584091187,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 140.27946615219116,
+              "status": 200,
+              "total": 60000
+            }
+          ],
+          "grouping_queries": 1566.0,
+          "card_queries": 294.0
+        },
+        "query_counters_total": {
+          "product_groups": 1578.0,
+          "product_cards": 6760.0
+        }
+      }
+    }
+  },
+  "baseline-default-final": {
+    "environment": {
+      "fixture_sha256": "364D7E487D7BABA8662776EB24093AB44F1996C001446C2CA24B0145EB1C0D0E",
+      "sizes": [
+        10000,
+        60000
+      ],
+      "other_containers": [
+        "inventory-bench-inventory-service-1 eclipse-temurin:21-jre-alpine",
+        "inventory-bench-postgres-1 postgres:16-alpine"
+      ],
+      "git_head": "cee1eb78e5810d9bcdcb049ed730fe9f297a40fe",
+      "load_script_sha256": "B7B47905425772DACFC9F6E9D5AFAAFE42D91940F64924986C5825E97E180BA2",
+      "started_utc": "2026-10-19T13:38:27.7997921Z",
+      "duration": "45s",
+      "label": "baseline-default-final",
+      "compose_sha256": "25E11E9DE427190342B2E6D23CEABB81D56022877904B92BDD6D55826B8F78FA",
+      "docker": "16 15969447936",
+      "cutover_script_sha256": "535B252E1C49E8B197665C0BFCCB5E9345B21BE8EF3329ABACB75B919BEF05EE",
+      "jar_sha256": "81A50257EBC8E08A6E8071DC53ACB17DED51FC8686200E86F20FA5CAA317A461",
+      "harness_sha256": "79354C1ADCBC22DF4587EEFEA44F22035713A2A2B7E89991648B35FA99B6AAF1",
+      "config": "{}",
+      "rate": 30
+    },
+    "sizes": {
+      "10000": {
+        "warmup": {
+          "completed_views": 279,
+          "success_views": 0,
+          "success_http_reads": 0,
+          "view_failure_rate": 1,
+          "dropped_views": 621,
+          "total_mismatch": 0,
+          "wall_s": 50.602506619,
+          "latency_ms_all_outcomes": {
+            "p(99)": 30018.22,
+            "max": 30028,
+            "count": 279,
+            "avg": 28945.68817204301,
+            "med": 30000,
+            "p(95)": 30011.1
+          },
+          "latency_ms_success": {},
+          "phase_seconds": {
+            "10": {
+              "views": 21,
+              "failed": 21
+            },
+            "20": {
+              "views": 2,
+              "failed": 2
+            },
+            "30": {
+              "views": 170,
+              "failed": 170
+            },
+            "40": {
+              "views": 84,
+              "failed": 84
+            },
+            "50": {
+              "views": 2,
+              "failed": 2
+            }
+          },
+          "http_status_counts": {
+            "504": 47,
+            "0": 511
+          }
+        },
+        "home": {
+          "completed_views": 512,
+          "success_views": 0,
+          "success_http_reads": 0,
+          "view_failure_rate": 1,
+          "dropped_views": 839,
+          "total_mismatch": 0,
+          "wall_s": 72.79936076599999,
+          "latency_ms_all_outcomes": {
+            "avg": 29509.642578125,
+            "med": 30000,
+            "p(95)": 30008,
+            "p(99)": 30013,
+            "max": 30025,
+            "count": 512
+          },
+          "latency_ms_success": {},
+          "phase_seconds": {
+            "20": {
+              "views": 44,
+              "failed": 44
+            },
+            "30": {
+              "views": 146,
+              "failed": 146
+            },
+            "40": {
+              "views": 66,
+              "failed": 66
+            },
+            "50": {
+              "views": 44,
+              "failed": 44
+            },
+            "60": {
+              "views": 146,
+              "failed": 146
+            },
+            "70": {
+              "views": 66,
+              "failed": 66
+            }
+          },
+          "http_status_counts": {
+            "504": 89,
+            "0": 935
+          }
+        },
+        "browse": {
+          "completed_views": 512,
+          "success_views": 0,
+          "success_http_reads": 0,
+          "view_failure_rate": 1,
+          "dropped_views": 839,
+          "total_mismatch": 0,
+          "wall_s": 72.80104247,
+          "latency_ms_all_outcomes": {
+            "med": 30000,
+            "p(95)": 30006,
+            "p(99)": 30011,
+            "max": 30027,
+            "count": 512,
+            "avg": 30000.798828125
+          },
+          "latency_ms_success": {},
+          "phase_seconds": {
+            "30": {
+              "views": 193,
+              "failed": 193
+            },
+            "40": {
+              "views": 63,
+              "failed": 63
+            },
+            "60": {
+              "views": 192,
+              "failed": 192
+            },
+            "70": {
+              "views": 64,
+              "failed": 64
+            }
+          },
+          "http_status_counts": {
+            "0": 512
+          }
+        },
+        "query_counters_total": {
+          "product_groups": 2002.0,
+          "product_cards": 0
+        }
+      },
+      "60000": {
+        "warmup": {
+          "completed_views": 394,
+          "success_views": 0,
+          "success_http_reads": 0,
+          "view_failure_rate": 1,
+          "dropped_views": 507,
+          "total_mismatch": 0,
+          "wall_s": 59.866207953,
+          "latency_ms_all_outcomes": {
+            "avg": 25850.89086294416,
+            "med": 29999,
+            "p(95)": 30004,
+            "p(99)": 30010.21,
+            "max": 30017,
+            "count": 394
+          },
+          "latency_ms_success": {},
+          "phase_seconds": {
+            "10": {
+              "views": 45,
+              "failed": 45
+            },
+            "20": {
+              "views": 85,
+              "failed": 85
+            },
+            "30": {
+              "views": 93,
+              "failed": 93
+            },
+            "40": {
+              "views": 78,
+              "failed": 78
+            },
+            "50": {
+              "views": 84,
+              "failed": 84
+            },
+            "60": {
+              "views": 9,
+              "failed": 9
+            }
+          },
+          "http_status_counts": {
+            "504": 334,
+            "0": 454
+          }
+        },
+        "home": {
+          "completed_views": 512,
+          "success_views": 0,
+          "success_http_reads": 0,
+          "view_failure_rate": 1,
+          "dropped_views": 839,
+          "total_mismatch": 0,
+          "wall_s": 72.80245956899999,
+          "latency_ms_all_outcomes": {
+            "avg": 28003.0546875,
+            "med": 29999,
+            "p(95)": 30004,
+            "p(99)": 30011.89,
+            "max": 30025,
+            "count": 512
+          },
+          "latency_ms_success": {},
+          "phase_seconds": {
+            "20": {
+              "views": 100,
+              "failed": 100
+            },
+            "30": {
+              "views": 100,
+              "failed": 100
+            },
+            "40": {
+              "views": 56,
+              "failed": 56
+            },
+            "50": {
+              "views": 100,
+              "failed": 100
+            },
+            "60": {
+              "views": 100,
+              "failed": 100
+            },
+            "70": {
+              "views": 56,
+              "failed": 56
+            }
+          },
+          "http_status_counts": {
+            "504": 246,
+            "0": 778
+          }
+        },
+        "browse": {
+          "completed_views": 655,
+          "success_views": 90,
+          "success_http_reads": 90,
+          "view_failure_rate": 0.8625954198473282,
+          "dropped_views": 695,
+          "total_mismatch": 0,
+          "wall_s": 63.356682573,
+          "latency_ms_all_outcomes": {
+            "count": 655,
+            "avg": 18842.38320610687,
+            "med": 18379,
+            "p(95)": 26914.899999999994,
+            "p(99)": 29999,
+            "max": 30009
+          },
+          "latency_ms_success": {
+            "avg": 14443.044444444444,
+            "med": 15380.5,
+            "p(95)": 20050.5,
+            "p(99)": 22852.78,
+            "max": 23830,
+            "count": 90
+          },
+          "phase_seconds": {
+            "20": {
+              "views": 201,
+              "failed": 151
+            },
+            "30": {
+              "views": 168,
+              "failed": 161
+            },
+            "40": {
+              "views": 68,
+              "failed": 48
+            },
+            "50": {
+              "views": 160,
+              "failed": 152
+            },
+            "60": {
+              "views": 58,
+              "failed": 53
+            }
+          },
+          "http_status_counts": {
+            "200": 90,
+            "504": 557,
+            "0": 8
+          }
+        },
+        "query_counters_total": {
+          "product_groups": 2467.0,
+          "product_cards": 0
+        }
+      }
+    }
+  },
+  "required-cutover-10": {
+    "environment": {
+      "cutover_script_sha256": "535B252E1C49E8B197665C0BFCCB5E9345B21BE8EF3329ABACB75B919BEF05EE",
+      "label": "required-cutover-10",
+      "duration": "45s",
+      "sizes": [
+        60000
+      ],
+      "started_utc": "2026-10-19T14:16:02.0257998Z",
+      "git_head": "cee1eb78e5810d9bcdcb049ed730fe9f297a40fe",
+      "fixture_sha256": "364D7E487D7BABA8662776EB24093AB44F1996C001446C2CA24B0145EB1C0D0E",
+      "config": "{}",
+      "compose_sha256": "25E11E9DE427190342B2E6D23CEABB81D56022877904B92BDD6D55826B8F78FA",
+      "other_containers": null,
+      "harness_sha256": "79354C1ADCBC22DF4587EEFEA44F22035713A2A2B7E89991648B35FA99B6AAF1",
+      "jar_sha256": "7B9121C7D812188E509AFEF6A87FE7B22247129A20C0F7596019BA40B6ECCA39",
+      "rate": 10,
+      "load_script_sha256": "B7B47905425772DACFC9F6E9D5AFAAFE42D91940F64924986C5825E97E180BA2",
+      "docker": "16 15969447936"
+    },
+    "sizes": {
+      "60000": {
+        "warmup": {
+          "completed_views": 301,
+          "success_views": 301,
+          "success_http_reads": 602,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 30.029282135000003,
+          "latency_ms_all_outcomes": {
+            "p(95)": 1929,
+            "p(99)": 2336,
+            "max": 2817,
+            "count": 301,
+            "avg": 598.4617940199336,
+            "med": 237
+          },
+          "latency_ms_success": {
+            "avg": 598.4784053156146,
+            "med": 237,
+            "p(95)": 1929,
+            "p(99)": 2336,
+            "max": 2817,
+            "count": 301
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 76,
+              "failed": 0
+            },
+            "10": {
+              "views": 108,
+              "failed": 0
+            },
+            "20": {
+              "views": 101,
+              "failed": 0
+            },
+            "30": {
+              "views": 16,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 602
+          }
+        },
+        "home": {
+          "completed_views": 451,
+          "success_views": 451,
+          "success_http_reads": 902,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.034478676999996,
+          "latency_ms_all_outcomes": {
+            "max": 98,
+            "count": 451,
+            "avg": 43.73614190687361,
+            "med": 40,
+            "p(95)": 68,
+            "p(99)": 90.5
+          },
+          "latency_ms_success": {
+            "avg": 43.76053215077605,
+            "med": 40,
+            "p(95)": 68,
+            "p(99)": 90.5,
+            "max": 98,
+            "count": 451
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 86,
+              "failed": 0
+            },
+            "10": {
+              "views": 100,
+              "failed": 0
+            },
+            "20": {
+              "views": 100,
+              "failed": 0
+            },
+            "30": {
+              "views": 100,
+              "failed": 0
+            },
+            "40": {
+              "views": 65,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 902
+          }
+        },
+        "browse": {
+          "completed_views": 450,
+          "success_views": 450,
+          "success_http_reads": 450,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 44.998447329,
+          "latency_ms_all_outcomes": {
+            "p(99)": 1235.549999999999,
+            "max": 2179,
+            "count": 450,
+            "avg": 148.1977777777778,
+            "med": 52.5,
+            "p(95)": 595.1499999999994
+          },
+          "latency_ms_success": {
+            "avg": 148.21555555555557,
+            "med": 52.5,
+            "p(95)": 595.1499999999994,
+            "p(99)": 1235.549999999999,
+            "max": 2179,
+            "count": 450
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 88,
+              "failed": 0
+            },
+            "10": {
+              "views": 102,
+              "failed": 0
+            },
+            "20": {
+              "views": 100,
+              "failed": 0
+            },
+            "30": {
+              "views": 99,
+              "failed": 0
+            },
+            "40": {
+              "views": 61,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 450
+          }
+        },
+        "cutover-home": {
+          "completed_views": 900,
+          "success_views": 900,
+          "success_http_reads": 1800,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 89.99493885000001,
+          "latency_ms_all_outcomes": {
+            "max": 1574,
+            "count": 900,
+            "avg": 92.3,
+            "med": 51,
+            "p(95)": 283.0999999999999,
+            "p(99)": 868.1499999999999
+          },
+          "latency_ms_success": {
+            "count": 900,
+            "avg": 92.31888888888889,
+            "med": 51,
+            "p(95)": 283.0999999999999,
+            "p(99)": 868.1499999999999,
+            "max": 1574
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 91,
+              "failed": 0
+            },
+            "10": {
+              "views": 100,
+              "failed": 0
+            },
+            "20": {
+              "views": 100,
+              "failed": 0
+            },
+            "30": {
+              "views": 100,
+              "failed": 0
+            },
+            "40": {
+              "views": 100,
+              "failed": 0
+            },
+            "50": {
+              "views": 100,
+              "failed": 0
+            },
+            "60": {
+              "views": 100,
+              "failed": 0
+            },
+            "70": {
+              "views": 100,
+              "failed": 0
+            },
+            "80": {
+              "views": 100,
+              "failed": 0
+            },
+            "90": {
+              "views": 9,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1800
+          },
+          "swap_log_utc": "2026-10-19T14:23:48.901917294Z",
+          "paired_swap": true,
+          "http_reads_definitely_sent_after_swap": {
+            "200": 44
+          }
+        },
+        "cutover": {
+          "converged": true,
+          "elapsed_s": 77.9473180770874,
+          "status": "COMPLETED",
+          "checkpoint": {
+            "stage": "DONE",
+            "products_index": "products_v2",
+            "categories_index": "categories_v2",
+            "product_cards_index": "product_cards_v2",
+            "categories_cursor": null,
+            "products_cursor": null,
+            "resume_attempts": 0,
+            "previous_products_index": "products_v1",
+            "previous_categories_index": "categories_v1",
+            "cutover_at": "2026-10-19T14:22:32.015027559Z"
+          },
+          "cursor_probes": [
+            {
+              "elapsed_s": 10.696836471557617,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 21.137352228164673,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 31.497116088867188,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 41.97255802154541,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 52.0880663394928,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 62.284199714660645,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 72.63998341560364,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 77.94725823402405,
+              "status": 200,
+              "total": 60000
+            }
+          ],
+          "grouping_queries": 0,
+          "card_queries": 1567.0
+        },
+        "query_counters_total": {
+          "product_groups": 0,
+          "product_cards": 3764.0
+        }
+      }
+    }
+  },
+  "required-default": {
+    "environment": {
+      "fixture_sha256": "364D7E487D7BABA8662776EB24093AB44F1996C001446C2CA24B0145EB1C0D0E",
+      "sizes": [
+        10000,
+        60000
+      ],
+      "other_containers": [
+        "inventory-bench-inventory-service-1 eclipse-temurin:21-jre-alpine",
+        "inventory-bench-postgres-1 postgres:16-alpine"
+      ],
+      "git_head": "cee1eb78e5810d9bcdcb049ed730fe9f297a40fe",
+      "load_script_sha256": "B7B47905425772DACFC9F6E9D5AFAAFE42D91940F64924986C5825E97E180BA2",
+      "started_utc": "2026-10-19T14:01:23.8743465Z",
+      "duration": "45s",
+      "label": "required-default",
+      "compose_sha256": "25E11E9DE427190342B2E6D23CEABB81D56022877904B92BDD6D55826B8F78FA",
+      "docker": "16 15969447936",
+      "cutover_script_sha256": "535B252E1C49E8B197665C0BFCCB5E9345B21BE8EF3329ABACB75B919BEF05EE",
+      "jar_sha256": "7B9121C7D812188E509AFEF6A87FE7B22247129A20C0F7596019BA40B6ECCA39",
+      "harness_sha256": "79354C1ADCBC22DF4587EEFEA44F22035713A2A2B7E89991648B35FA99B6AAF1",
+      "config": "{}",
+      "rate": 30
+    },
+    "sizes": {
+      "10000": {
+        "warmup": {
+          "completed_views": 901,
+          "success_views": 901,
+          "success_http_reads": 1802,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 30.007722197,
+          "latency_ms_all_outcomes": {
+            "count": 901,
+            "avg": 1442.079911209767,
+            "med": 1269,
+            "p(95)": 3969,
+            "p(99)": 4963,
+            "max": 5294
+          },
+          "latency_ms_success": {
+            "avg": 1442.0976692563818,
+            "med": 1269,
+            "p(95)": 3969,
+            "p(99)": 4963,
+            "max": 5294,
+            "count": 901
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 183,
+              "failed": 0
+            },
+            "10": {
+              "views": 375,
+              "failed": 0
+            },
+            "20": {
+              "views": 319,
+              "failed": 0
+            },
+            "30": {
+              "views": 24,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1802
+          }
+        },
+        "home": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 2702,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.008356578,
+          "latency_ms_all_outcomes": {
+            "p(95)": 22,
+            "p(99)": 38.5,
+            "max": 169,
+            "count": 1351,
+            "avg": 13.514433752775721,
+            "med": 12
+          },
+          "latency_ms_success": {
+            "count": 1351,
+            "avg": 13.52257586972613,
+            "med": 12,
+            "p(95)": 22,
+            "p(99)": 38.5,
+            "max": 169
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 279,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 172,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 2702
+          }
+        },
+        "browse": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 1351,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.018263422000004,
+          "latency_ms_all_outcomes": {
+            "avg": 89.29163582531459,
+            "med": 20,
+            "p(95)": 621,
+            "p(99)": 870,
+            "max": 1088,
+            "count": 1351
+          },
+          "latency_ms_success": {
+            "count": 1351,
+            "avg": 89.30273871206514,
+            "med": 20,
+            "p(95)": 621,
+            "p(99)": 870,
+            "max": 1088
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 283,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 168,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1351
+          }
+        },
+        "cutover-home": {
+          "completed_views": 2701,
+          "success_views": 2701,
+          "success_http_reads": 5402,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 90.002092057,
+          "latency_ms_all_outcomes": {
+            "avg": 12.23768974453906,
+            "med": 10,
+            "p(95)": 21,
+            "p(99)": 52,
+            "max": 88,
+            "count": 2701
+          },
+          "latency_ms_success": {
+            "med": 10,
+            "p(95)": 21,
+            "p(99)": 52,
+            "max": 88,
+            "count": 2701,
+            "avg": 12.246575342465754
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 275,
+              "failed": 0
+            },
+            "10": {
+              "views": 300,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 300,
+              "failed": 0
+            },
+            "50": {
+              "views": 300,
+              "failed": 0
+            },
+            "60": {
+              "views": 300,
+              "failed": 0
+            },
+            "70": {
+              "views": 300,
+              "failed": 0
+            },
+            "80": {
+              "views": 300,
+              "failed": 0
+            },
+            "90": {
+              "views": 26,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 5402
+          },
+          "swap_log_utc": "2026-10-19T14:05:31.144877153Z",
+          "paired_swap": true,
+          "http_reads_definitely_sent_after_swap": {
+            "200": 4216
+          }
+        },
+        "cutover": {
+          "converged": true,
+          "elapsed_s": 9.260872840881348,
+          "status": "COMPLETED",
+          "checkpoint": {
+            "stage": "DONE",
+            "products_index": "products_v2",
+            "categories_index": "categories_v2",
+            "product_cards_index": "product_cards_v2",
+            "categories_cursor": null,
+            "products_cursor": null,
+            "resume_attempts": 0,
+            "previous_products_index": "products_v1",
+            "previous_categories_index": "categories_v1",
+            "cutover_at": "2026-10-19T14:05:22.507475178Z"
+          },
+          "cursor_probes": [
+            {
+              "elapsed_s": 9.260836601257324,
+              "status": 200,
+              "total": 10000
+            }
+          ],
+          "grouping_queries": 0,
+          "card_queries": 556.0
+        },
+        "query_counters_total": {
+          "product_groups": 0,
+          "product_cards": 11260.0
+        }
+      },
+      "60000": {
+        "warmup": {
+          "completed_views": 901,
+          "success_views": 901,
+          "success_http_reads": 1802,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 30.026335251,
+          "latency_ms_all_outcomes": {
+            "count": 901,
+            "avg": 1201.9478357380688,
+            "med": 720,
+            "p(95)": 3631,
+            "p(99)": 4809,
+            "max": 5120
+          },
+          "latency_ms_success": {
+            "count": 901,
+            "avg": 1201.958934517203,
+            "med": 720,
+            "p(95)": 3631,
+            "p(99)": 4809,
+            "max": 5120
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 185,
+              "failed": 0
+            },
+            "10": {
+              "views": 392,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 24,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1802
+          }
+        },
+        "home": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 2702,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.017465479,
+          "latency_ms_all_outcomes": {
+            "p(95)": 33,
+            "p(99)": 43,
+            "max": 66,
+            "count": 1351,
+            "avg": 23.117690599555885,
+            "med": 22
+          },
+          "latency_ms_success": {
+            "avg": 23.12361213915618,
+            "med": 22,
+            "p(95)": 33,
+            "p(99)": 43,
+            "max": 66,
+            "count": 1351
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 278,
+              "failed": 0
+            },
+            "10": {
+              "views": 301,
+              "failed": 0
+            },
+            "20": {
+              "views": 299,
+              "failed": 0
+            },
+            "30": {
+              "views": 301,
+              "failed": 0
+            },
+            "40": {
+              "views": 172,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 2702
+          }
+        },
+        "browse": {
+          "completed_views": 1351,
+          "success_views": 1351,
+          "success_http_reads": 1351,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 45.016219393,
+          "latency_ms_all_outcomes": {
+            "count": 1351,
+            "avg": 257.00740192450036,
+            "med": 21,
+            "p(95)": 1851.5,
+            "p(99)": 2930,
+            "max": 3284
+          },
+          "latency_ms_success": {
+            "med": 21,
+            "p(95)": 1851.5,
+            "p(99)": 2930,
+            "max": 3284,
+            "count": 1351,
+            "avg": 257.0170244263509
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 280,
+              "failed": 0
+            },
+            "10": {
+              "views": 301,
+              "failed": 0
+            },
+            "20": {
+              "views": 300,
+              "failed": 0
+            },
+            "30": {
+              "views": 300,
+              "failed": 0
+            },
+            "40": {
+              "views": 170,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 1351
+          }
+        },
+        "cutover-home": {
+          "completed_views": 2701,
+          "success_views": 2701,
+          "success_http_reads": 5402,
+          "view_failure_rate": 0,
+          "dropped_views": 0,
+          "total_mismatch": 0,
+          "wall_s": 90.08665397499999,
+          "latency_ms_all_outcomes": {
+            "med": 182,
+            "p(95)": 2380,
+            "p(99)": 3406,
+            "max": 4628,
+            "count": 2701,
+            "avg": 502.53276564235466
+          },
+          "latency_ms_success": {
+            "med": 182,
+            "p(95)": 2380,
+            "p(99)": 3406,
+            "max": 4628,
+            "count": 2701,
+            "avg": 502.54942613846725
+          },
+          "phase_seconds": {
+            "0": {
+              "views": 261,
+              "failed": 0
+            },
+            "10": {
+              "views": 297,
+              "failed": 0
+            },
+            "20": {
+              "views": 298,
+              "failed": 0
+            },
+            "30": {
+              "views": 301,
+              "failed": 0
+            },
+            "40": {
+              "views": 290,
+              "failed": 0
+            },
+            "50": {
+              "views": 254,
+              "failed": 0
+            },
+            "60": {
+              "views": 346,
+              "failed": 0
+            },
+            "70": {
+              "views": 305,
+              "failed": 0
+            },
+            "80": {
+              "views": 306,
+              "failed": 0
+            },
+            "90": {
+              "views": 43,
+              "failed": 0
+            }
+          },
+          "http_status_counts": {
+            "200": 5402
+          },
+          "swap_log_utc": "2026-10-19T14:13:08.123419945Z",
+          "paired_swap": true,
+          "http_reads_definitely_sent_after_swap": {}
+        },
+        "cutover": {
+          "converged": true,
+          "elapsed_s": 131.49592804908752,
+          "status": "COMPLETED",
+          "checkpoint": {
+            "stage": "DONE",
+            "products_index": "products_v2",
+            "categories_index": "categories_v2",
+            "product_cards_index": "product_cards_v2",
+            "categories_cursor": null,
+            "products_cursor": null,
+            "resume_attempts": 0,
+            "previous_products_index": "products_v1",
+            "previous_categories_index": "categories_v1",
+            "cutover_at": "2026-10-19T14:10:57.886346892Z"
+          },
+          "cursor_probes": [
+            {
+              "elapsed_s": 10.872782468795776,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 21.283307552337646,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 31.462522506713867,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 44.35366439819336,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 55.24655222892761,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 65.82853078842163,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 76.0533983707428,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 86.24478554725647,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 96.56867527961731,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 107.09965205192566,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 117.66813373565674,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 128.1948699951172,
+              "status": 200,
+              "total": 60000
+            },
+            {
+              "elapsed_s": 131.49581956863403,
+              "status": 200,
+              "total": 60000
+            }
+          ],
+          "grouping_queries": 0,
+          "card_queries": 4768.0
+        },
+        "query_counters_total": {
+          "product_groups": 0,
+          "product_cards": 11272.0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+SIM|scenario=A-single-request/round1|promotion=1|users=1000|quota=100|requests=1000|created=100|replay=0|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=2810|rps=356|p50_ms=2162.6|p95_ms=2620.3|p99_ms=2722.2|max_ms=2787.0
+SIM|scenario=A-single-request/round2|promotion=2|users=1000|quota=100|requests=1000|created=100|replay=0|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=2354|rps=425|p50_ms=1952.2|p95_ms=2227.6|p99_ms=2291.7|max_ms=2321.1
+SIM|scenario=A-single-request/round3|promotion=3|users=1000|quota=100|requests=1000|created=100|replay=0|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=2269|rps=441|p50_ms=1793.2|p95_ms=2166.4|p99_ms=2238.5|max_ms=2262.6
+SIM|scenario=A-single-request/round4|promotion=4|users=1000|quota=100|requests=1000|created=100|replay=0|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=2028|rps=493|p50_ms=1628.2|p95_ms=1907.8|p99_ms=1977.7|max_ms=2014.3
+SIM|scenario=A-single-request/round5|promotion=5|users=1000|quota=100|requests=1000|created=100|replay=0|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=1561|rps=641|p50_ms=1209.0|p95_ms=1464.4|p99_ms=1522.5|max_ms=1546.1
+SIM|scenario=B-double-click|promotion=1|users=1000|quota=100|requests=2000|created=100|replay=100|pending=0|crashed_acquired=0|errors={OUT_OF_STOCK=1800}|unexpected=0|wall_ms=2787|rps=718|p50_ms=1875.4|p95_ms=2516.0|p99_ms=2660.9|max_ms=2755.7
+SIM|stage=redis-GET|n=1000|wall_ms=87|p50_ms=14.8|p95_ms=21.7|p99_ms=22.5|max_ms=23.0
+SIM|stage=db-select-1|n=1000|wall_ms=271|p50_ms=115.0|p95_ms=189.3|p99_ms=236.2|max_ms=264.5
+SIM|stage=db-wallet-preflight(JPA)|n=1000|wall_ms=455|p50_ms=187.9|p95_ms=344.3|p99_ms=407.1|max_ms=417.8
+SIM|stage=lua-claim-acquire|n=1000|wall_ms=123|p50_ms=12.9|p95_ms=30.4|p99_ms=33.8|max_ms=41.1
+SIM|stage=lua-claim-acquire(inline-script)|n=1000|wall_ms=119|p50_ms=26.5|p95_ms=32.6|p99_ms=33.3|max_ms=42.2
+SIM|scenario=C-crash-after-spop/before-sweep|promotion=1|users=1000|quota=100|requests=1000|created=70|replay=0|pending=0|crashed_acquired=30|errors={OUT_OF_STOCK=900}|unexpected=0|wall_ms=1274|rps=785|p50_ms=916.2|p95_ms=1149.2|p99_ms=1206.7|max_ms=1258.3
+SIM|scenario=C-crash-after-spop/sweep|pending_before=30|swept=30
