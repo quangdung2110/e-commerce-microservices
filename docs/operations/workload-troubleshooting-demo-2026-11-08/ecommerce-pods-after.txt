@@ -1,0 +1,23 @@
+NAME                                    READY   STATUS    RESTARTS         AGE
+auth-service-6f7b7c8bb7-dz8g9           1/1     Running   32 (3m55s ago)   4d9h
+cart-service-fb5cb4f46-ktkrl            1/1     Running   35 (3m56s ago)   4d9h
+checkout-service-65f5466f8c-rzwpz       0/1     Running   10 (65s ago)     23h
+ecommerce-egress-7f44b9fc4-5fjdb        1/1     Running   3 (6m3s ago)     2d6h
+ecommerce-waypoint-6f6468c55d-gr7k2     1/1     Running   8 (6m3s ago)     4d9h
+ecommerce-waypoint-6f6468c55d-l4n6w     1/1     Running   10 (6m3s ago)    4d9h
+inventory-service-7b8d7dc94-jb6g2       1/1     Running   8 (6m3s ago)     4d9h
+localstack-78966d9f9c-rt44l             1/1     Running   8 (6m3s ago)     4d9h
+mailpit-c85858657-h9tpk                 1/1     Running   8 (6m3s ago)     4d9h
+mesh-probe-checkout                     1/1     Running   8 (6m4s ago)     4d9h
+mesh-probe-finance                      1/1     Running   8 (6m3s ago)     4d9h
+mesh-probe-order                        1/1     Running   8 (6m3s ago)     4d9h
+mesh-probe-plain                        1/1     Running   8 (6m3s ago)     4d9h
+notification-service-5c6bdb4448-ptw88   1/1     Running   32 (3m48s ago)   4d
+order-service-66fbcb676f-nnjrn          1/1     Running   13 (2m55s ago)   4d9h
+payment-service-86d6964b8d-ppr97        1/1     Running   8 (6m3s ago)     4d9h
+product-detail-bff-6c7dbf986b-2qks9     1/1     Running   10 (2m43s ago)   23h
+product-service-77f744df47-pj9h2        1/1     Running   8 (6m3s ago)     4d9h
+promotion-service-766f8978cf-bldl2      1/1     Running   8 (6m3s ago)     4d9h
+review-service-65d6ccbd59-57cfr         1/1     Running   8 (6m3s ago)     4d9h
+search-service-5cc768b6b5-vp8vg         1/1     Running   3 (6m3s ago)     2d6h
+user-service-64bc4746f6-4jm62           1/1     Running   31 (3m50s ago)   4d9h

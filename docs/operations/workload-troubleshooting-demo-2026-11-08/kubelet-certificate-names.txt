@@ -1,0 +1,9 @@
+ecommerce-mesh-control-plane
+subject=CN=ecommerce-mesh-control-plane@1793769948
+X509v3 Subject Alternative Name:
+    DNS:ecommerce-mesh-control-plane
+
+ecommerce-mesh-worker
+subject=CN=ecommerce-mesh-worker@1793769966
+X509v3 Subject Alternative Name:
+    DNS:ecommerce-mesh-worker

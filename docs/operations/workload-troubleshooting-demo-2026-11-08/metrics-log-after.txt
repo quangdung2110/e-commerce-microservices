@@ -1,0 +1,13 @@
+2026-11-08T15:22:33.145137111Z I1108 15:22:33.144780       1 handler.go:304] Adding GroupVersion metrics.k8s.io v1beta1 to ResourceManager
+2026-11-08T15:22:33.275897947Z I1108 15:22:33.275205       1 requestheader_controller.go:180] Starting RequestHeaderAuthRequestController
+2026-11-08T15:22:33.275941217Z I1108 15:22:33.275661       1 configmap_cafile_content.go:205] "Starting controller" name="client-ca::kube-system::extension-apiserver-authentication::client-ca-file"
+2026-11-08T15:22:33.275950737Z I1108 15:22:33.275660       1 configmap_cafile_content.go:205] "Starting controller" name="client-ca::kube-system::extension-apiserver-authentication::requestheader-client-ca-file"
+2026-11-08T15:22:33.275957221Z I1108 15:22:33.275423       1 shared_informer.go:402] "Waiting for caches to sync"
+2026-11-08T15:22:33.275970228Z I1108 15:22:33.275713       1 shared_informer.go:402] "Waiting for caches to sync"
+2026-11-08T15:22:33.276152749Z I1108 15:22:33.275698       1 shared_informer.go:402] "Waiting for caches to sync"
+2026-11-08T15:22:33.276608730Z I1108 15:22:33.276239       1 dynamic_serving_content.go:135] "Starting controller" name="serving-cert::/etc/serving/tls.crt::/etc/serving/tls.key"
+2026-11-08T15:22:33.277359565Z I1108 15:22:33.277090       1 secure_serving.go:214] Serving securely on [::]:10250
+2026-11-08T15:22:33.277892178Z I1108 15:22:33.277659       1 tlsconfig.go:243] "Starting DynamicServingCertificateController"
+2026-11-08T15:22:33.376869735Z I1108 15:22:33.376511       1 shared_informer.go:409] "Caches are synced"
+2026-11-08T15:22:33.376908014Z I1108 15:22:33.376563       1 shared_informer.go:409] "Caches are synced"
+2026-11-08T15:22:33.376914618Z I1108 15:22:33.376591       1 shared_informer.go:409] "Caches are synced"
