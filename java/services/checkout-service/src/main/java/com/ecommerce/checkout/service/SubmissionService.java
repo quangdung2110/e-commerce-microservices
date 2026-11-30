@@ -20,6 +20,7 @@ import com.ecommerce.checkout.resilience.Outcome;
 import com.ecommerce.checkout.store.SessionStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -41,6 +42,8 @@ import java.util.Optional;
 public class SubmissionService {
 
     private static final Logger log = LoggerFactory.getLogger(SubmissionService.class);
+    private static final int OVERLOAD_RETRY_SECONDS = 8;
+    private static final long MAX_PROBE_INTERVAL_MS = 12_000;
 
     private final SessionStore store;
     private final Codec codec;
@@ -55,11 +58,13 @@ public class SubmissionService {
     private final Spans spans;
     private final TokenHasher hasher;
     private final Clock clock;
+    private final boolean pollControlEnabled;
 
     public SubmissionService(SessionStore store, Codec codec, DependencyGuard guard, OrderClient orders,
                              Revalidator revalidator, OrderPayloadFactory payloads, OrderOutcomeMapper outcomes,
                              Failures failures, CheckoutProperties properties, CheckoutMetrics metrics,
-                             Spans spans, TokenHasher hasher, Clock clock) {
+                             Spans spans, TokenHasher hasher, Clock clock,
+                             @Value("${checkout.submission-poll-control-enabled:false}") boolean pollControlEnabled) {
         this.store = store;
         this.codec = codec;
         this.guard = guard;
@@ -73,6 +78,7 @@ public class SubmissionService {
         this.spans = spans;
         this.hasher = hasher;
         this.clock = clock;
+        this.pollControlEnabled = pollControlEnabled;
     }
 
     /** What a Submit or status call returns when it is not a problem. */
@@ -87,11 +93,11 @@ public class SubmissionService {
     }
 
     /** {@code PREPARING}: Order is working. {@code RESULT_UNKNOWN}: the outcome is not known yet; keep polling. */
-    public record Pending(String state) implements SubmissionOutcome {
+    public record Pending(String state, Integer retryAfterSeconds) implements SubmissionOutcome {
     }
 
-    private static final Pending PREPARING = new Pending("PREPARING");
-    private static final Pending RESULT_UNKNOWN = new Pending("RESULT_UNKNOWN");
+    private static final Pending PREPARING = new Pending("PREPARING", null);
+    private static final Pending RESULT_UNKNOWN = new Pending("RESULT_UNKNOWN", null);
 
     /** The attempt that owns a claimed token; {@code snapshot} is present only when revalidation is still due. */
     private record Attempt(String ref, String userId, String token, String attemptId, String payload,
@@ -172,7 +178,7 @@ public class SubmissionService {
                                               RequestContext context) {
         SessionStore.Control control = new SessionStore.Control(ref, userId, held.state(), 0, held.claimedAtMs(),
                 held.attemptStartedAtMs(), held.attemptId(), held.revalidatedAtMs(),
-                held.lastOrderCallStartedAtMs(), null);
+                held.lastOrderCallStartedAtMs(), null, held.orderProbeAtMs());
         return submitLive(control, userId, token, context);
     }
 
@@ -219,7 +225,7 @@ public class SubmissionService {
                 .flatMap(result -> {
                     if (result.outcome() == Outcome.SUCCESS) {
                         if (result.value() instanceof OrderClient.Accepted) {
-                            return toRetryable(attempt).thenReturn(PREPARING);
+                            return acknowledged(attempt);
                         }
                         return finalizeSuccess(attempt, ((OrderClient.Created) result.value()).ready(), true);
                     }
@@ -243,7 +249,7 @@ public class SubmissionService {
             return toRetryable(attempt).then(Mono.<SubmissionOutcome>error(failures.unavailable(result)));
         }
         if (result.outcome() == Outcome.SERVER_ERROR && "SUBMISSION_IN_PROGRESS".equals(result.detail())) {
-            return toRetryable(attempt).thenReturn(PREPARING);
+            return acknowledged(attempt);
         }
         log.warn("Order result unknown after {}; the token is RETRYABLE", result.outcome().tag());
         return toRetryable(attempt).thenReturn(RESULT_UNKNOWN);
@@ -281,7 +287,16 @@ public class SubmissionService {
     }
 
     private Mono<Boolean> toRetryable(Attempt attempt) {
-        return store.toRetryable(attempt.ref(), attempt.attemptId(), clock.millis())
+        return toRetryable(attempt, false);
+    }
+
+    private Mono<SubmissionOutcome> acknowledged(Attempt attempt) {
+        return toRetryable(attempt, pollControlEnabled).thenReturn(PREPARING);
+    }
+
+    private Mono<Boolean> toRetryable(Attempt attempt, boolean acknowledged) {
+        long now = clock.millis();
+        return store.toRetryable(attempt.ref(), attempt.attemptId(), now, acknowledged ? now + baseProbeMs() : null)
                 .doOnNext(changed -> {
                     if (changed) {
                         metrics.transition("SUBMITTING", "RETRYABLE");
@@ -324,24 +339,76 @@ public class SubmissionService {
     /** WF-04: ask Order for the durable truth before deciding anything. */
     private Mono<SubmissionOutcome> recover(SessionStore.Control control, String userId, String token,
                                               RequestContext context, int waitMs) {
+        long now = clock.millis();
+        Long nextProbe = control.orderProbeAtMs();
+        if (pollControlEnabled && nextProbe != null && nextProbe > now) {
+            metrics.recovery("probe_deferred");
+            return Mono.just(pendingUntil(nextProbe, 0));
+        }
         long available = Math.min(properties.timeouts().orderWait().toMillis(),
                 context.deadline().remaining().minus(properties.dependencyReserve()).toMillis());
         // Order reserves up to one second for response rendering after the checkpoint wait.
         int wait = (int) Math.max(0, Math.min(waitMs, available - 1_250));
         Dependency dependency = wait > 0 ? Dependency.ORDER_WAIT : Dependency.ORDER_GET;
+        if (!pollControlEnabled || nextProbe == null) {
+            return readOrder(control, userId, token, context, wait, dependency, null);
+        }
+        long leaseMs = (wait > 0 ? properties.timeouts().orderWait() : properties.timeouts().orderGet())
+                .toMillis() + 250;
+        return store.reserveOrderProbe(control.ref(), userId, now, baseProbeMs(), MAX_PROBE_INTERVAL_MS, leaseMs)
+                .flatMap(reservedUntil -> {
+                    if (reservedUntil == 0) {
+                        return replayStored(userId, token, context);
+                    }
+                    if (reservedUntil < 0) {
+                        metrics.recovery("probe_deferred");
+                        return Mono.just(pendingUntil(-reservedUntil, 0));
+                    }
+                    return readOrder(control, userId, token, context, wait, dependency, reservedUntil);
+                });
+    }
+
+    private Mono<SubmissionOutcome> readOrder(SessionStore.Control control, String userId, String token,
+                                             RequestContext context, int wait, Dependency dependency, Long reservedUntil) {
         return spans.in("checkout.recovery", guard.call(dependency, context.deadline(),
                         () -> wait > 0 ? orders.get(token, context, wait) : orders.get(token, context), Optional::isEmpty)
                 .flatMap(result -> {
                     if (!result.isUsable()) {
+                        if (reservedUntil != null) {
+                            metrics.recovery("probe_backoff");
+                            return Mono.<SubmissionOutcome>just(pendingUntil(reservedUntil, OVERLOAD_RETRY_SECONDS));
+                        }
                         metrics.recovery("unknown");
                         return Mono.<SubmissionOutcome>just(RESULT_UNKNOWN);
                     }
                     Optional<OrderClient.Status> status = result.value();
                     if (status.isEmpty()) {
+                        if (control.orderProbeAtMs() != null) {
+                            metrics.recovery("acknowledged_missing");
+                            return Mono.<SubmissionOutcome>just(new Pending("RESULT_UNKNOWN", OVERLOAD_RETRY_SECONDS));
+                        }
                         return absentAtOrder(control, userId, token, context);
+                    }
+                    if ("PREPARING".equals(status.get().state()) && pollControlEnabled) {
+                        metrics.recovery("still_preparing");
+                        if (reservedUntil != null) {
+                            return Mono.<SubmissionOutcome>just(pendingUntil(reservedUntil, 0));
+                        }
+                        return store.rememberOrderReceipt(control.ref(), userId, clock.millis() + baseProbeMs())
+                                .thenReturn(PREPARING);
                     }
                     return resolveFromOrder(control, status.get(), userId, token, context);
                 }));
+    }
+
+    private long baseProbeMs() {
+        return properties.retryAfter().preparingSeconds() * 1_000L;
+    }
+
+    private Pending pendingUntil(long probeAt, int minimumSeconds) {
+        int seconds = (int) Math.max(properties.retryAfter().preparingSeconds(),
+                Math.ceilDiv(Math.max(0, probeAt - clock.millis()), 1_000));
+        return new Pending("PREPARING", Math.max(seconds, minimumSeconds));
     }
 
     private Mono<SubmissionOutcome> resolveFromOrder(SessionStore.Control control, OrderClient.Status status,

@@ -125,6 +125,9 @@ public class CheckoutController {
                 int retryAfter = "PREPARING".equals(pending.state())
                         ? properties.retryAfter().preparingSeconds()
                         : properties.retryAfter().resultUnknownSeconds();
+                if (pending.retryAfterSeconds() != null) {
+                    retryAfter = pending.retryAfterSeconds();
+                }
                 ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.ACCEPTED)
                         .contentType(MediaType.APPLICATION_JSON)
                         .cacheControl(CacheControl.noStore().cachePrivate())

@@ -43,7 +43,8 @@ public class SessionStore {
     static final String IDEM_PREFIX = "checkout:idem:";
 
     private static final List<String> CONTROL_FIELDS = List.of("user_id", "state", "expires_at", "claimed_at",
-            "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at", "key_version");
+            "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at", "key_version",
+            "order_probe_at");
 
     private final ReactiveStringRedisTemplate redis;
     private final TokenHasher hasher;
@@ -57,6 +58,7 @@ public class SessionStore {
     private final RedisScript<List> recoveryClaim = script("recovery_claim", List.class);
     private final RedisScript<Long> mark = script("mark", Long.class);
     private final RedisScript<Long> toRetryable = script("to_retryable", Long.class);
+    private final RedisScript<Long> submissionProbe = script("submission_probe", Long.class);
     private final RedisScript<List> finalizeScript = script("finalize", List.class);
 
     public SessionStore(ReactiveStringRedisTemplate redis, TokenHasher hasher, CheckoutProperties properties,
@@ -119,7 +121,7 @@ public class SessionStore {
     /** Plaintext control fields of a session. Timestamps are epoch milliseconds. */
     public record Control(String ref, String userId, SessionState state, long expiresAtMs, Long claimedAtMs,
                           Long attemptStartedAtMs, String attemptId, Long revalidatedAtMs,
-                          Long lastOrderCallStartedAtMs, String keyVersion) {
+                          Long lastOrderCallStartedAtMs, String keyVersion, Long orderProbeAtMs) {
 
         /** Start of the latest attempt: the recovery claim moves it, the original claim sets it. */
         public long attemptStartMs() {
@@ -142,7 +144,7 @@ public class SessionStore {
         }
 
         record Held(SessionState state, Long claimedAtMs, Long attemptStartedAtMs, String attemptId,
-                    Long revalidatedAtMs, Long lastOrderCallStartedAtMs) implements Claim {
+                    Long revalidatedAtMs, Long lastOrderCallStartedAtMs, Long orderProbeAtMs) implements Claim {
 
             public long attemptStartMs() {
                 return attemptStartedAtMs != null ? attemptStartedAtMs : claimedAtMs != null ? claimedAtMs : 0L;
@@ -305,9 +307,24 @@ public class SessionStore {
 
     /** SUBMITTING to RETRYABLE for this attempt; {@code false} when a newer attempt owns the token. */
     public Mono<Boolean> toRetryable(String ref, String attemptId, long nowMs) {
+        return toRetryable(ref, attemptId, nowMs, null);
+    }
+
+    public Mono<Boolean> toRetryable(String ref, String attemptId, long nowMs, Long orderProbeAtMs) {
         return run("to_retryable", () -> redis.execute(toRetryable, List.of(sessionKey(ref)),
-                List.of(attemptId, Long.toString(nowMs))).next())
+                List.of(attemptId, Long.toString(nowMs), orderProbeAtMs == null ? "" : orderProbeAtMs.toString())).next())
                 .map(changed -> changed == 1L);
+    }
+
+    public Mono<Long> reserveOrderProbe(String ref, String userId, long nowMs, long baseMs, long maxMs, long leaseMs) {
+        return run("reserve_order_probe", () -> redis.execute(submissionProbe, List.of(sessionKey(ref)),
+                List.of(userId, "ACQUIRE", Long.toString(nowMs), Long.toString(baseMs), Long.toString(maxMs),
+                        Long.toString(leaseMs))).next());
+    }
+
+    public Mono<Long> rememberOrderReceipt(String ref, String userId, long nextProbeAtMs) {
+        return run("remember_order_receipt", () -> redis.execute(submissionProbe, List.of(sessionKey(ref)),
+                List.of(userId, "REMEMBER", Long.toString(nextProbeAtMs))).next());
     }
 
     public Mono<Finalized> finalizeTerminal(String ref, String userId, SessionState terminal, String orderId,
@@ -362,7 +379,7 @@ public class SessionStore {
     }
 
     private List<RedisScript<?>> allScripts() {
-        return List.of(peekPreview, createPreview, claim, recoveryClaim, mark, toRetryable, finalizeScript);
+        return List.of(peekPreview, createPreview, claim, recoveryClaim, mark, toRetryable, submissionProbe, finalizeScript);
     }
 
     // ------------------------------------------------------------------ plumbing
@@ -386,7 +403,7 @@ public class SessionStore {
         return new Control(ref, (String) values.get(0), SessionState.parse((String) values.get(1)),
                 longOrZero(values.get(2)), longOrNull(values.get(3)), longOrNull(values.get(4)),
                 emptyToNull((String) values.get(5)), longOrNull(values.get(6)), longOrNull(values.get(7)),
-                (String) values.get(8));
+                (String) values.get(8), longOrNull(values.get(9)));
     }
 
     private static Claim claim(List<?> result) {
@@ -397,7 +414,7 @@ public class SessionStore {
             case "EXPIRED" -> new Claim.Expired();
             default -> new Claim.Held(SessionState.parse(text(result, 0)), parseLong(text(result, 1)),
                     parseLong(text(result, 2)), emptyToNull(text(result, 3)), parseLong(text(result, 4)),
-                    parseLong(text(result, 5)));
+                    parseLong(text(result, 5)), parseLong(text(result, 6)));
         };
     }
 

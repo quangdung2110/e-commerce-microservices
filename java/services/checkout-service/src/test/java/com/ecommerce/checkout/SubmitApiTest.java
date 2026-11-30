@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.Disposable;
 import reactor.netty.http.client.HttpClient;
@@ -32,6 +33,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** WF-02 Submit and WF-03 duplicate Submit. */
+@TestPropertySource(properties = "checkout.submission-poll-control-enabled=true")
 class SubmitApiTest extends AbstractCheckoutTest {
 
     @Autowired
@@ -45,6 +47,7 @@ class SubmitApiTest extends AbstractCheckoutTest {
         stubOrderPost(json(202, Fixtures.map("checkout_token", token, "state", "PREPARING",
                 "status_url", orderStatus)));
 
+        long beforeSubmit = clock.millis();
         JsonNode pending = bodyOf(submit(user, token).expectStatus().isAccepted()
                 .expectHeader().valueEquals("Location", "/api/v1/checkout/submissions/" + token));
         assertThat(ContractSchemas.validate("CheckoutSubmissionPending", pending)).isEmpty();
@@ -52,9 +55,13 @@ class SubmitApiTest extends AbstractCheckoutTest {
         assertThat(posted(ORDER_PATH).get(0).getHeader("Prefer")).isEqualTo("respond-async");
         assertThat(store.findControl(token).block().orElseThrow().state()).isEqualTo(SessionState.RETRYABLE);
         assertThat(guard.breaker(Dependency.ORDER_POST).getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(1);
+        assertThat(store.findControl(token).block().orElseThrow().orderProbeAtMs())
+                .isBetween(beforeSubmit + 2_000, clock.millis() + 2_000);
+        status(user, token).expectStatus().isAccepted().expectHeader().valueEquals("Retry-After", "2");
         status(newUser(), token).expectStatus().isNotFound();
         assertThat(orderGets()).isZero();
 
+        clock.advance(Duration.ofSeconds(2));
         JsonNode ready = bodyOf(client.get().uri("/api/v1/checkout/submissions/{token}?wait_ms=4000", token)
                 .header("X-User-Id", user).exchange().expectStatus().isOk());
         assertThat(ready.path("payment").path("client_secret").asText()).isEqualTo("secret-from-get");
@@ -64,6 +71,46 @@ class SubmitApiTest extends AbstractCheckoutTest {
         assertThat(guard.breaker(Dependency.ORDER_WAIT).getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(1);
         assertThat(guard.breaker(Dependency.ORDER_GET).getMetrics().getNumberOfBufferedCalls()).isZero();
         assertThat(orderPosts()).isEqualTo(1);
+    }
+
+    @Test
+    void confirmedReceiptCoalescesProbesAndKeepsPreparingUnderOverload() {
+        String user = newUser();
+        String token = previewOk(user).path("checkout_token").asText();
+        stubOrderPost(json(202, Fixtures.map("checkout_token", token, "state", "PREPARING",
+                "status_url", ORDER_PATH + "/" + token)));
+        stubOrderGet("PREPARING");
+        submit(user, token).expectStatus().isAccepted();
+        clock.advance(Duration.ofSeconds(2));
+        var first = CompletableFuture.supplyAsync(() -> status(user, token).returnResult(String.class));
+        var other = CompletableFuture.supplyAsync(() -> status(user, token).returnResult(String.class));
+        assertThat(first.join().getStatus().value()).isEqualTo(202);
+        assertThat(other.join().getStatus().value()).isEqualTo(202);
+        assertThat(orderGets()).isEqualTo(1);
+
+        clock.advance(Duration.ofSeconds(3));
+        guard.breaker(Dependency.ORDER_GET).transitionToOpenState();
+        JsonNode busy = bodyOf(status(user, token).expectStatus().isAccepted()
+                .expectHeader().valueEquals("Retry-After", "8"));
+        assertThat(busy.path("state").asText()).isEqualTo("PREPARING");
+        assertThat(orderGets()).isEqualTo(1);
+        assertThat(orderPosts()).isEqualTo(1);
+    }
+
+    @Test
+    void missingOrderAfterDurableAcceptanceDoesNotReplayTheSubmit() {
+        String user = newUser();
+        String token = previewOk(user).path("checkout_token").asText();
+        stubOrderPost(json(202, Fixtures.map("checkout_token", token, "state", "PREPARING",
+                "status_url", ORDER_PATH + "/" + token)));
+        submit(user, token).expectStatus().isAccepted();
+        stubOrderGet(json(404, Fixtures.problem(404, "NOT_FOUND")));
+        clock.advance(Duration.ofMinutes(21));
+
+        JsonNode pending = bodyOf(status(user, token).expectStatus().isAccepted());
+        assertThat(pending.path("state").asText()).isEqualTo("RESULT_UNKNOWN");
+        assertThat(orderPosts()).isEqualTo(1);
+        assertThat(store.findControl(token).block().orElseThrow().state()).isEqualTo(SessionState.RETRYABLE);
     }
 
     @Test

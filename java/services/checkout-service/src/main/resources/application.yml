@@ -46,6 +46,7 @@ checkout:
     promotion-base-url: ${CHECKOUT_PROMOTION_BASE_URL:}
     order-base-url: ${CHECKOUT_ORDER_BASE_URL:}
   voucher-options-enabled: ${CHECKOUT_VOUCHER_OPTIONS_ENABLED:false}
+  submission-poll-control-enabled: ${CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED:false}
   deadlines:
     preview: 5000ms
     voucher-options: 1500ms
