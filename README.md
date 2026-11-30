@@ -177,6 +177,18 @@ mvn clean package
 
 ### Chạy với Docker Compose
 
+Từ thư mục gốc, dùng một trong hai lệnh sau:
+
+```bash
+docker compose up -d --build --wait
+docker compose --profile payment --profile notification up -d --build --wait
+```
+
+Compose chạy migration Auth và Notification trước các service tương ứng. Các container JVM
+dùng tối đa 2 CPU mỗi container theo mặc định. Đặt `LOCAL_JAVA_CPUS` trong `.env` để đổi mức này.
+
+### Chạy Compose riêng từng service
+
 ```bash
 # API Gateway
 cd go/services/api-gateway

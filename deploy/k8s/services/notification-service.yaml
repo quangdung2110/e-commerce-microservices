@@ -45,6 +45,17 @@ spec:
       serviceAccountName: notification-service
       automountServiceAccountToken: false
       enableServiceLinks: false
+      initContainers:
+      - name: notification-migrate
+        image: e-commerce-microservices-notification-service:latest
+        imagePullPolicy: IfNotPresent
+        command:
+        - /app/notifctl
+        args:
+        - migrate
+        - up
+        - --dsn
+        - postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable
       containers:
       - name: notification-service
         image: e-commerce-microservices-notification-service:latest
@@ -111,14 +122,14 @@ spec:
           containerPort: 8081
         startupProbe:
           httpGet:
-            path: /livez
+            path: /readyz
             port: internal
           periodSeconds: 5
           timeoutSeconds: 5
           failureThreshold: 120
         readinessProbe:
           httpGet:
-            path: /livez
+            path: /readyz
             port: internal
           periodSeconds: 10
           timeoutSeconds: 5

@@ -1,3 +1,4 @@
 # Script chay trong container Linux phai giu LF. Khong co dong nay, checkout tren
 # Windows doi thanh CRLF va entrypoint bao "/bin/bash^M: bad interpreter".
 *.sh text eol=lf
+infra/postgres/service-roles.txt text eol=lf
