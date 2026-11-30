@@ -72,7 +72,7 @@ giờ chạm tới — phát hiện trong drill ngày 27/11 và sửa trước k
 
 **D4. Retention chỉ xoá prefix đã kiểm chứng ở Kafka.** Migration V3 thêm
 `export_retention.kafka_verified_sequence`. Mặc định bảo vệ mọi row còn giữ sau rollout, lấy retention floor cũ làm
-ranh giới lịch sử đã bị xoá. Tool `scripts/ops/InventoryOutboxRecovery.java` kiểm tra đủ mọi event của một prefix
+ranh giới lịch sử đã bị xoá. Consumer kiểm chứng tăng dần kiểm tra event gốc và lưu bằng chứng bền vững cho một prefix
 liên tiếp trong bảng, đối chiếu topic, key, payload, event identity và headers ở Kafka trước khi cập nhật watermark.
 Purge phải thoả cả tuổi 30 ngày và `sequence <= kafka_verified_sequence` trong cùng transaction có row lock.
 Một prefix có thể có khoảng trống sequence do rollback, nhưng không được bỏ qua row còn trong bảng.
@@ -80,7 +80,8 @@ Một prefix có thể có khoảng trống sequence do rollback, nhưng không 
 Probe slot lỗi, vắng slot, slot `unreserved`/`lost`, hoặc sample cũ hơn 15 s đều dừng purge. Byte lag và `active`
 chỉ là điều kiện bổ sung. Sau khi thay slot, watermark vẫn giữ nguyên trong PostgreSQL, nên slot mới không chứng minh
 prefix cũ đã được gửi. Các snapshot session và job đã hoàn thành vẫn được cleanup độc lập.
-Verifier cần được vận hành định kỳ trước retention 30 ngày. Thiếu bằng chứng thì giữ dữ liệu và cảnh báo, thay vì
+Verifier chạy liên tục với checkpoint theo partition, lease có fencing token và transaction SQL ngắn;
+chi tiết triển khai cập nhật ngày 30/11/2026 ở bên dưới. Thiếu bằng chứng thì giữ dữ liệu và cảnh báo, thay vì
 cho phép purge theo dung lượng backlog. Nguồn replay và lần replay đã có ack vẫn an toàn khi tool bị retry hoặc crash.
 
 **D5. WAL guard là opt-in.** `inventory.wal-guard.enabled=false` mặc định; khi bật, mutation fail closed với `503` nếu
@@ -168,8 +169,10 @@ Ba điều rút ra, đã ghi vào [runbook](../../observability/runbook.md):
   Review bổ sung quyền/topic heartbeat tương ứng. Không tạo event nghiệp vụ giả.
 - Compose mặc định theo dõi năm connector. Khi bật profile Payment, đặt
   `CDC_EXPECTED_CONNECTORS=product,promotion,inventory,order,review,payment`. Kubernetes theo dõi cả sáu.
-- Replay kiểm tra từng batch tối đa 10.000 event và 16 MiB payload, giới hạn byte được kiểm tra trước khi fetch dữ liệu. `audit` chỉ đọc, `verify` ghi watermark nếu đủ bằng chứng,
-  `replay` gửi phần thiếu với `acks=all`, giữ identity/key/payload/headers và kiểm tra lại Kafka trước commit watermark.
+- Công cụ phục hồi giới hạn source batch ở 10.000 event/16 MiB payload trước khi fetch. `audit` tra bằng chứng
+  trong database; `verify` chờ consumer kiểm chứng tăng watermark. `replay` cần xác nhận phối hợp phục hồi,
+  verifier khỏe và đã bắt kịp snapshot end offsets; gửi phần chưa có bằng chứng với `acks=all`, giữ identity/key/payload/headers,
+  rồi chờ verifier độc lập xác minh. Không quét lại toàn bộ lịch sử Kafka cho từng batch.
   Kafka timestamp của bản replay là thời điểm gửi mới, còn thời gian nghiệp vụ trong payload được giữ nguyên.
 - Mở rộng metric heap/JMX và đo R nghiệp vụ đồng thời trên stack đầy đủ vẫn là việc vận hành tiếp theo.
   Drill sáu slot trong `scripts/ops/tests/verify_outbox_relay.py` dùng broker và consumer thật nhưng không chạy Order/Search.
@@ -178,3 +181,28 @@ Kiểm chứng follow-up trong fixture riêng ngày 27/11 gồm 79 test Inventor
 Prometheus rule tests pass, và sáu connector từ artifact hiện tại đồng thời xác nhận WAL khi outbox idle.
 Drill recovery xác nhận verify dừng khi thiếu event, replay gửi phần thiếu, retry giữ watermark, header từ CDC gốc
 khớp verifier, và payload xung đột không làm watermark tiến. Fixture không dùng database/slot của stack chính.
+
+
+### Follow-up 30/11/2026 — Incremental verification
+
+Migration V6 lưu checkpoint theo topic/partition kèm cluster/topic ID, bằng chứng gọn cho các event sau khoảng
+thiếu và trạng thái verifier. Một owner UUID giữ lease 30 giây; token tăng khi takeover và được kiểm tra dưới row
+lock trong mỗi transaction ghi. Owner assign toàn bộ partition, replica khác standby; không dùng consumer group.
+Mỗi batch tối đa 500 record, source payload tối đa 16 MiB. Kafka RPC chạy ngoài transaction database. Commit bằng
+chứng, watermark và offset tiếp theo cùng nhau. Bootstrap quét phần Kafka còn giữ một lần, restart seek checkpoint.
+Bằng chứng đã gộp vào watermark được thu gọn, không lưu thêm bản sao payload.
+
+Prefix đi qua source row thực sự đã commit, có thể có khoảng trống sequence do rollback. Thiếu một event giữ
+watermark trước khoảng thiếu, nhưng bằng chứng phía sau không bị mất. Khi khoảng thiếu được bù, các transaction
+ngắn tối đa 10.000 source row/lượt gộp prefix sẵn có. Slot/WAL LSN không được dùng để suy ra delivery.
+
+Retention vượt checkpoint, log truncate hoặc topic identity đổi làm verifier dừng. Operator phải dừng mọi instance,
+ghi lại hiện trạng và dùng `resume-after-history-loss --acknowledge-history-loss` để đọc lại từ earliest còn giữ;
+lệnh tăng fence và thay checkpoint, không sửa bằng chứng hay watermark. Sau catch-up mới audit/replay phần chưa
+có bằng chứng. Topic mất có thể cần rebuild consumer từ cả những event đã từng giao; đó là phạm vi phục hồi nghiệp
+vụ riêng, không được suy từ watermark giao nhận. Source đã purge cần backup/archive ngoài cơ chế này.
+
+Compose/manifests local bật verifier và cấp principal inventory-service quyền đọc hai topic, Describe cluster;
+không cấp quyền producer cho runtime. TLS/SASL lấy từ env hoặc properties được mount. Runbook mô tả rollout,
+alerts và CLI. Fixture `verify_incremental_outbox.py --million` đo bootstrap một triệu record, restart đọc phần mới
+và các đường phục hồi. Kết quả local không thay thế staging hay benchmark có tải nghiệp vụ đồng thời.

@@ -114,6 +114,7 @@ secretGenerator:
       - SCRAM_PASSWORD_PROMOTION_SERVICE=promotion-service-local-dev
       - SCRAM_PASSWORD_REVIEW_SERVICE=review-service-local-dev
       - SCRAM_PASSWORD_SEARCH_SERVICE=search-service-local-dev
+      - SCRAM_PASSWORD_INVENTORY_SERVICE=inventory-service-local-dev
       - SCRAM_PASSWORD_KAFKA_CONNECT=kafka-connect-local-dev
       - SCRAM_PASSWORD_DEBEZIUM_PRODUCT=debezium-product-local-dev
       - SCRAM_PASSWORD_DEBEZIUM_PROMOTION=debezium-promotion-local-dev

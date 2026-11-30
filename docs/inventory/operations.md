@@ -104,7 +104,8 @@ Reconciliation detects only: it publishes metrics and error logs and never mutat
 - Retention requires a fresh usable slot and a Kafka-verified prefix ([ADR-035](decisions/ADR-035-outbox-relay-wal-budget.md)).
   Probe failure, absence, invalidation and samples older than 15 s pause the published-event purge. Age and byte lag
   alone never prove delivery. `export_retention.kafka_verified_sequence` survives slot replacement and process restart.
-  Run the verification tool before the 30-day cleanup window, and replay missing events before advancing the prefix.
+  Keep the incremental verifier enabled and caught up. It commits per-partition checkpoints, compact delivery evidence
+  and the complete source prefix atomically; restart resumes from checkpoints. Replay is coordinated operator work.
   The purge itself checks the verified boundary under a row lock. Other expired-session cleanup remains independent.
 - The technical heartbeat table is included in each publication and filtered before Outbox SMT. Its periodic update
   lets idle databases acknowledge WAL without manufacturing business events. Check connector/task status as well as slot activity.

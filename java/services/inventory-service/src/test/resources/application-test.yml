@@ -1,4 +1,7 @@
 inventory:
+  outbox:
+    verifier:
+      enabled: false
   workers:
     # Workers are driven directly by the tests (runOnce) for deterministic assertions.
     enabled: false

@@ -215,7 +215,35 @@ groups:
         labels: {severity: warning, owner: backend}
         annotations:
           summary: 'Inventory Kafka verification is more than one day behind'
-          description: 'Run the bounded verifier before Kafka retention expires. Replay only after auditing missing events.'
+          description: 'Restore the incremental verifier before Kafka retention expires. Replay only after the verifier has caught up and recovery is coordinated.'
+      - alert: OutboxVerifierUnavailable
+        expr: (max(inventory_outbox_verifier_enabled) == 0) or (max(inventory_outbox_verifier_success_age_seconds) < 0) or (max(inventory_outbox_verifier_success_age_seconds) > 60)
+        for: 2m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Inventory incremental verifier is disabled or stalled'
+          description: 'Restore the verifier; preserve unverified source events and database checkpoints.'
+      - alert: OutboxVerifierFailed
+        expr: max(inventory_outbox_verifier_failed) == 1
+        for: 1m
+        labels: {severity: critical, owner: backend}
+        annotations:
+          summary: 'Inventory verification stopped on an unsafe condition'
+          description: 'Inspect verifier logs for conflicts, lost offsets, topic identity changes or database errors. Never reset checkpoints to latest.'
+      - alert: OutboxVerifierBootstrapHistoryMissing
+        expr: (max(inventory_outbox_verifier_bootstrap_gaps) > 0) and (max(inventory_outbox_oldest_unverified_seconds) > 0)
+        for: 10m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Inventory bootstrap began after Kafka history had expired'
+          description: 'Unverified source rows remain protected. Audit unresolved events and coordinate replay; do not fabricate delivery evidence.'
+      - alert: OutboxVerifierFallingBehind
+        expr: max(inventory_outbox_verifier_lag_records) > 100000
+        for: 10m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Inventory verifier has a sustained large Kafka backlog'
+          description: 'Check verification throughput and retention runway; scale resources before history expires.'
       - alert: OutboxBacklogAge
         # Implements the 30 s / 60 s triggers of docs/inventory/operations.md §2; the page threshold is
         # handled by operations, this rule makes the warning threshold real.

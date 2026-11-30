@@ -1,4 +1,6 @@
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKERS:localhost:29092}
   http:
     converters:
       preferred-json-mapper: jackson2
@@ -75,6 +77,10 @@ inventory:
     # Logical replication slot of debezium-connector-inventory-outbox.json; the relay metrics read it.
     slot-name: inventory_published_slot
     relay-probe-max-age: ${INVENTORY_RELAY_PROBE_MAX_AGE:15s}
+    verifier:
+      enabled: ${INVENTORY_OUTBOX_VERIFIER_ENABLED:false}
+      # Optional mounted Java properties for TLS/SASL; never put credentials in source control.
+      kafka-properties: ${INVENTORY_OUTBOX_VERIFIER_KAFKA_PROPERTIES:}
   wal-guard:
     # Opt-in: freeze mutations when the slot holds more than freeze-at-bytes (ADR-035). Alert-only by default.
     enabled: ${INVENTORY_WAL_GUARD_ENABLED:false}

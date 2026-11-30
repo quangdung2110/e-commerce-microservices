@@ -1,0 +1,11 @@
+{
+  "events": 1000000,
+  "partitions": 4,
+  "bootstrapSeconds": 250.3753952,
+  "eventsPerSecond": 3994.002682257174,
+  "verificationWalBytes": 714470544,
+  "databaseCommitsDuringVerification": 3322,
+  "sampledPeakHeapBytes": 107372240,
+  "heapUsedAtEndBytes": 58503928,
+  "restartRecordsRead": 1000
+}

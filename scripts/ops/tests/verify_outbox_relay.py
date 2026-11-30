@@ -32,6 +32,9 @@ def until(check, label, seconds=150):
 
 
 def main():
+    service_jar = ROOT / "java/services/inventory-service/target/inventory-service-1.0.0-SNAPSHOT.jar"
+    if not service_jar.exists():
+        raise RuntimeError("Build the current Inventory jar first: mvn -f java/services/inventory-service/pom.xml -DskipTests package")
     prefix = "cdc-followup-" + uuid.uuid4().hex[:10]
     containers = []
     network_created = False
@@ -40,7 +43,7 @@ def main():
         run("network", "create", "--internal", prefix)
         network_created = True
 
-        def start(suffix, image, environment, memory, mounts=()):
+        def start(suffix, image, environment, memory, mounts=(), command=()):
             name = prefix + "-" + suffix
             args = ["run", "-d", "--name", name, "--network", prefix, "--network-alias", suffix,
                     "--memory", memory, "--cpus", "1"]
@@ -48,7 +51,7 @@ def main():
                 args += ["-e", key + "=" + value]
             for source, target in mounts:
                 args += ["--mount", f"type=bind,source={source},target={target},readonly"]
-            run(*args, image)
+            run(*args, image, *command)
             containers.append(name)
             return name
 
@@ -162,20 +165,31 @@ def main():
                              "-e", "OUTBOX_DB_USER=postgres", "-e", "OUTBOX_DB_PASSWORD=" + password,
                              "-e", "OUTBOX_KAFKA_PROPERTIES=/fixture/kafka.properties", connect, "java", "-Xmx256m",
                              "-cp", "/kafka/libs/*:/kafka/connect/debezium-connector-postgres/*",
-                             "/ops/InventoryOutboxRecovery.java", mode, str(through), check=False)
+                             "/ops/InventoryOutboxRecovery.java", mode, str(through),
+                             *(["--coordinated-recovery"] if mode == "replay" else []), check=False)
                 if (result.returncode == 0) != success:
                     raise RuntimeError("Recovery result unexpected: " + result.stdout[-1500:] + result.stderr[-2500:])
                 return result.stdout
 
-            # Ensure the business topic exists even though the paused connector has not sent its first record.
-            run("exec", kafka, "kafka-topics", "--bootstrap-server", "kafka:9092", "--create",
-                "--topic", "t.inventory.stock.events.v1", "--partitions", "1", "--replication-factor", "1")
-            recovery("verify", 2, success=False)
+            # Both topics exist before the manually assigned verifier starts.
+            for topic in ("t.inventory.stock.events.v1", "t.inventory.order.events.v1"):
+                run("exec", kafka, "kafka-topics", "--bootstrap-server", "kafka:9092", "--create",
+                    "--if-not-exists", "--topic", topic, "--partitions", "1", "--replication-factor", "1")
+            verifier = start("verifier", "eclipse-temurin:21-jre-alpine", {
+                "DB_URL": "jdbc:postgresql://postgres:5432/inventory_service?reWriteBatchedInserts=true",
+                "DB_USERNAME": "postgres", "DB_PASSWORD": password, "WORKERS_ENABLED": "false",
+                "SPRING_FLYWAY_ENABLED": "false",  # This fixture applied the SQL migrations above.
+                "INVENTORY_OUTBOX_VERIFIER_ENABLED": "true", "KAFKA_BROKERS": "kafka:9092"
+            }, "512m", [(service_jar, "/app/inventory.jar")],
+                ("java", "-Xmx256m", "-jar", "/app/inventory.jar"))
+            until(lambda: sql("inventory_service", "SELECT last_success_at IS NOT NULL FROM outbox_verification_status") == "t", "incremental verifier startup")
+            recovery("audit", 2)
             assert sql("inventory_service", "SELECT kafka_verified_sequence FROM export_retention") == "0"
             recovery("replay", 2)
             assert sql("inventory_service", "SELECT kafka_verified_sequence FROM export_retention") == "2"
             recovery("replay", 2)
             print("PASS: missing events block verification; replay preserves identity/headers; retry is safe", flush=True)
+            run("stop", "-t", "30", verifier)
             api("connectors/" + inventory + "/resume", "PUT")
             until(healthy, "resume")
             event_id = str(uuid.uuid4())
@@ -190,7 +204,8 @@ def main():
                 return sum(int(line.rsplit(":", 1)[1]) for line in output.splitlines() if line.startswith("t.inventory.")) >= 5
             until(relayed, "original CDC records")
             sql("inventory_service", "UPDATE published_event SET payload=jsonb_set(payload,'{data,fixture}','false') WHERE sequence=3")
-            recovery("verify", 3, success=False)
+            run("start", verifier)
+            until(lambda: sql("inventory_service", "SELECT failure_kind IS NOT NULL FROM outbox_verification_status") == "t", "payload conflict detection")
             assert sql("inventory_service", "SELECT kafka_verified_sequence FROM export_retention") == "2"
             sql("inventory_service", "UPDATE published_event SET payload=jsonb_set(payload,'{data,fixture}','true') WHERE sequence=3")
             recovery("verify", 3)

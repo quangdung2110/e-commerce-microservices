@@ -101,3 +101,86 @@ Nghĩa là:
 Ngoài ra, nó giúp quyết định giữ dữ liệu gốc:
 - Sau watermark: tiếp tục giữ event để còn nguồn kiểm tra và gửi lại.
 - Đến watermark: đã có bằng chứng event xuất hiện trên Kafka; khi đủ tuổi lưu trữ và thỏa các điều kiện khác mới được xét xóa.
+
+
+
+
+
+5. Cập nhật watermark 
+Giả sử database đã lưu 1 triệu event và Debezium đã gửi chúng sang Kafka bình thường. Nhưng watermark vẫn bằng 1, vì chưa có tiến trình tự động cập nhật để kiểm chứng chúng
+Chúng ta sẽ thiết kế thêm một consumer chuyên kiểm chứng để watermark được cập nhật tự động và liên tục
+
+Ví dụ với Inventory, consumer kiểm chứng chỉ đọc hai topic nghiệp vụ của service này
++ t.inventory.stock.events.v1
++ t.inventory.order.events.v1
+Nó đọc tất cả partition của hai topic này để kiểm chứng các event được phát
+
+Ở trường hợp này, event bắt nguồn từ chính Inventory, rồi consumer kiểm chứng đọc lại event đó trên Kafka
+Luồng cụ thể sẽ là:
+Inventory tạo event
+        ↓
+Lưu event gốc vào PostgreSQL
+        ↓
+Debezium / Kafka Connect gửi sang Kafka
+        ↓
+Topic nghiệp vụ của Inventory
+        ├── Order hoặc Search đọc để xử lý nghiệp vụ
+        └── Verifier đọc để kiểm chứng và cập nhật watermark
+
+Ví dụ, Inventory thay đổi tồn kho và tạo event trên t.inventory.stock.events.v1:
+- Search đọc event để cập nhật khả dụng hàng hóa.
+- Verifier đọc cùng event đó, đối chiếu với bản gốc trong database của Inventory rồi lưu bằng chứng.
+
+Với mỗi record đọc được từ Kafka, consumer dùng sequence để tìm event gốc trong bảng cơ sở dữ liệu rồi đối chiếu
+Nếu khớp, nó lưu bằng chứng đã kiểm chứng và xét tăng watermark. Nếu không khớp, batch bị rollback, checkpoint được giữ nguyên và lỗi được báo để xử lý.
+Consumer gom các sequence thành 1 danh sách, rồi nó dùng truy vấn dạng 
+SELECT sequence, event_id, topic, message_key, event_type, payload
+FROM published_event
+WHERE sequence IN (1001, 1002, 1003, ...);
+
+Các event gốc vừa lấy được được đặt vào một map theo sequence
+1001 → event gốc 1001
+1002 → event gốc 1002
+1003 → event gốc 1003
+Consumer lần lượt lấy event gốc từ map để so sánh với từng record Kafka
+
+Sau khi kiểm tra xong, consumer gom các bằng chứng hợp lệ để ghi bằng JDBC batch, rồi cập nhật watermark và checkpoint.
+Các cập nhật nằm trong cùng 1 database transaction
+Lưu bằng chứng của nhóm
+        ↓
+Tăng watermark nếu đủ điều kiện
+        ↓
+Lưu checkpoint đọc tiếp
+        ↓
+Commit
+Nếu có lỗi, transaction rollback và nhóm chưa được ghi nhận là xử lý thành công.
+
+
+
+Checkpoint là mốc ghi nhớ consumer cần tiếp tục đọc Kafka từ vị trí nào.
+Ví dụ, trong một partition, consumer đọc được nhóm record:
+Offset 500 → đã xử lý
+Offset 501 → đã xử lý
+Offset 502 → đã xử lý
+Sau khi lưu kết quả thành công, nó lưu:
+Checkpoint = 503
+Nghĩa là:
+“Lần sau tôi tiếp tục đọc từ offset 503.”
+
+Nếu ứng dụng bị tắt rồi khởi động lại, consumer lấy checkpoint này để đọc tiếp, tránh quay về đầu lịch sử.
+
+
+
+Benchmark:
+Trong khoảng 250 giây, consumer đã:
+1. Đọc một triệu record có sẵn trên Kafka.
+2. Đối chiếu chúng với event gốc trong database.
+3. Lưu bằng chứng, checkpoint và cập nhật watermark qua từng batch, cho đến khi kiểm chứng đầy đủ đến event thứ một triệu.
+Watermark tăng dần trong quá trình xử lý, chứ không đợi hết 250 giây mới cập nhật một lần.
+
+Kết quả quan trọng nhất là thử nghiệm restart:
+1. Kiểm chứng xong một triệu event.
+2. Dừng consumer rồi khởi động lại.
+3. Bổ sung 1.000 event mới.
+4. Consumer chỉ đọc đúng 1.000 record mới, tiếp tục từ checkpoint đã lưu.
+Điều này xác nhận cơ chế mới tránh được việc quét lại một triệu record cũ sau mỗi lần chạy.

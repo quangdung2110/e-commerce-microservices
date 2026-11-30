@@ -63,13 +63,14 @@ public abstract class AbstractIntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         jdbc.execute("""
-                TRUNCATE published_event, outbox_event, snapshot_session, readiness_publication_task,
+                TRUNCATE outbox_verification_checkpoint, outbox_verification_evidence, published_event, outbox_event, snapshot_session, readiness_publication_task,
                          search_projection_readiness, availability_fanout_job, sku_availability_dirty,
                          sku_availability_state, operation_identity, command_execution, audit_entry,
                          disposition_reversal, quarantine_disposition, inspection_result, return_receipt_line,
                          refund_scope_line, refund_scope, physical_dispatch, reservation_line, order_reservation,
                          stock_movement, stock_position, warehouse
                 RESTART IDENTITY CASCADE""");
+        jdbc.update("UPDATE outbox_verification_status SET last_success_at=NULL,failure_kind=NULL,history_resets=0,last_history_reset_at=NULL,bootstrap_through_sequence=0");
         jdbc.execute("ALTER SEQUENCE export_sequence RESTART WITH 1");
         jdbc.update("UPDATE export_retention SET retention_floor = 0, kafka_verified_sequence = 0");
         jdbc.update("UPDATE worker_lease SET holder = NULL, fencing_token = 0, expires_at = 'epoch'");
