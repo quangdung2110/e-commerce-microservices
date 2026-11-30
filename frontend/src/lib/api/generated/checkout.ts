@@ -573,7 +573,10 @@ export interface operations {
     };
     getCheckoutSubmission: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional checkpoint wait while Order is preparing. Returns 202 if preparation is still pending. */
+                wait_ms?: number;
+            };
             header?: {
                 /** @description Optional correlation hint. Checkout forwards it only when it matches ^[A-Za-z0-9._:-]{8,128}$; otherwise the current trace ID is used. An invalid value never fails the request. */
                 "X-Request-Id"?: components["parameters"]["RequestId"];

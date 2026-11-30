@@ -44,6 +44,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream the initial order detail and a transition to PAID or a final order state */
+        get: operations["streamMyOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/cancellation-requests": {
         parameters: {
             query?: never;
@@ -987,7 +1004,11 @@ export interface operations {
     };
     getMyOrder: {
         parameters: {
-            query?: never;
+            query?: {
+                wait_payment_status?: "PENDING" | "PAID" | "FAILED" | "REFUNDING" | "REFUNDED" | "REFUND_FAILED";
+                /** @description Wait for the requested payment state or a final order state, otherwise return current detail on timeout. */
+                wait_ms?: number;
+            };
             header?: {
                 "X-Request-Id"?: components["parameters"]["RequestId"];
             };
@@ -1011,6 +1032,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    streamMyOrder: {
+        parameters: {
+            query?: {
+                wait_ms?: number;
+            };
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each order event carries an OrderDetail JSON object. The stream closes after the transition or wait budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     requestMyOrderCancellation: {
