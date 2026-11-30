@@ -3,6 +3,7 @@ import {
   ClipboardList,
   FolderTree,
   LayoutDashboard,
+  LifeBuoy,
   Megaphone,
   PackageSearch,
   Settings,
@@ -52,6 +53,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "Vận hành",
     items: [
       { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, enabled: true },
+      { label: "Hỗ trợ thanh toán", href: "/admin/payment-support", icon: LifeBuoy, enabled: true },
       { label: "Khuyến mãi", href: "/admin/promotions", icon: Megaphone, enabled: true },
       { label: "Kiểm duyệt", href: "/admin/reviews", icon: ShieldCheck, enabled: true },
       { label: "Hệ thống", href: "/admin/system", icon: Settings, enabled: true },
@@ -94,6 +96,7 @@ export const ADMIN_BREADCRUMB_LABELS: Record<string, string> = {
   "/admin/inventory/receipts/new": "Nhập hàng",
   "/admin/inventory/adjustments/new": "Điều chỉnh tồn",
   "/admin/orders": "Đơn hàng",
+  "/admin/payment-support": "Hỗ trợ thanh toán",
   "/admin/promotions": "Khuyến mãi",
   "/admin/promotions/new": "Tạo campaign",
 };
@@ -110,6 +113,7 @@ export function adminBreadcrumbLabel(pathname: string): string {
   if (pathname.startsWith("/admin/inventory/reservations/")) return "Phân bổ đơn hàng";
   if (pathname.startsWith("/admin/inventory/refund-scopes/")) return "Nhận hàng trả";
   if (pathname.startsWith("/admin/orders/")) return "Chi tiết đơn hàng";
+  if (pathname.startsWith("/admin/payment-support/")) return "Chi tiết yêu cầu hỗ trợ";
   if (pathname.startsWith("/admin/promotions/")) {
     const [, , , , section, leaf] = pathname.split("/");
     if (section === "vouchers") return leaf === "new" ? "Thêm voucher" : "Chi tiết voucher";

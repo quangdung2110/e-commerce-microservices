@@ -58,7 +58,7 @@ WORKLOADS = {
     "auth-service": dict(ns="ecommerce", mem=GO, probe=("/health/live", "http"), init="auth-migrate",
                          env={"AUTH_SECURITY_TRUSTED_PROXIES": "10.1.0.0/16"}),
     "user-service": dict(ns="ecommerce", mem=GO, probe=("/health/ready", "http"), init="user-migrate"),
-    "notification-service": dict(ns="ecommerce", mem=GO, probe=("/livez", "internal")),
+    "notification-service": dict(ns="ecommerce", mem=GO, probe=("/readyz", "internal"), init="notification-migrate"),
     # Giả lập SES/SNS/SQS cho Notification (profile notification của compose).
     "mailpit": dict(ns="ecommerce", mem=("32Mi", "128Mi"), ports={"smtp": 1025, "http": 8025}, mesh_l4=True),
     "localstack": dict(ns="ecommerce", mem=("256Mi", "1Gi"), ports={"http": 4566}, mesh_l4=True),
@@ -116,10 +116,15 @@ INTERNAL_LISTENERS = {
     "user-service": {"port": "internal", "callers": {"ecommerce/checkout-service"}},
 }
 
-# Service chỉ có ở cụm này, viết theo cú pháp compose. Compose để người dùng nạp schema Auth bằng tay
-# (migration không chạy lại được trên volume đã nạp tay); database của cụm này mới và chỉ migrate nạp
-# nó, nên Auth chạy migrate như User.
-EXTRA_SERVICES = {
+# Các init container dùng image và DSN dành cho cụm local Kubernetes.
+INIT_SERVICES = {
+    # Same embedded migrations as notifctl; run before starting workers on an empty local database.
+    "notification-migrate": {
+        "image": f"{COMPOSE_PROJECT}-notification-service:latest",
+        "entrypoint": ["/app/notifctl"],
+        "command": ["migrate", "up", "--dsn",
+                    "postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable"],
+    },
     "auth-migrate": {
         "image": "migrate/migrate:v4.18.3",
         "command": ["-path", "/migrations", "-database",
@@ -131,8 +136,9 @@ EXTRA_SERVICES = {
 # Service compose không thành workload ở lớp này: *-migrate là init container; bộ observability là
 # lớp riêng, chưa có.
 NOT_DEPLOYED = {
-    "user-migrate", "auth-migrate", "observability-init", "prometheus", "alertmanager", "grafana", "loki", "jaeger",
-    "otel-collector", "redis-exporter", "checkout-redis-exporter", "postgres-exporter", "kafka-exporter",
+    "user-migrate", "auth-migrate", "notification-migrate", "observability-init", "prometheus", "alertmanager", "grafana", "loki", "jaeger",
+    "otel-collector", "redis-exporter", "checkout-redis-exporter", "postgres-exporter", "kafka-exporter", "cdc-monitor",
+    "payment-connect-init",
 }
 
 # Tên compose dùng trong env/cấu hình nhưng nằm ở namespace khác: ExternalName cùng tên, để giá trị
@@ -596,10 +602,13 @@ def dump(docs):
 def render():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     topology = yaml.safe_load((ROOT / "deploy" / "mesh" / "topology.yaml").read_text(encoding="utf-8"))
-    for name, service in EXTRA_SERVICES.items():
-        if name in compose["services"]:
-            fail(f"{name} đã có trong docker-compose.yml, bỏ khỏi EXTRA_SERVICES")
-        compose["services"][name] = service
+    services = compose["services"]
+    services.update(INIT_SERVICES)
+    # Payment luôn chạy trên cụm local. Gộp connector theo profile Compose vào Job hiện tại.
+    connector_mounts = services["kafka-connect-init"]["volumes"]
+    for mount in services["payment-connect-init"]["volumes"]:
+        if mount not in connector_mounts:
+            connector_mounts.append(mount)
     build = Build(compose, topology)
 
     for service in list(WORKLOADS) + list(JOBS):

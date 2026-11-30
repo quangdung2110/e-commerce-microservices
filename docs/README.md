@@ -17,7 +17,9 @@ liệu trên wire mâu thuẫn với một contract đã được đánh dấu `
   frontend, security scan, SBOM, attestation, GHCR và manifest image theo digest.
 - [Đợt 2 — GitOps và bootstrap staging/production](./cicd/phase-2.md): cấu hình hạ tầng,
   secret, migration, E2E staging, promotion và rollback qua PR.
+- [Kiểm chứng đợt 2](./cicd/phase-2-verification.md): kết quả local và các bước cần hạ tầng thật.
 - [Đợt 3 — Vận hành](./cicd/phase-3.md): canary BFF, SLO, hiệu năng định kỳ và diễn tập phục hồi.
+- [Kiểm chứng đợt 3](./cicd/phase-3-verification.md): kết quả fixture local và giới hạn nghiệm thu.
 
 ---
 
@@ -299,9 +301,15 @@ attribution. Chưa có manifest Kubernetes trong repository — mọi bảo đ�
 | Tài liệu | Nội dung |
 |---|---|
 | [performance/load-test.md](./performance/load-test.md) | Load test k6 chỉ đọc cho route storefront (qua gateway và thẳng service), kết quả đo, giới hạn của số đo, và fault injection ở mức socket cho Order và Search ([contracts ADR-010](../contracts/decisions/ADR-010-resilience-evidence-fault-injection-and-load-tests.md)). |
+| [performance/search-scale-benchmark.md](./performance/search-scale-benchmark.md) | Benchmark Search theo cách trang chủ, trang danh mục và trang tìm kiếm gọi nó, trên catalog tổng hợp 1k–60k Product (stack cô lập, `scripts/ci/search-bench.sh`): phần 1: chi phí tuyến tính theo số Product khớp, trang chủ lỗi dưới tải từ 10k, Elasticsearch bão hoà dưới tải; phần 2: so sánh với projection `product_cards` ([Search ADR-027](./search/decisions/ADR-027-product-card-projection.md)), cùng kết quả, 11–52× sức chịu từ 10k ([Search ADR-020](./search/decisions/ADR-020-product-cards-with-cheapest-eligible-sku.md)). |
 | [performance/inventory-reserve-hot-sku-baseline-2026-10-19.md](./performance/inventory-reserve-hot-sku-baseline-2026-10-19.md) | Baseline (trước khi sửa) cho ReserveOrder của Inventory trên một SKU nóng, stack cô lập `scripts/ci/inventory-bench.sh`: đạt SLO tới 250/s, trần ≈ 330/s do hàng khoá `stock_position` (CPU còn dư một nửa); 2 000 SKU nguội đạt 600/s; trộn 50/50 làm đơn nguội chậm theo; 0 `INVENTORY_BUSY` nên alert busy không bắt được (đã thêm alert latency/pool, [Inventory ADR-032](./inventory/decisions/ADR-032-reserve-saturation-alerts.md)); mức sàn COMMIT một hàng ≈ 700–750/s; đối chiếu envelope 10 Reserve/s của Release 1. |
 | [performance/inventory-flash-sale-baseline-2026-10-19.md](./performance/inventory-flash-sale-baseline-2026-10-19.md) | Baseline flash sale (Reserve + Commit/Release trên một SKU nóng, chưa sửa code): với 64 request đồng thời như bulkhead của Order đạt SLO tới 100 đơn/s, trần ≈ 150–167 đơn/s, không sụp; không giới hạn đồng thời thì congestion collapse; đính chính trần chỉ Reserve ≈ 285–290/s; đối soát DB khớp ở mọi bậc. |
 | [performance/inventory-lock-late-benchmark-2026-10-19.md](./performance/inventory-lock-late-benchmark-2026-10-19.md) | Trước/sau Inventory ADR-033 (khoá `stock_position` sau cùng bằng UPDATE có điều kiện): flash sale đạt SLO 100 → 150 đơn/s, trần 147–165 → 192–204 đơn/s; chỉ Reserve 250 → 300/s; 60/60 test, hai đột biến bị bắt; vì sao chưa tới 2,2 lần. Bước 2 (ADR-034: kết quả command trước, dirty mark trong câu stock cuối): trần flash ≈ 208 → 241 đơn/s cùng phiên, chỉ Reserve SLO 400/s; nút thắt chuyển sang CPU. |
+| [performance/outbox-relay-wal-baseline-2026-11-27.md](./performance/outbox-relay-wal-baseline-2026-11-27.md) | Baseline (trước khi sửa) cho phát hiện P2 "queue Debezium theo record, backlog dồn sang PostgreSQL": một transaction một outbox event ~1 KiB sinh ≈ 1 434 B WAL, ~8 KiB sinh ≈ 9 082 B (khuếch đại 1,1–1,4×); slot inactive + `CHECKPOINT` vẫn giữ WAL (`wal_status=reserved`, `safe_wal_size` NULL khi trần là -1); `pg_wal` 48 → 80 MB khi giữ 64 MB. Suy ra nhịp sinh WAL 0,75–3,0 MiB/s từ throughput đã benchmark, chọn trần 3 GiB cho PVC 10 GiB ([Inventory ADR-035](./inventory/decisions/ADR-035-outbox-relay-wal-budget.md)). |
+| [performance/promotion-claim-storm-2026-10-17.md](./performance/promotion-claim-storm-2026-10-17.md) | Mô phỏng flash sale Promotion: 1000 người tranh 100 suất `LIMITED_CLAIM` trên PostgreSQL + Redis thật (đúng 100 suất, không ai nhận hai lần, crash sau `SPOP` được sweeper cứu); lỗi nạp script Lua dựa trên `Resource` làm 1000 claim xếp hàng sau một khóa I/O (Lua 12,7 s → 0,12 s; toàn bộ 12,5–14,4 s → 1,6–2,8 s). Gồm giới hạn của số đo và cách tái hiện. |
+
+Benchmark dispatcher mới nhất: [Order rolling claim, 21/10/2026](./performance/order-dispatcher-rolling-benchmark-2026-10-21.md),
+so ADR-029 và ADR-030 với cùng 8 slot, healthy/straggler và tải mở; giữ evidence, giới hạn và lệnh tái hiện.
 
 ## 12. Frontend (`docs/frontend/`)
 

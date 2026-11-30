@@ -46,6 +46,7 @@ checkout:
     promotion-base-url: ${CHECKOUT_PROMOTION_BASE_URL:}
     order-base-url: ${CHECKOUT_ORDER_BASE_URL:}
   voucher-options-enabled: ${CHECKOUT_VOUCHER_OPTIONS_ENABLED:false}
+  submission-poll-control-enabled: ${CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED:false}
   deadlines:
     preview: 5000ms
     voucher-options: 1500ms
@@ -67,6 +68,7 @@ checkout:
     promotion-options: 1000ms
     order-post: 13000ms
     order-get: 2000ms
+    order-wait: ${CHECKOUT_ORDER_WAIT_TIMEOUT:6500ms}
   bulkheads:
     cart: 10
     user: 10
@@ -76,6 +78,7 @@ checkout:
     promotion-options: 10
     order-post: 50
     order-get: 10
+    order-wait: ${CHECKOUT_ORDER_WAIT_BULKHEAD:64}
   circuit-breaker:
     sliding-window: 10s
     minimum-calls: 20

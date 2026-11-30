@@ -1,0 +1,4 @@
+SIM|stage=redis-GET|n=1000|wall_ms=308|p50_ms=119.0|p95_ms=154.3|p99_ms=155.3|max_ms=156.0
+SIM|stage=db-select-1|n=1000|wall_ms=425|p50_ms=236.0|p95_ms=306.2|p99_ms=365.2|max_ms=409.9
+SIM|stage=db-wallet-preflight(JPA)|n=1000|wall_ms=874|p50_ms=447.9|p95_ms=841.1|p99_ms=868.7|max_ms=871.8
+SIM|stage=lua-claim-acquire|n=1000|wall_ms=12708|p50_ms=6597.8|p95_ms=12025.6|p99_ms=12511.8|max_ms=12636.5

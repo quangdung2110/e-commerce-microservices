@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ClipboardList, LoaderCircle, Search } from "lucide-react";
+import { ClipboardList, LifeBuoy, LoaderCircle, Search } from "lucide-react";
 
 import { OrderCard, OrderCardSkeleton } from "@/components/orders/order-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -72,6 +72,9 @@ export function OrdersPageContent({ initialTab, initialQuery, initialFilters = {
         <p className="max-w-prose-narrow text-[15px] text-muted-foreground">
           Theo dõi giao hàng, thanh toán, trả hàng và hoàn tiền tại một nơi.
         </p>
+        <Link href="/payment-support" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}>
+          <LifeBuoy aria-hidden />Hỗ trợ thanh toán
+        </Link>
       </header>
 
       <Tabs value={initialTab ?? "ALL"} onValueChange={(value) => navigate(value === "ALL" ? undefined : value as BuyerTab, initialQuery)}>

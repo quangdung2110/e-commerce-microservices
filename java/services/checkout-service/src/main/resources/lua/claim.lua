@@ -17,7 +17,7 @@
 --   {'NOT_OWNER'}
 --   {'EXPIRED'}
 --   {'CLAIMED'}
---   {state, claimed_at, attempt_started_at, attempt_id, revalidated_at, last_order_call_started_at}
+--   {state, claimed_at, attempt_started_at, attempt_id, revalidated_at, last_order_call_started_at, order_probe_at}
 --   for any state other than PREVIEWED (empty string for an absent field)
 local state = redis.call('HGET', KEYS[1], 'state')
 if not state then
@@ -29,8 +29,8 @@ end
 
 if state ~= 'PREVIEWED' then
   local fields = redis.call('HMGET', KEYS[1],
-    'claimed_at', 'attempt_started_at', 'attempt_id', 'revalidated_at', 'last_order_call_started_at')
-  return {state, fields[1] or '', fields[2] or '', fields[3] or '', fields[4] or '', fields[5] or ''}
+    'claimed_at', 'attempt_started_at', 'attempt_id', 'revalidated_at', 'last_order_call_started_at', 'order_probe_at')
+  return {state, fields[1] or '', fields[2] or '', fields[3] or '', fields[4] or '', fields[5] or '', fields[6] or ''}
 end
 
 if tonumber(ARGV[1]) >= tonumber(redis.call('HGET', KEYS[1], 'expires_at')) then

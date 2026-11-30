@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-10-23",
+  "timezone": "Asia/Bangkok",
+  "scope": "Local phase-3 bootstrap verification only",
+  "tests": {
+    "ci": 12,
+    "cd": 20,
+    "operations": 12,
+    "result": "passed"
+  },
+  "schemas": {
+    "valid": 383,
+    "invalid": 0,
+    "errors": 0,
+    "skipped": 0,
+    "includes_duplicate_staging_pointer": true
+  },
+  "promtool": {
+    "rules": 6,
+    "recording_rules": 1,
+    "alert_rules": 5,
+    "test_groups": 3,
+    "empty_data_slo_query_tests": 8,
+    "result": "passed"
+  },
+  "workflow_lint": "passed",
+  "controller_export": {
+    "result": "passed",
+    "applied": false,
+    "version": "v1.10.1",
+    "manifest_url": "https://github.com/argoproj/argo-rollouts/releases/download/v1.10.1/install.yaml",
+    "manifest_sha256": "149148429a6f8258b789003ffb9bc6698a526d611ecb1b185624217cf51bae7f",
+    "image": "quay.io/argoproj/argo-rollouts:v1.10.1@sha256:fbcc4cf0a29da25d86230992b1dfdeadf30b6f1baa74ea7c9c98e3e580769396"
+  },
+  "performance_fixture": {
+    "mode": "isolated-http-fixture",
+    "production_performance_verified": false,
+    "results": [
+      {
+        "decision": "passed",
+        "exit_code": 0,
+        "http_status": 200,
+        "observations": {
+          "check_rate": 1,
+          "dropped_iterations": 0,
+          "error_rate": 0,
+          "iterations": 21,
+          "p95_ms": 2.307139,
+          "requests": 21
+        }
+      },
+      {
+        "decision": "failed",
+        "exit_code": 99,
+        "http_status": 503,
+        "observations": {
+          "check_rate": 0.5,
+          "dropped_iterations": 0,
+          "error_rate": 1,
+          "iterations": 21,
+          "p95_ms": 2.865446,
+          "requests": 21
+        }
+      }
+    ],
+    "schema_version": 1
+  },
+  "recovery_fixture": {
+    "backup_bytes": 3945,
+    "backup_sha256": "cba8ce7a73cb8f535718bb0787b685ce9d48426e3bf1ffa7ed78a340996c05ae",
+    "coverage": "PostgreSQL custom-format fixture only; excludes PITR, offsite/encryption/secret/Temporal/Kafka/object-storage recovery",
+    "evaluated_at": "2026-10-23T04:04:57.472138+00:00",
+    "fingerprint_matches": true,
+    "foreign_keys_consistent": true,
+    "mode": "isolated-fixture",
+    "objectives": {
+      "mode": "isolated-fixture",
+      "rpo_seconds": 60,
+      "rto_seconds": 300
+    },
+    "phase": "recovery",
+    "post_backup_write_lost_as_expected": true,
+    "postgres_image": "postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+    "production_recovery_verified": false,
+    "restore_role_is_superuser": false,
+    "result": "passed",
+    "rpo_seconds": 1.726,
+    "rto_seconds": 2.453,
+    "schema_version": 1
+  },
+  "production_canary_verified": false,
+  "production_slo_verified": false,
+  "production_performance_verified": false,
+  "production_recovery_verified": false,
+  "readiness_flags_changed_to_true": false,
+  "security_findings_remediated_or_rescanned": false,
+  "fixture_resources_cleaned": true,
+  "existing_development_stack_changed": false
+}

@@ -283,10 +283,10 @@ Chi tiết guard và precedence: `domain.md §6.4`, `interfaces.md §4`.
 | Redis | Không nằm trên runtime path Gate 3 | Package adapter được giữ trống; thêm accelerator phải có test outage/fallback | — |
 | Review case | Strong | Cùng transaction với transition mở case | Payment |
 
-`financial_state_version` là **contract nhất quán** với Order: mọi fact của một
-payment transaction mang version tăng đúng 1; Order lưu `last_financial_state_version`
-và bỏ qua fact có version ≤ đã thấy. Partition order Kafka chỉ là tối ưu, không phải
-guard.
+Mỗi financial fact làm `financial_state_version` của payment transaction tăng đúng 1.
+Order so sánh version với các fact đã chấp nhận cho cùng payment, refund hoặc dispute
+entity. Order lưu max version của payment transaction để audit. Kafka partition theo
+`order_id` giúp giữ thứ tự phát, còn guard trong inbox áp dụng cả khi replay.
 
 ## 5. Mô hình đồng thời và ordering
 

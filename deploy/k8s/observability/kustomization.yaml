@@ -33,6 +33,9 @@ configMapGenerator:
   - name: prometheus-optional-targets
     files:
       - optional-targets.py=../../../infra/observability/optional-targets.py
+  - name: postgres-exporter-queries
+    files:
+      - queries.yaml=../../../infra/observability/postgres-queries.yaml
   - name: alertmanager-config
     files:
       - alertmanager.yml=../../../infra/observability/alertmanager.yml

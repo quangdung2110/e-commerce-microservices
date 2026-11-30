@@ -11,6 +11,10 @@ import java.util.Map;
 public record WorkflowInput(Map<String, String> args, List<String> recentMessageIds,
                            List<WorkflowMessage> pending, Map<String, String> state) {
 
+    public static final String LOCAL_PAYMENT_READY = "local_payment_ready";
+    public static final String LOCAL_CHECKOUT_ACTIVITIES = "local_checkout_activities";
+    public static final String PARALLEL_RESERVE = "parallel_reserve";
+
     public static WorkflowInput of(Map<String, String> args) {
         return new WorkflowInput(args, List.of(), List.of(), Map.of());
     }

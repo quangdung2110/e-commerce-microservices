@@ -40,7 +40,25 @@ public record OrderProperties(
 
     public record Temporal(boolean enabled, String target, String namespace, boolean workerEnabled,
                            String checkoutQueue, String refundQueue, String reconciliationQueue,
-                           Duration activityTimeout, int activityMaxAttempts, TemporalTransport transport) {
+                           Duration activityTimeout, int activityMaxAttempts, TemporalTransport transport,
+                           int workflowPollers, int activityPollers, int maxConcurrentWorkflowTasks,
+                           int maxConcurrentActivities, int maxConcurrentLocalActivities) {
+
+        @ConstructorBinding
+        public Temporal {
+            if (workflowPollers <= 0) workflowPollers = 5;
+            if (activityPollers <= 0) activityPollers = 5;
+            if (maxConcurrentWorkflowTasks <= 0) maxConcurrentWorkflowTasks = 200;
+            if (maxConcurrentActivities <= 0) maxConcurrentActivities = 200;
+            if (maxConcurrentLocalActivities <= 0) maxConcurrentLocalActivities = 200;
+        }
+
+        public Temporal(boolean enabled, String target, String namespace, boolean workerEnabled,
+                        String checkoutQueue, String refundQueue, String reconciliationQueue,
+                        Duration activityTimeout, int activityMaxAttempts, TemporalTransport transport) {
+            this(enabled, target, namespace, workerEnabled, checkoutQueue, refundQueue, reconciliationQueue,
+                    activityTimeout, activityMaxAttempts, transport, 0, 0, 0, 0, 0);
+        }
     }
 
     public enum TemporalTlsMode { PLAINTEXT, TLS, MTLS }

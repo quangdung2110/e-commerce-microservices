@@ -121,7 +121,7 @@ gateway matrix phải được đối soát (mục 11). `X` = mọi method của
 | `product-detail-bff` | `/api/v1/storefront/products/**` | GET | `edge/traefik` | `storefront-queries-product-detail`; gateway matrix |
 | `checkout-service` | `/api/v1/checkout/preview`, `/api/v1/checkout/submit` | POST | `edge/traefik` | `gateway-routes-checkout` |
 | `checkout-service` | `/api/v1/checkout/submissions/*`, `/api/v1/checkout/previews/*/voucher-options` | GET | `edge/traefik` | `gateway-routes-checkout` |
-| `order-service` | `/api/v1/orders/**`, `/api/v1/admin/orders/**`, `/api/v1/order-operations/**`, `/api/v1/admin/order-operations/**` | X | `edge/traefik` | Order public OpenAPI v1 |
+| `order-service` | `/api/v1/orders/**`, `/api/v1/admin/orders/**`, `/api/v1/order-operations/**`, `/api/v1/admin/order-operations/**`, `/api/v1/payment-support-tickets/**`, `/api/v1/admin/payment-support-tickets/**` | X | `edge/traefik` | Order public OpenAPI v1 |
 | `order-service` | `/internal/v1/checkout-order-submissions` | POST | `ecommerce/checkout-service` | `checkout-creates-order` |
 | `order-service` | `/internal/v1/checkout-order-submissions/*` | GET | `ecommerce/checkout-service` | `checkout-creates-order` |
 | `order-service` | `/internal/v1/orders/*/financial-reconciliation-case` | GET | `ecommerce/finance-ops`, `ecommerce/accounting-ops` | `finance-ops-decides-order-financial-reconciliation` |
@@ -183,7 +183,7 @@ của Istio.
 | Route đích | Retry mesh | Timeout mesh | Ghi chú |
 |---|---|---|---|
 | `GET /internal/v1/products/*/snapshot`, `GET /internal/v1/product-details/*` | 2 lần, `connect-failure,refused-stream` | 3 giây | Idempotent read. PDP BFF cắt `product-details` ở `min(400 ms, deadline còn lại − 50 ms)` và không retry ở ứng dụng ([Product Detail BFF ADR-004](../product-detail-bff/decisions/ADR-004-resilience-budget-and-mesh-split.md), [ADR-007](../product-detail-bff/decisions/ADR-007-hot-path-clarifications.md)); mesh là giới hạn ngoài |
-| gRPC `ProductService/GetSku`, `GetBatchSkus` | 2 lần, `connect-failure,refused-stream,unavailable` | 2 giây | Proto ghi deadline 500 ms / 1 giây; mesh là giới hạn ngoài |
+| gRPC `ProductService/GetSku`, `GetBatchSkus` | 2 lần, `connect-failure,refused-stream,unavailable` | 2 giây | Proto ghi deadline 500 ms / 1 giây; mesh là giới hạn ngoài. Per-try cap 2 giây, dùng chung deadline tổng 2 giây, không chia thành cap 1 giây; không tăng deadline của caller |
 | `GET .../checkout-snapshot` (User) | 2 lần, `connect-failure,refused-stream` | 2 giây | Checkout budget 500 ms |
 | `GET /internal/v1/carts/*/checkout-snapshot` | 2 lần, `connect-failure,refused-stream` | 1 giây | Pure Cart read; Checkout budget 500 ms |
 | `POST /internal/inventory/v1/allocation-previews` | 0 | 4 giây | Advisory nhưng POST; Checkout budget 3 giây |

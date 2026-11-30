@@ -43,6 +43,12 @@ const ledgerImbalances=Number(sql('payment_service',`SELECT count(*) FROM(SELECT
 if(ledgerImbalances)issues.push({issue:'unbalanced journal',count:ledgerImbalances});
 const provider=await(await fetch('http://127.0.0.1:38091/bench/stats')).json();
 const result={at:new Date().toISOString(),sessions:rows.length,orders:orders.length,clientPaid:rows.filter(r=>r.outcome==='paid').length,durablePaid:orders.filter(o=>o.payment_status==='PAID').length,durableProcessing:orders.filter(o=>o.status==='PROCESSING').length,paymentSuccess:payments.filter(p=>p.status==='SUCCESS').length,inventoryCommitted:reservations.filter(r=>r.state==='COMMITTED').length,captureJournals:journals.filter(j=>j.journal_type==='CAPTURE').reduce((s,j)=>s+j.n,0),bucketViolations,issues,unresolved:orders.filter(o=>!['PROCESSING','CANCELLED'].includes(o.status)).map(o=>({id:o.id,status:o.status,payment_status:o.payment_status})),providerGlobal:provider,exercised:orders.length>0,passed:orders.length>0&&issues.length===0};
+if(JSON.parse(fs.readFileSync(path.join(out,'config.json'))).ccuMode){
+  result.pendingSubmissions=query('order_service',`SELECT user_id::text,state FROM order_checkout_submissions WHERE user_id IN (${users}) AND state='PREPARING'`);
+  result.pendingDispatch=query('order_service',`SELECT dispatch_id::text,status FROM order_workflow_dispatches WHERE order_id IN (${inIds}) AND status<>'STARTED'`);
+  result.pendingMessages=query('order_service',`SELECT message_id,status FROM order_workflow_messages WHERE order_id IN (${inIds}) AND status<>'DELIVERED'`);
+  result.unresolved.push(...result.pendingSubmissions,...result.pendingDispatch,...result.pendingMessages);
+}
 fs.writeFileSync(path.join(out,'reconciliation.json'),JSON.stringify(result,null,2));
 result.lineCounterMismatches=lineCounterMismatches;
 result.ledgerImbalances=ledgerImbalances;

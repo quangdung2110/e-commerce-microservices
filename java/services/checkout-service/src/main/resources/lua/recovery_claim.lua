@@ -13,7 +13,7 @@
 -- Returns one of
 --   {'MISSING'} | {'NOT_OWNER'}
 --   {'CLAIMED'}
---   {state, claimed_at, attempt_started_at, attempt_id, revalidated_at, last_order_call_started_at}
+--   {state, claimed_at, attempt_started_at, attempt_id, revalidated_at, last_order_call_started_at, order_probe_at}
 local state = redis.call('HGET', KEYS[1], 'state')
 if not state then
   return {'MISSING'}
@@ -23,7 +23,7 @@ if redis.call('HGET', KEYS[1], 'user_id') ~= ARGV[2] then
 end
 
 local fields = redis.call('HMGET', KEYS[1],
-  'claimed_at', 'attempt_started_at', 'attempt_id', 'revalidated_at', 'last_order_call_started_at')
+  'claimed_at', 'attempt_started_at', 'attempt_id', 'revalidated_at', 'last_order_call_started_at', 'order_probe_at')
 local now = tonumber(ARGV[1])
 local eligible = false
 if state == 'RETRYABLE' then
@@ -33,7 +33,7 @@ elseif state == 'SUBMITTING' then
   eligible = (now - startedAt) >= tonumber(ARGV[4])
 end
 
-if eligible and (fields[3] or '') == ARGV[5] then
+if eligible and not fields[6] and (fields[3] or '') == ARGV[5] then
   redis.call('HSET', KEYS[1],
     'state', 'SUBMITTING',
     'attempt_id', ARGV[3],
@@ -41,4 +41,4 @@ if eligible and (fields[3] or '') == ARGV[5] then
     'updated_at', ARGV[1])
   return {'CLAIMED'}
 end
-return {state, fields[1] or '', fields[2] or '', fields[3] or '', fields[4] or '', fields[5] or ''}
+return {state, fields[1] or '', fields[2] or '', fields[3] or '', fields[4] or '', fields[5] or '', fields[6] or ''}

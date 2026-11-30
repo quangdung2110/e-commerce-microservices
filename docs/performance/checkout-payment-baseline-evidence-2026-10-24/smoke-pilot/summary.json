@@ -1,0 +1,122 @@
+{
+  "runId": "smoke-pilot",
+  "count": 5,
+  "rate": 1,
+  "profile": "machine",
+  "promotion": "half",
+  "timeoutMs": 180000,
+  "offset": 0,
+  "startedAt": "2026-10-23T17:17:37.347Z",
+  "provider": "isolated HTTP simulator through real Stripe SDK",
+  "generator": {
+    "eventLoopP99Ms": 34.766847,
+    "eventLoopMaxMs": 664.797183,
+    "memory": {
+      "rss": 59338752,
+      "heapTotal": 13303808,
+      "heapUsed": 8792896,
+      "external": 4346747,
+      "arrayBuffers": 266321
+    }
+  },
+  "admissionImplemented": false,
+  "productionGatewayMiddleware": true,
+  "fixtureHash": "cfc58a769eb8520f65fa165f8c72806276e7624a604d2e21bc43715bfd8db6b6",
+  "sessions": 5,
+  "paid": 0,
+  "successRate": 0,
+  "outcomes": {
+    "preview_404_undefined": 5
+  },
+  "elapsedMs": 4008,
+  "observedPaidPerSecond": 0,
+  "concurrency": {
+    "peak": 1,
+    "timeWeightedMean": 0.009481037924151697,
+    "spanMs": 4008,
+    "activeMilliseconds": 38
+  },
+  "previewMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "max": null
+  },
+  "readyMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "max": null
+  },
+  "captureVisibleMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "max": null
+  },
+  "machineMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "max": null
+  },
+  "journeyMs": {
+    "count": 5,
+    "p50": 6,
+    "p95": 15,
+    "p99": 15,
+    "max": 15
+  },
+  "postPaymentMs": {
+    "count": 0,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "max": null
+  },
+  "startLatenessMs": {
+    "count": 5,
+    "p50": 3,
+    "p95": 6,
+    "p99": 6,
+    "max": 6
+  },
+  "requests": {
+    "preview:404": 5
+  },
+  "httpLatencyMs": {
+    "count": 5,
+    "p50": 5.747600000000148,
+    "p95": 14.810299999999984,
+    "p99": 14.810299999999984,
+    "max": 14.810299999999984
+  },
+  "finishedAt": "2026-10-23T17:17:48.114Z",
+  "slo": {
+    "checks": {
+      "success": false,
+      "previewP95": false,
+      "previewP99": false,
+      "readyP95": false,
+      "readyP99": false,
+      "captureP95": false,
+      "captureP99": false,
+      "machineP95": false,
+      "machineP99": false,
+      "converged": false
+    },
+    "observedLatencyAndSuccessPass": false,
+    "enoughSessionsForPointOnePercentGate": false,
+    "certifies10000SteadyState": false
+  },
+  "arrivals": {
+    "targetPerSecond": 1,
+    "actualPerSecond": 0.9998000399920015,
+    "paidDuringInjection": 0,
+    "injectionSeconds": 5
+  }
+}

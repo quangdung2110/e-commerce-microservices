@@ -6,7 +6,11 @@ import com.ecommerce.order.workflow.ActivityResults.NextAttempt;
 import com.ecommerce.order.workflow.ActivityResults.Outcome;
 import com.ecommerce.order.workflow.ActivityResults.Prepared;
 import com.ecommerce.order.workflow.ActivityResults.Ready;
+import io.temporal.activity.LocalActivityOptions;
+import io.temporal.common.RetryOptions;
+import io.temporal.failure.ActivityFailure;
 import io.temporal.workflow.Async;
+import io.temporal.workflow.Functions;
 import io.temporal.workflow.Promise;
 import io.temporal.workflow.Workflow;
 
@@ -23,11 +27,23 @@ import java.util.List;
  */
 public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderWorkflows.Checkout {
 
+    private static final LocalActivityOptions LOCAL_CHECKOUT_OPTIONS = LocalActivityOptions.newBuilder()
+            .setStartToCloseTimeout(Duration.ofSeconds(30))
+            .setRetryOptions(RetryOptions.newBuilder()
+                    .setInitialInterval(Duration.ofSeconds(1))
+                    .setBackoffCoefficient(2.0)
+                    .setMaximumAttempts(3)
+                    .build())
+            .build();
+
     private String token;
     private long orderId;
     private List<String> promotionIds = List.of();
     private long deadlineMillis;
     private String phase = "PREPARE";
+    private boolean localPaymentReady;
+    private boolean localCheckoutActivities;
+    private boolean parallelReserve;
 
     @Override
     public void onMessage(WorkflowMessage message) {
@@ -38,6 +54,9 @@ public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderW
     public void run(WorkflowInput input) {
         restore(input);
         token = input.arg("checkout_token");
+        localPaymentReady = Boolean.parseBoolean(input.arg(WorkflowInput.LOCAL_PAYMENT_READY));
+        localCheckoutActivities = Boolean.parseBoolean(input.arg(WorkflowInput.LOCAL_CHECKOUT_ACTIVITIES));
+        parallelReserve = Boolean.parseBoolean(input.arg(WorkflowInput.PARALLEL_RESERVE));
         if (state.containsKey("phase")) {
             phase = state.get("phase");
             orderId = Long.parseLong(state.get("order_id"));
@@ -69,7 +88,7 @@ public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderW
     // ------------------------------------------------------------------ PREPARE
 
     private void prepare() {
-        Prepared prepared = durable(() -> activities.prepareOrder(token));
+        Prepared prepared = prepareOrder();
         orderId = prepared.orderId();
         promotionIds = prepared.promotionIds();
         deadlineMillis = prepared.deadlineEpochMillis();
@@ -93,24 +112,15 @@ public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderW
                 return;
             }
         }
-        Outcome inventory = untilKnown(() -> activities.reserveInventory(orderId));
-        if (inventory.isRejected()) {
-            phase = failAndCancel("INVENTORY_RESERVATION_REJECTED", null, null);
+        if (!reserveInventoryAndPromotions()) {
             return;
-        }
-        for (String promotionId : promotionIds) {
-            Outcome promotion = untilKnown(() -> activities.reservePromotion(orderId, promotionId));
-            if (promotion.isRejected()) {
-                phase = failAndCancel("PROMOTION_RECALCULATION_NEEDED", promotionId, promotion.errorCode());
-                return;
-            }
         }
         Outcome payment = untilKnown(() -> activities.initiatePayment(orderId, 1, null, null));
         if (payment.isRejected()) {
             phase = failAndCancel("PAYMENT_INITIATION_REJECTED", null, null);
             return;
         }
-        Ready ready = durable(() -> activities.markPaymentReady(orderId));
+        Ready ready = markPaymentReady();
         switch (ready.state()) {
             case "READY" -> {
                 deadlineMillis = ready.deadlineEpochMillis();
@@ -122,9 +132,106 @@ public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderW
         }
     }
 
+    private Prepared prepareOrder() {
+        if (localCheckoutActivities
+                && Workflow.getVersion("local-prepare-order", Workflow.DEFAULT_VERSION, 1) == 1) {
+            var local = localActivities();
+            return durable(() -> local.prepareOrder(token));
+        }
+        return durable(() -> activities.prepareOrder(token));
+    }
+
+    private boolean reserveInventoryAndPromotions() {
+        if (parallelReserve && !promotionIds.isEmpty()
+                && Workflow.getVersion("parallel-reserve", Workflow.DEFAULT_VERSION, 1) == 1) {
+            return reserveInParallel();
+        }
+        Outcome inventory = untilKnown(() -> activities.reserveInventory(orderId));
+        if (inventory.isRejected()) {
+            phase = failAndCancel("INVENTORY_RESERVATION_REJECTED", null, null);
+            return false;
+        }
+        for (String promotionId : promotionIds) {
+            Outcome promotion = untilKnown(() -> activities.reservePromotion(orderId, promotionId));
+            if (promotion.isRejected()) {
+                phase = failAndCancel("PROMOTION_RECALCULATION_NEEDED", promotionId, promotion.errorCode());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean reserveInParallel() {
+        List<Functions.Func<Outcome>> commands = new ArrayList<>();
+        commands.add(() -> activities.reserveInventory(orderId));
+        for (String promotionId : promotionIds) {
+            commands.add(() -> activities.reservePromotion(orderId, promotionId));
+        }
+        Outcome[] outcomes = new Outcome[commands.size()];
+        for (int attempt = 1; ; attempt++) {
+            List<Promise<Outcome>> pending = new ArrayList<>();
+            List<Integer> indexes = new ArrayList<>();
+            for (int i = 0; i < outcomes.length; i++) {
+                if (outcomes[i] == null || outcomes[i].isUnknown()) {
+                    Functions.Func<Outcome> command = commands.get(i);
+                    indexes.add(i);
+                    pending.add(Async.function(() -> reservationAttempt(command)));
+                }
+            }
+            // Finish this wave before compensation. Never start another reservation after a known reject.
+            Promise.allOf(pending).get();
+            boolean unknown = false;
+            for (int i = 0; i < pending.size(); i++) {
+                int index = indexes.get(i);
+                Outcome outcome = pending.get(i).get();
+                outcomes[index] = outcome;
+                if (outcome.isRejected()) {
+                    phase = index == 0
+                            ? failAndCancel("INVENTORY_RESERVATION_REJECTED", null, null)
+                            : failAndCancel("PROMOTION_RECALCULATION_NEEDED", promotionIds.get(index - 1), outcome.errorCode());
+                    return false;
+                }
+                unknown |= outcome.isUnknown();
+            }
+            if (!unknown) {
+                return true;
+            }
+            Workflow.sleep(backoff(attempt));
+        }
+    }
+
+    private Outcome reservationAttempt(Functions.Func<Outcome> command) {
+        try {
+            return command.apply();
+        } catch (ActivityFailure failure) {
+            log.warn("Reservation activity failed: {}", failure.getMessage());
+            return Outcome.unknown("ACTIVITY_FAILURE");
+        }
+    }
+
+    private Ready markPaymentReady() {
+        // The input keeps the choice stable across replay and Continue-As-New.
+        if ((localPaymentReady || localCheckoutActivities)
+                && Workflow.getVersion("local-payment-ready", Workflow.DEFAULT_VERSION, 1) == 1) {
+            var local = localActivities();
+            return durable(() -> local.markPaymentReady(orderId));
+        }
+        return durable(() -> activities.markPaymentReady(orderId));
+    }
+
     private String failAndCancel(String code, String promotionId, String reason) {
-        durableVoid(() -> activities.failPreparation(orderId, code, promotionId, reason));
+        if (localCheckoutActivities
+                && Workflow.getVersion("local-fail-preparation", Workflow.DEFAULT_VERSION, 1) == 1) {
+            var local = localActivities();
+            durableVoid(() -> local.failPreparation(orderId, code, promotionId, reason));
+        } else {
+            durableVoid(() -> activities.failPreparation(orderId, code, promotionId, reason));
+        }
         return "CANCELLING";
+    }
+
+    private OrderActivities localActivities() {
+        return Workflow.newLocalActivityStub(OrderActivities.class, LOCAL_CHECKOUT_OPTIONS);
     }
 
     // ------------------------------------------------------------------ AWAITING (payment window)
@@ -263,7 +370,13 @@ public class CheckoutWorkflowImpl extends MessageQueueWorkflow implements OrderW
             }
         }
         if (repaired) {
-            durable(() -> activities.completePostPayment(orderId));
+            if (localCheckoutActivities
+                    && Workflow.getVersion("local-complete-post-payment", Workflow.DEFAULT_VERSION, 1) == 1) {
+                var local = localActivities();
+                durable(() -> local.completePostPayment(orderId));
+            } else {
+                durable(() -> activities.completePostPayment(orderId));
+            }
         }
         phase = "DONE";
     }

@@ -174,6 +174,151 @@ serialization failure vẫn còn sau hai lần retry nội bộ. Kiểm tra `dea
 ([data.md](../inventory/data.md#required-lock-order)): đó là bug, không phải chuyện năng lực. Alert này ít khi kêu với
 một replica, vì hàng đợi nằm ở pool (xem hai mục trên).
 
+### OutboxRelaySlotInactive
+
+Owner platform. Slot không có consumer trong 5 phút. Xem status connector và mọi task bằng
+`GET /connectors/<name>/status`. Giữ slot và offset để relay có thể tiếp tục từ checkpoint cũ khi WAL còn đủ.
+`active=true` chỉ cho biết có kết nối. Connector PAUSED vẫn có thể giữ kết nối này.
+
+### OutboxRelaySlotsMissing
+
+Owner platform. Không còn slot nào được exporter nhìn thấy. Kiểm tra exporter và danh sách connector.
+`OutboxRelaySlotMissing` kiểm tra từng slot mong đợi, nên mất riêng Inventory vẫn được phát hiện khi năm slot khác
+còn hoạt động. Giữ outbox và mốc `kafka_verified_sequence`. Slot mới không phục hồi được WAL đã mất.
+
+### OutboxConnectorNotRunning
+
+Owner platform. REST monitor báo connector hoặc task PAUSED, FAILED, UNASSIGNED hoặc MISSING trong một phút.
+Kiểm tra lỗi Kafka/Connect, authentication và record quá lớn. `OutboxMonitorFailed` cho biết monitor không đọc được
+REST hoặc filesystem. Khôi phục đường metric trước khi dùng sự vắng metric để kết luận hệ thống khỏe.
+
+### OutboxWalRetainedWarning
+
+Owner platform. WAL retained vượt 60% budget trong một phút. Budget dùng trần PostgreSQL hiện tại kể cả khi hạ
+thấp hoặc bằng 0. Giá trị unlimited dùng budget vận hành 3 GiB. Xem slot tụt xa nhất và tốc độ sinh WAL cluster-wide.
+
+```sql
+SELECT slot_name, database, active, wal_status,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS unconfirmed,
+       pg_size_pretty(safe_wal_size) AS safe
+FROM pg_replication_slots ORDER BY restart_lsn NULLS LAST;
+```
+
+Drill ban đầu ghi nhận outbox idle giữ WAL dù connector RUNNING. Bản follow-up thêm bảng
+`public.debezium_heartbeat` trong từng publication và `heartbeat.action.query` update row định kỳ.
+Filter SMT bỏ record kỹ thuật trước EventRouter. Sau rollout, xác nhận `confirmed_flush_lsn` tiến lên ngay cả khi
+không có event nghiệp vụ. Nếu không tiến, kiểm tra migration, quyền UPDATE và membership publication.
+
+### OutboxWalRetainedCritical
+
+Owner platform + Inventory. WAL retained vượt 80% budget trong 30 s. Giảm nguồn tạo WAL và khôi phục relay.
+Nếu thời gian còn lại quá ngắn, bật `INVENTORY_WRITE_FREEZE=true` và rollout tất cả instance liên quan.
+Các service khác và worker nền vẫn có thể ghi trên cùng PostgreSQL, nên tiếp tục kiểm tra dung lượng đĩa.
+Chỉ mở lại khi slot usable, backlog giảm và đĩa có khoảng dự phòng.
+
+### OutboxWalInvalidationSoon
+
+Owner platform + Inventory. `safe_wal_size / rate(WAL)` dưới 10 phút, chờ 30 s trước khi page.
+Khoảng chờ cũ 10/5 phút có thể dài hơn phần budget còn lại ở 2,5–3 MiB/s.
+
+### OutboxRelaySlotUnsafe
+
+Owner platform + Inventory. Slot unreserved hoặc lost báo ngay. Giữ published facts và đối chiếu prefix thiếu.
+`safe_wal_size=NULL` không chứng minh an toàn vì NULL cũng xuất hiện ở slot đã lost.
+
+### OutboxWalDiskExhaustionPredicted
+
+Owner platform + Inventory. Monitor đọc dung lượng khả dụng thực qua statvfs trên volume PostgreSQL.
+Rule báo khi còn dưới 10% hoặc xu hướng free bytes trong 15 phút dự báo hết chỗ trong 30 phút.
+Bảng, index và các dữ liệu khác trên cùng filesystem đều được tính. Trên kind, PVC request 10 GiB có thể nằm trên
+filesystem host lớn hơn mà không có quota tương ứng. Xác minh capacity thực sau rollout.
+
+Giảm tải, khôi phục relay và freeze khi cần. `outbox:wal_projected_bytes_30m` chỉ là ước lượng sinh WAL trong trường
+hợp không tái sử dụng, không được dùng riêng để suy ra dung lượng còn trống.
+
+### OutboxBacklogAge
+
+Owner Inventory + Platform. Outbox chưa được gán sequence quá 30 s trong 5 phút. Kiểm tra sequencer và lease.
+Đây là backlog trước relay. Để đánh giá các row chưa được verifier chứng minh, xem thêm
+`inventory_outbox_oldest_unverified_seconds` và `inventory_outbox_kafka_verified_sequence`.
+
+### OutboxRetentionPaused
+
+Owner backend. Published-event retention dừng khi probe lỗi, vắng slot, slot không an toàn, sample quá 15 s,
+hoặc có row quá retention nhưng chưa nằm trong prefix đã kiểm chứng Kafka. Metric được cập nhật khi job retention
+chạy nên không biểu thị chính xác thời điểm CDC bắt đầu chậm. Khôi phục relay và chạy verifier.
+Các snapshot session hết hạn và job đã hoàn thành vẫn được cleanup độc lập. `OutboxRelayProbeStale` báo probe chưa xác định hoặc quá 15 s.
+
+### Inventory outbox verification and replay
+
+Migration V3 thêm `export_retention.kafka_verified_sequence`. Các row còn giữ sau rollout bắt đầu ở trạng thái
+chưa kiểm chứng. Lịch sử đã purge được biểu diễn bởi retention floor cũ và không thể khôi phục chỉ bằng migration.
+Chạy verifier định kỳ trước cửa sổ retention 30 ngày. `OutboxVerificationLag` cảnh báo khi prefix chưa kiểm chứng đã cũ hơn một ngày. Khi chưa có bằng chứng, cleanup giữ row lại.
+
+Tool `scripts/ops/InventoryOutboxRecovery.java` dùng JDK source launcher trong image Debezium đang chạy.
+Cung cấp file properties Kafka và env file ở thư mục bảo mật ngoài repository. Role PostgreSQL cần SELECT trên
+published_event và SELECT/UPDATE trên export_retention. Principal Kafka cần Read/Describe các topic Inventory.
+Chỉ replay cần thêm Write. Giữ TLS/SASL tương ứng với môi trường.
+
+Env file gồm `OUTBOX_JDBC_URL`, `OUTBOX_DB_USER`, `OUTBOX_DB_PASSWORD`, `OUTBOX_KAFKA_PROPERTIES`.
+Trong container local, URL là `jdbc:postgresql://postgres:5432/inventory_service` và đường dẫn properties có thể là
+`/run/recovery/kafka.properties`. File properties chứa bootstrap.servers và authentication của operator.
+
+Chọn prefix đã commit từ watermark hiện tại, tối đa 10.000 row và 16 MiB payload mỗi batch. Giảm mốc cuối nếu batch vượt dung lượng này.
+
+```sql
+SELECT max(sequence) FROM (
+  SELECT sequence FROM published_event
+  WHERE sequence > (SELECT kafka_verified_sequence FROM export_retention WHERE id=1)
+  ORDER BY sequence LIMIT 10000
+) batch;
+```
+
+Thay thư mục và mốc 1234 bằng các giá trị vừa xác định.
+
+```bash
+docker run --rm --network ecommerce-network \
+  --env-file /secure/recovery/recovery.env \
+  --mount type=bind,source=/absolute/repo/scripts/ops,target=/ops,readonly \
+  --mount type=bind,source=/secure/recovery,target=/run/recovery,readonly \
+  --entrypoint java debezium/connect:3.0.0.Final -Xmx256m \
+  -cp '/kafka/libs/*:/kafka/connect/debezium-connector-postgres/*' \
+  /ops/InventoryOutboxRecovery.java audit 1234
+```
+
+- `audit` chỉ đọc và báo số event thiếu.
+- `verify` đối chiếu đủ mọi row trong prefix ở Kafka rồi commit watermark dưới row lock.
+- `replay` gửi phần thiếu theo sequence với key, payload và headers gốc. Producer dùng acks=all và idempotence,
+  sau đó consumer đọc lại trước khi commit watermark. Kafka timestamp là thời điểm gửi mới để event cũ không bị loại
+  ngay bởi topic retention. Thời gian nghiệp vụ trong payload giữ nguyên.
+
+Trước replay, freeze nguồn tạo event và pause connector liên quan. Ghi nhận checkpoint của consumer nghiệp vụ,
+phối hợp retry/inbox/dedup của Order và revision guard của Search. Delivery ở Kafka chưa chứng minh nghiệp vụ đã áp
+ dụng thành công. Crash sau gửi nhưng trước commit watermark có thể gây gửi trùng khi retry. Consumer vẫn phải
+chống áp dụng hai lần theo event identity. Tool chỉ có phạm vi Inventory và không sửa stock, command, ledger, slot
+hay Connect offsets.
+
+Chạy batch kế tiếp cho tới hết khoảng thiếu. Resume connector, xác nhận slot tiến và consumer xử lý xong rồi mở lại
+ghi. Nếu còn event thiếu hoặc payload/header xung đột, watermark không tiến. Tool dừng khi scan quá 10 phút hoặc
+topic retention tiến trong lúc scan để operator thử lại batch nhỏ hơn.
+
+Kubernetes chạy tool từ pod operator có quyền mạng, credentials và classpath tương đương. Metric mới của Connect
+chỉ mở cho Prometheus. Compose bật cdc-monitor cùng Prometheus. Khi bật Payment profile, thêm payment vào
+`CDC_EXPECTED_CONNECTORS`. Mesh bootstrap mặc định chỉ cài Redis exporter, nên cần triển khai lớp observability
+đầy đủ để các alert được đánh giá.
+
+Thứ tự rollout là áp dụng role/ownership PostgreSQL, chạy migration của cả sáu service, rồi đăng ký lại connector
+bằng artifact mới. Sau đó rollout infra và observability, kiểm tra helper table trong publication và các metric
+`pg_replication_slots_custom_unsafe`, `cdc_connector_running`, `cdc_filesystem_available_bytes`.
+Trên Compose, chạy lại `observability-init` để tạo thêm file discovery cdc.json. Trên Kubernetes, init container
+Prometheus tạo hai target riêng cho REST monitor và filesystem monitor. Chạy audit/verify cho prefix hiện còn giữ
+trước khi dựa vào cleanup định kỳ.
+
+Drill độc lập được chạy bằng `python scripts/ops/tests/verify_outbox_relay.py`. Script tạo network/container riêng,
+dùng sáu slot và consumer Kafka thật rồi tự dọn fixture. Order/Search runtime và thông lượng nghiệp vụ đồng thời
+cần được xác nhận thêm trước production.
+
 ## Tài liệu nền
 
 Spring Boot 3.3 cần bridge và exporter riêng cho OTLP; custom HTTP client phải dùng builder/registry được instrument: [Spring tracing](https://docs.spring.io/spring-boot/3.3/reference/actuator/tracing.html). Collector Docker log source dùng metadata và persisted positions: [Alloy Docker logs](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.docker/). Badger phù hợp cấu hình Jaeger local một node có persistence: [Jaeger Badger](https://www.jaegertracing.io/docs/2.20/storage/badger/).

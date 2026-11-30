@@ -1,0 +1,27 @@
+1. TraceID và SpanID
+
+Một span mô tả 1 thao tác có thời điểm bắt đầu và kết thúc, ví dụ:
++ Gateway nhận request
++ BFF xử lý API chi tiết sản phẩm
++ BFF gửi HTTP Request đến Inventory
++ Inventory xử lý request đó
+Một service có thể tạo nhiều span. Đó là lý do request có 5 service nhưng có tới 9 span. Mỗi span có tên thao tác, thời gian, TraceID, SpanID và có thể có Parent Span ID
+
+Ba ID có vai trò khác nhau:
+ID	                Vai trò
+Trace ID	        Gom các span thuộc cùng một trace
+Span ID	            Nhận diện một span
+Parent Span ID	    Chỉ span cha, giúp dựng cây quan hệ
+
+
+Một ví dụ dữ liệu trace thực tế
+Bước	                        Span ID	            Parent Span ID
+BFF xử lý request vào	        b1a71eebd0c8343c	Span proxy của Gateway
+BFF gọi Inventory	            1c730da28bc36b56	b1a71eebd0c8343c
+Inventory xử lý request	        9a7a31030a359cea	1c730da28bc36b56
+Cả ba span cùng Trace ID 8257f850c01af83203c8aaab05a479f6
+
+
+Sự khác nhau giữa SpanID và X-Request-ID
+Trace ID dùng để nối các span để thành trace để xem đường đi, thời gian và quan hệ cha-con
+X-Request-ID dùng để tra cứu request trong log

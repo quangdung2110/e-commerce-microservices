@@ -185,9 +185,15 @@ Nhánh 1: Buyer Return
 + Điều kiện tiên quyết: Toàn bộ các dòng hàng trong đơn phải có trạng thái DELIVERED
 + Quyền yêu cầu 1 lần: Buyer chỉ được submit return đúng 1 lần thông qua atomic CAS trên cột buyer_return_locked_at. Quyền này không bao giờ được reset dù sau đó hoàn tiền có lỗi
 + Phạm vi hoàn tiền: Khách hàng có thể chọn một số dòng sản phẩm (order_line_id), nhưng mỗi dòng đã chọn phải trả đủ số lượng ban đầu, không cho phép trả lẻ một phần số lượng của dòng
+Ví dụ, đơn có áo và giày. Khách đã nhận đủ đơn và chỉ muốn trả áo. Khách gọi POST /api/v1/orders/{orderId}/return-requests và chọn dòng áo. Nếu dòng áo có hai chiếc, khách phải chọn trả cả hai chiếc của dòng đó
+Order Service kiểm tra đơn đã COMPLETED, tất cả các dòng đã được giao và quyền yêu cầu trả hàng của đơn chưa được sử dụng.
+Trong cùng một transaction, nó tạo hồ sơ hoàn tiền, chốt số tiền theo giá trị dòng áo sau giảm giá, chuyển đơn sang RETURN_REQUESTED và ghi yêu cầu khởi chạy vào order_workflow_dispatches
+Dispatcher đọc bản ghi và gọi Start cho workflow order-refund-{orderId}
 + Không tính lại Voucher/Khuyến mãi: Order Service không gọi Promotion Service, không hoàn lại voucher vào ví, không phục hồi ngân sách khuyến mãi
-+ Cổng kiểm định vật lý (Inventory Gate - tối đa 30 ngày):
-    Workflow gọi RegisterRefundScopeActivity sang Inventory và chờ sự kiện Kafka all-items-inspection-completed.
++ Workflow đăng ký phạm vi trả hàng và chờ Inventory (tối đa 30 ngày):
+    Workflow gọi RegisterRefundScopeActivity sang Inventory để gửi cho Inventory danh sách dòng hàng và số lượng cần nhận lại và chờ sự kiện Kafka all-items-inspection-completed. Khi Inventory chấp nhận, workflow chuyển sang WAIT_INSPECTION
+    Khi Inventory kiểm tra xong hàng trả, InspectionIntake xác thực kết quả, lưu bằng chứng vào hồ sơ và ghi thông điệp INSPECTION_COMPLETED vào order_workflow_messages
+    Dispatcher đọc bản ghi và gọi SignalWithStart. Workflow nhận tín hiệu, kiểm tra lại điều kiện hoàn tiền rồi chuyển sang PAY
     Ngay cả khi hàng hoàn về kho bị đánh giá kiểm định là FAIL, sự kiện hoàn tất kiểm định này vẫn cho phép tiến trình bước tiếp sang bước gọi Payment.
 
 
@@ -230,7 +236,6 @@ Khi Stripe hoàn tất xử lý, Payment Service phát sự kiện ra Kafka topi
 
 
 3. Xử lý kết quả trả về
-
 Kịch bản A: Hoàn tiền thành công (REFUND_SUCCESS) — Happy Path
 Chuyển dịch FSM (T10): Chuyển Master Order từ RETURN_REQUESTED -> REFUNDED.
 Cập nhật dữ liệu:
@@ -246,7 +251,19 @@ Cập nhật orders.payment_status = 'REFUND_FAILED'.
 
 
 
+Lưu ý quan trọng:
+Với một yêu cầu hoàn tiền và cùng một mã refund, Stripe có thể gửi nhiều thông báo theo thời gian. Ví dụ:
+1. Stripe báo khoản hoàn có trạng thái succeeded. Payment ghi nhận SUCCESS và gửi refund.succeeded cho Order.
+2. Nếu ngân hàng sau đó trả khoản tiền về Stripe, Stripe có thể báo refund.failed cho cùng mã refund. Payment thấy khoản này từng SUCCESS, nên chuyển sang REVERSED và gửi refund.reversed cho Order.
+Cả hai thông báo đều nói về cùng một lần hoàn tiền ở hai thời điểm khác nhau
 
+Chính vì thế có khả năng xảy ra lỗi: Khi activity xử lý SUCCEEDED đang chạy, tín hiệu REVERSED có thể đã được Dispatcher giao và đang xếp hàng. Ngay khi activity trả về SUCCEEDED, workflow chuyển sang DONE và đóng, nên thông điệp REVERSED không đến lượt gọi activity dù hàng đợi vẫn còn thông điệp khác
+
+Giả sử Payment gửi hai thông điệp cho cùng một khoản hoàn tiền:
+Thời điểm	                Workflow đang làm gì?	                                                                                                Hàng đợi của workflow
+1	                        Lấy SUCCEEDED ra và gọi activity applyRefundResult(). Activity ghi đơn là REFUNDED.	                                    Trống
+2	                        Workflow vẫn đang chờ activity trả về. Trong lúc đó, Dispatcher gửi REVERSED, và onMessage() đưa nó vào hàng đợi.	    [REVERSED]
+3	                        Activity trả về SUCCEEDED. Workflow đặt phase = DONE và thoát vòng lặp.	                                                [REVERSED] vẫn chưa được lấy ra
 
 
 
@@ -307,3 +324,50 @@ Khi Temporal xác nhận workflow đã khởi chạy thành công -> cập nhậ
 Một tiến trình nền định kỳ (Workflow Dispatcher Worker) sẽ quét bảng này theo index (status, created_at) để tìm các bản ghi vẫn đang ở trạng thái PENDING quá lâu (ví dụ > 5 giây do pod vừa bị restart).
 Dispatcher sẽ thực hiện gọi lại lệnh start/attach sang Temporal.
 Nhờ có Workflow ID duy nhất (Unique), Temporal sẽ tự động gom (attach) hoặc từ chối nếu workflow đã chạy, đảm bảo tính Idempotent 100%: không bao giờ sinh ra 2 workflow chạy song song cho cùng 1 đơn hàng.
+
+
+
+
+
+
+
+
+
+4. Retry
+Một workflow có thể điều phối nhiều activity. Ví dụ, Checkout Workflow của một đơn hàng có thể chạy lần lượt các activity giữ tồn kho, giữ voucher nếu có, rồi tạo giao dịch thanh toán
+Workflow quyết định activity nào cần chạy và chạy khi nào. Activity có thể được chạy lại nhiều lần trong cùng 1 workflow
+
+
+Temporal có thể tiếp tục workflow từ activity đang chờ bằng cách chạy lại activity đó từ đầu hàm.
+- Nếu activity đã báo hoàn tất, Temporal lưu kết quả vào lịch sử của workflow. Khi khôi phục, workflow dùng lại kết quả đó và đi tiếp.
+- Nếu activity đang chạy dở, Temporal biết workflow vẫn đang chờ kết quả của activity đó. Khi lần chạy cũ hết hạn, Temporal có thể giao một lần chạy mới nếu chính sách retry cho phép
+Ví dụ
+Checkout Workflow của đơn #123
+└── CancelPaymentActivity
+    ├── Lần chạy 1 → hết hạn
+    └── Lần chạy 2 → trả kết quả về workflow của đơn #123
+
+
+
+Checkpoint giúp một activity nhớ kết quả đã lưu từ lần chạy trước khi nó phải chạy lại.
+
+Chính vì thế, có trường hợp xảy ra khi: Hai lần chạy của cùng một activity ghi vào cùng một checkpoint, lần ghi muộn thay đổi nội dung của lần mới khiến cho workflow bị hiểu nhầm trạng thái cuối cùng
+
+
+
+
+
+
+
+5. Dispatcher
+
+Dispatcher để giao công việc từ PostgreSQL sang Temporal một cách có thể thử lại. Order Service có thể lưu công việc cần làm ngay cả khi Temporal đang tạm thời không truy cập được.
+Có hai thao tác bạn có thể phân biệt:
+- Start: Dispatcher yêu cầu Temporal khởi chạy workflow với dữ liệu đầu vào. Ví dụ, khi khách tạo yêu cầu trả hàng, workflow hoàn tiền bắt đầu chạy.
+- SignalWithStart: Dispatcher gửi tín hiệu đến workflow theo ID. Nếu workflow đang chạy, Temporal giao tín hiệu cho lần chạy đó. Nếu chưa từng chạy, Temporal có thể khởi chạy workflow và giao tín hiệu cho nó.
+
+Tương ứng với 2 thao tác trên, có 2 bảng:
+- order_workflow_dispatches → Start để yêu cầu khởi chạy workflow.
+- order_workflow_messages → SignalWithStart để gửi tín hiệu theo ID
+
+Trong lúc workflow đang chạy, Dispatcher có thể gửi tín hiệu qua Temporal để báo rằng có việc vừa xảy ra. Workflow sẽ xử lý theo logic đã định nghĩa cho tín hiệu đó

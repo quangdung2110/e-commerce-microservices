@@ -23,6 +23,7 @@ public enum ErrorCode {
     CHECKOUT_PAYMENT_WINDOW_EXHAUSTED(409, false, "Resource holds expire before payment can start"),
     ORDER_CANCELLED_DURING_PREPARATION(409, false, "The order was cancelled before payment became ready"),
     STALE_CASE_REVISION(409, false, "Reconciliation case revision is stale"),
+    STALE_PAYMENT_SUPPORT_VERSION(409, false, "Payment support ticket has changed"),
     RESOLUTION_NOT_PERMITTED(409, false, "Resolution is not permitted for this obligation"),
     INVALID_REFUND_SCOPE(422, false, "Invalid refund scope"),
     INVALID_DELIVERY_CONFIRMATION(422, false, "Invalid delivery confirmation"),

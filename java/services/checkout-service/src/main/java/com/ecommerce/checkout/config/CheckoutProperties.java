@@ -93,7 +93,8 @@ public record CheckoutProperties(
             @NotNull Duration promotionCalculation,
             @NotNull Duration promotionOptions,
             @NotNull Duration orderPost,
-            @NotNull Duration orderGet) {
+            @NotNull Duration orderGet,
+            @NotNull @DefaultValue("6500ms") Duration orderWait) {
     }
 
     public record Bulkheads(
@@ -104,7 +105,8 @@ public record CheckoutProperties(
             @Min(1) int promotionCalculation,
             @Min(1) int promotionOptions,
             @Min(1) int orderPost,
-            @Min(1) int orderGet) {
+            @Min(1) int orderGet,
+            @Min(1) @DefaultValue("64") int orderWait) {
     }
 
     public record Breaker(
@@ -167,7 +169,8 @@ public record CheckoutProperties(
                 && timeouts.promotionCalculation().compareTo(Duration.ofSeconds(3)) < 0
                 && timeouts.promotionOptions().compareTo(Duration.ofSeconds(2)) < 0
                 && timeouts.orderPost().compareTo(Duration.ofSeconds(15)) < 0
-                && timeouts.orderGet().compareTo(Duration.ofSeconds(15)) < 0;
+                && timeouts.orderGet().compareTo(Duration.ofSeconds(15)) < 0
+                && timeouts.orderWait().compareTo(Duration.ofSeconds(15)) < 0;
     }
 
     @AssertTrue(message = "every deadline must be at least one second shorter than the 25 s Gateway wait")

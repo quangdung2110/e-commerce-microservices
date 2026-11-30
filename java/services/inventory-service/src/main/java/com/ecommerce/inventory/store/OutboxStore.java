@@ -96,6 +96,20 @@ public class OutboxStore {
         return n == null ? 0 : n;
     }
 
+    public long kafkaVerifiedSequence() {
+        Long sequence = jdbc.queryForObject(
+                "SELECT kafka_verified_sequence FROM export_retention WHERE id = 1", Long.class);
+        return sequence == null ? 0 : sequence;
+    }
+
+    public Instant oldestUnverifiedAt() {
+        Timestamp timestamp = jdbc.queryForObject("""
+                SELECT min(created_at) FROM published_event
+                WHERE sequence > (SELECT kafka_verified_sequence FROM export_retention WHERE id = 1)
+                """, Timestamp.class);
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+
     /** Ordered availability facts after a sequence; {@code limit + 1} rows reveal a next page. */
     public List<JsonNode> availabilityChanges(String eventType, long afterSequence, int limit) {
         return jdbc.query("SELECT payload::text AS payload FROM published_event WHERE event_type = ? AND sequence > ? "
@@ -108,8 +122,12 @@ public class OutboxStore {
      * floor in the same transaction, so a cursor below the floor is answered 410.
      */
     public int purgePublishedBefore(Instant cutoff) {
-        Long floor = jdbc.queryForObject("SELECT max(sequence) FROM published_event WHERE created_at < ?", Long.class,
-                Timestamp.from(cutoff));
+        // Serialize with the verifier. Never infer delivery from slot activity or WAL volume.
+        Long verified = jdbc.queryForObject(
+                "SELECT kafka_verified_sequence FROM export_retention WHERE id = 1 FOR UPDATE", Long.class);
+        Long floor = jdbc.queryForObject("""
+                SELECT max(sequence) FROM published_event WHERE created_at < ? AND sequence <= ?
+                """, Long.class, Timestamp.from(cutoff), verified == null ? 0 : verified);
         if (floor == null) {
             return 0;
         }

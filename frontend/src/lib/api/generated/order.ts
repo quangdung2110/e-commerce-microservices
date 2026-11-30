@@ -44,6 +44,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream the initial order detail and a transition to PAID or a final order state */
+        get: operations["streamMyOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/cancellation-requests": {
         parameters: {
             query?: never;
@@ -266,6 +283,118 @@ export interface paths {
         get: operations["getOrderOperationAsAdmin"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payment-support-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List payment support tickets owned by the current Buyer */
+        get: operations["listMyPaymentSupportTickets"];
+        put?: never;
+        /**
+         * Report a payment issue to merchant support
+         * @description Order is optional for CHARGED_NO_ORDER. When supplied, it must belong to the authenticated Buyer and the captured (or active) payment transaction is associated by the service when available. The Idempotency-Key is scoped to the Buyer for the life of the ticket. Concurrent submissions with the same key wait for the first committed write. The same key and normalized payload replay the 201 receipt. A different payload with that key returns 409. The ticket records a support conversation and has no effect on order or payment state.
+         */
+        post: operations["createMyPaymentSupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payment-support-tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current Buyer’s ticket and conversation */
+        get: operations["getMyPaymentSupportTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payment-support-tickets/{ticket_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a Buyer message to their payment support conversation
+         * @description A new message reopens a RESOLVED ticket as OPEN. Keys are scoped to the Buyer and ticket and retained for the life of the ticket. Concurrent requests wait on the ticket write lock. A matching replay returns the original receipt and a different payload with that key returns 409.
+         */
+        post: operations["addMyPaymentSupportMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-support-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List merchant payment support tickets as an Admin */
+        get: operations["listPaymentSupportTicketsAsAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-support-tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a payment support ticket as an Admin */
+        get: operations["getPaymentSupportTicketAsAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-support-tickets/{ticket_id}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply to a payment support ticket or change its status as an Admin
+         * @description Appends a Buyer-visible activity entry and applies the optional status atomically. OPEN and IN_PROGRESS can both be used to reopen a RESOLVED ticket. An Admin must provide the current expected_version for a new update. Keys are scoped to the Admin and ticket and are retained for the life of the ticket. Concurrent updates wait on the ticket write lock. A matching key and payload replay the original receipt even after a later update. A different payload with that key or a stale version on a new update returns 409.
+         */
+        post: operations["updatePaymentSupportTicketAsAdmin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -599,6 +728,73 @@ export interface components {
             /** Format: date-time */
             finalized_at: string | null;
         } & unknown;
+        /** @enum {string} */
+        PaymentSupportCategory: "DUPLICATE_CHARGE" | "CHARGED_NO_ORDER" | "REFUND_NOT_RECEIVED" | "OTHER";
+        /** @enum {string} */
+        PaymentSupportStatus: "OPEN" | "IN_PROGRESS" | "RESOLVED";
+        /** @description Plain text with at least one non-whitespace character. */
+        PaymentSupportText: string;
+        CreatePaymentSupportTicket: {
+            /** @description Required for categories other than CHARGED_NO_ORDER. */
+            order_id?: components["schemas"]["OrderId"] | null;
+            category: components["schemas"]["PaymentSupportCategory"];
+            description: components["schemas"]["PaymentSupportText"];
+        };
+        PaymentSupportBuyerMessage: {
+            message: components["schemas"]["PaymentSupportText"];
+        };
+        /** @description At least one of a reply and a change from the current status is required. */
+        PaymentSupportAdminUpdate: {
+            expected_version: number;
+            status?: components["schemas"]["PaymentSupportStatus"] | null;
+            message?: components["schemas"]["PaymentSupportText"] | null;
+        };
+        PaymentSupportTicketCreated: {
+            /** Format: uuid */
+            ticket_id: string;
+        };
+        PaymentSupportUpdateReceipt: {
+            /** Format: uuid */
+            ticket_id: string;
+            version: number;
+            status: components["schemas"]["PaymentSupportStatus"];
+        };
+        PaymentSupportTicketSummary: {
+            /** Format: uuid */
+            ticket_id: string;
+            /** Format: uuid */
+            buyer_id: string;
+            order_id: components["schemas"]["OrderId"] | null;
+            order_code: string | null;
+            category: components["schemas"]["PaymentSupportCategory"];
+            status: components["schemas"]["PaymentSupportStatus"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PaymentSupportTicketPage: {
+            items: components["schemas"]["PaymentSupportTicketSummary"][];
+            next_cursor: string | null;
+        };
+        PaymentSupportTicketDetail: {
+            ticket: components["schemas"]["PaymentSupportTicketSummary"];
+            payment_transaction_id: string | null;
+            description: components["schemas"]["PaymentSupportText"];
+            version: number;
+            /** @description Conversation activity in ascending version order. */
+            updates: components["schemas"]["PaymentSupportTicketUpdate"][];
+        };
+        PaymentSupportTicketUpdate: {
+            version: number;
+            /** @enum {string} */
+            author: "BUYER" | "ADMIN";
+            message: components["schemas"]["PaymentSupportText"] | null;
+            previous_status: components["schemas"]["PaymentSupportStatus"];
+            status: components["schemas"]["PaymentSupportStatus"];
+            /** Format: date-time */
+            created_at: string;
+        };
         /**
          * Problem Details
          * @description RFC 9457 Problem Details với extension chung của dự án.
@@ -624,6 +820,45 @@ export interface components {
         };
     };
     responses: {
+        /** @description Tickets ordered by creation time and ticket ID descending. */
+        PaymentSupportPage: {
+            headers: {
+                "Cache-Control": components["headers"]["PrivateNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PaymentSupportTicketPage"];
+            };
+        };
+        /** @description Current ticket, linked order payment, and visible conversation. */
+        PaymentSupportDetail: {
+            headers: {
+                "Cache-Control": components["headers"]["PrivateNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PaymentSupportTicketDetail"];
+            };
+        };
+        /** @description Completed support update and its resulting version. */
+        PaymentSupportUpdated: {
+            headers: {
+                "Cache-Control": components["headers"]["PrivateNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PaymentSupportUpdateReceipt"];
+            };
+        };
+        /** @description IDEMPOTENCY_KEY_REUSED or STALE_PAYMENT_SUPPORT_VERSION. */
+        PaymentSupportConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["problem.schema"];
+            };
+        };
         /** @description Malformed input, invalid cursor, range, or header. */
         BadRequest: {
             headers: {
@@ -693,6 +928,11 @@ export interface components {
         RequestId: string;
         /** @description Same key and canonical payload replay; different payload returns 409. */
         IdempotencyKey: string;
+        PaymentSupportTicketId: string;
+        PaymentSupportOrderFilter: components["schemas"]["OrderId"];
+        PaymentSupportStatusFilter: components["schemas"]["PaymentSupportStatus"];
+        /** @description Use the opaque next_cursor from the previous page with the same filters. */
+        PaymentSupportCursor: string;
         OrderId: components["schemas"]["OrderId"];
         OperationId: string;
         AttemptNumber: number;
@@ -764,7 +1004,11 @@ export interface operations {
     };
     getMyOrder: {
         parameters: {
-            query?: never;
+            query?: {
+                wait_payment_status?: "PENDING" | "PAID" | "FAILED" | "REFUNDING" | "REFUNDED" | "REFUND_FAILED";
+                /** @description Wait for the requested payment state or a final order state, otherwise return current detail on timeout. */
+                wait_ms?: number;
+            };
             header?: {
                 "X-Request-Id"?: components["parameters"]["RequestId"];
             };
@@ -788,6 +1032,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    streamMyOrder: {
+        parameters: {
+            query?: {
+                wait_ms?: number;
+            };
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each order event carries an OrderDetail JSON object. The stream closes after the transition or wait budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     requestMyOrderCancellation: {
@@ -1194,6 +1466,184 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listMyPaymentSupportTickets: {
+        parameters: {
+            query?: {
+                order_id?: components["parameters"]["PaymentSupportOrderFilter"];
+                status?: components["parameters"]["PaymentSupportStatusFilter"];
+                /** @description Use the opaque next_cursor from the previous page with the same filters. */
+                cursor?: components["parameters"]["PaymentSupportCursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PaymentSupportPage"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createMyPaymentSupportTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description Same key and canonical payload replay; different payload returns 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePaymentSupportTicket"];
+            };
+        };
+        responses: {
+            /** @description Ticket accepted and immediately available. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["PrivateNoStore"];
+                    /** @description Buyer ticket resource. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentSupportTicketCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentSupportConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMyPaymentSupportTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                ticket_id: components["parameters"]["PaymentSupportTicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PaymentSupportDetail"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    addMyPaymentSupportMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description Same key and canonical payload replay; different payload returns 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                ticket_id: components["parameters"]["PaymentSupportTicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentSupportBuyerMessage"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentSupportUpdated"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentSupportConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listPaymentSupportTicketsAsAdmin: {
+        parameters: {
+            query?: {
+                order_id?: components["parameters"]["PaymentSupportOrderFilter"];
+                status?: components["parameters"]["PaymentSupportStatusFilter"];
+                category?: components["schemas"]["PaymentSupportCategory"];
+                /** @description Use the opaque next_cursor from the previous page with the same filters. */
+                cursor?: components["parameters"]["PaymentSupportCursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PaymentSupportPage"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getPaymentSupportTicketAsAdmin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                ticket_id: components["parameters"]["PaymentSupportTicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["PaymentSupportDetail"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updatePaymentSupportTicketAsAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description Same key and canonical payload replay; different payload returns 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                ticket_id: components["parameters"]["PaymentSupportTicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentSupportAdminUpdate"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentSupportUpdated"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentSupportConflict"];
             503: components["responses"]["Unavailable"];
         };
     };

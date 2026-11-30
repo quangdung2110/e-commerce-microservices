@@ -73,6 +73,10 @@ Metrics grants are generated separately from topology: Prometheus, GET, exact me
 | order-service | edge/traefik | any | `/api/v1/order-operations/**` | `/api/v1/order-operations/*` | exact |
 | order-service | edge/traefik | any | `/api/v1/admin/order-operations/**` | `/api/v1/admin/order-operations` | exact |
 | order-service | edge/traefik | any | `/api/v1/admin/order-operations/**` | `/api/v1/admin/order-operations/*` | exact |
+| order-service | edge/traefik | any | `/api/v1/payment-support-tickets/**` | `/api/v1/payment-support-tickets` | exact |
+| order-service | edge/traefik | any | `/api/v1/payment-support-tickets/**` | `/api/v1/payment-support-tickets/*` | exact |
+| order-service | edge/traefik | any | `/api/v1/admin/payment-support-tickets/**` | `/api/v1/admin/payment-support-tickets` | exact |
+| order-service | edge/traefik | any | `/api/v1/admin/payment-support-tickets/**` | `/api/v1/admin/payment-support-tickets/*` | exact |
 | order-service | ecommerce/checkout-service | POST | `/internal/v1/checkout-order-submissions` | `/internal/v1/checkout-order-submissions` | exact |
 | order-service | ecommerce/checkout-service | GET | `/internal/v1/checkout-order-submissions/*` | `/internal/v1/checkout-order-submissions/{*}` | exact |
 | order-service | ecommerce/finance-ops, ecommerce/accounting-ops | GET | `/internal/v1/orders/*/financial-reconciliation-case` | `/internal/v1/orders/{*}/financial-reconciliation-case` | exact |
@@ -96,4 +100,4 @@ Metrics grants are generated separately from topology: Prometheus, GET, exact me
 | chat-service | edge/traefik | GET | `/ws/**` | `/ws` | exact |
 | chat-service | edge/traefik | GET | `/ws/**` | `/ws/*` | exact |
 
-88 patterns, 0 broader than the contract path.
+92 patterns, 0 broader than the contract path.

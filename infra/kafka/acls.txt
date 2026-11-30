@@ -72,7 +72,7 @@ debezium-promotion    topic   Write   t.promotion.markdown.events __debezium-hea
 debezium-inventory    topic   Write   t.inventory.order.events.v1 t.inventory.stock.events.v1 __debezium-heartbeat.inventory-db
 debezium-order        topic   Write   t.order.events t.notification.transactional.v1 __debezium-heartbeat.order-db
 debezium-payment      topic   Write   t.payment.events.v2 __debezium-heartbeat.payment-db
-debezium-review       topic   Write   t.review.events
+debezium-review       topic   Write   t.review.events __debezium-heartbeat.review
 
 # ── Quan sát ─────────────────────────────────────────────────────────────────────────
 # Chỉ đọc metadata, offset và lag; không đọc message.

@@ -155,6 +155,8 @@ Nó vẫn bị giới hạn bởi GetSkuTimeout (mặc định 200ms). Nếu Pro
 
 
 
+
+
 6. Thiết kế chi tiết về luồng hoạt động của Relay Worker
 Mỗi worker xử lý song song giữa các stream, nhưng tuần tự bên trong từng stream
 Ví dụ:
@@ -165,6 +167,7 @@ relay-1 process
 ├─ loop b17: entry 1 → Kafka ACK → XACK → entry 2 → ...
 ├─ ...
 └─ loop b31: entry 1 → Kafka ACK → XACK → entry 2 → ...
+
 Giải thích rõ hơn: 
 Tuần tự bên trong từ stream:
 + Quy trình tuần tự đảm bảo an toàn (tránh out-of-order): Fetch Entry N -> Publish Kafka -> Wait Kafka ACK -> Redis ACK Entry N -> Fetch Entry N+1
@@ -176,6 +179,50 @@ Khi một worker bị Crash:
 Quy trình khởi động lại của mỗi loop:
 Bước 1: Quét lại tin nhắn bị kẹt 
 Bước 2: Tiếp tục đọc tin nhắn mới
+
+Các điểm quan trọng:
++ Chỉ XACK sau khi Kafka xác nhận. Crash giữa chừng thì entry được gửi lại. Đây là at-least-once
++ Kafka sập thì event bị chậm chứ không mất: entry vẫn pending và lượt sau claim lại.
+
+
+Vòng đời một entry
+        XADD                XREADGROUP >             XACK
+ (chưa giao) ───────▶ (đã giao, trong PEL) ───────▶ (xong, rời PEL)
+                              │
+                              │ consumer chết / lỗi, không XACK
+                              ▼
+                      nằm lại PEL, idle tăng dần
+                              │
+                              │ idle ≥ min-idle
+                              ▼
+                      XAUTOCLAIM: consumer khác (hoặc chính nó) nhận lại
+
+
+Điều dễ nhầm
+1. XACK không giải phóng bộ nhớ. Nó chỉ xoá entry khỏi PEL. Entry vẫn nằm trong stream cho đến khi XTRIM. Vì vậy Cart có Trimmer riêng, và mốc cắt phải là entry pending cũ nhất (nếu còn pending) hoặc last-delivered-id (nếu không). Cắt quá tay thì mất entry chưa gửi.
+
+
+
+Hiện tại chưa cần đến mức tối ưu, tuy nhiên chúng ta có thể mở rộng như sau:
+-> Chia stream cho các pod, trong mỗi pod mỗi stream một goroutine
+
+Ràng buộc cốt lõi: mỗi stream chỉ có một reader hoạt động tại một thời điểm. Muốn có nhiều pod thì phải chia 64 stream thành các phần không giao nhau, mỗi pod giữ một phần:
+Pod A: bucket  0..31  ─┐
+                        ├─ mỗi stream đúng 1 reader
+Pod B: bucket 32..63  ─┘
+
+Mô hình này giữ được ở cả hai tầng:
++ Giữa các pod, các dải bucket không giao nhau.
++ Trong một pod, mỗi bucket thuộc đúng một goroutine.
+Thứ tự trong một stream vẫn được bảo toàn, vì mỗi goroutine xử lý entry của bucket mình tuần tự. Đây cũng là cách phổ biến trong hệ thống partition như Kafka consumer: một partition do một worker giữ.
+
+Tầng	                          Giải quyết
+Chia stream cho nhiều pod	      Thông lượng, hoặc chịu tải theo chiều ngang
+Mỗi stream một goroutine	      Bucket kẹt không kéo chậm bucket khác
+
+
+Tuy nhiên việc vận hành mô hình sao cho đúng rất khó: không để hai pod chồng lấn stream khi rolling update, không để hở dải khi pod chết, chia lại khi đổi số pod, và kiểm soát tải retry khi Kafka sập.
+
 
 
 

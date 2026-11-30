@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.UUID;
 
 /**
  * Per-SKU availability work and state (data.md §5): dirty marks, warehouse fan-out jobs,
@@ -55,41 +56,48 @@ public class AvailabilityStore {
 
     // ── Dirty marks (projector) ───────────────────────────────────────────────
 
-    public record DirtyClaim(String skuId, long claimedSeq, Instant claimStartedAt, String correlationId,
-                             String causationId) {
+    public record DirtyClaim(String skuId, long claimedSeq, UUID token, Instant claimStartedAt, Instant firstMarkedAt,
+                             String correlationId, String causationId) {
     }
 
     /** Claims a batch of unclaimed or expired marks with a lease, oldest first. */
     public List<DirtyClaim> claimDirty(int limit, Instant now, Instant claimUntil) {
         return jdbc.query("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT sku_id FROM sku_availability_dirty
+                    WHERE claimed_until IS NULL OR claimed_until < ?
+                    ORDER BY first_marked_at LIMIT ? FOR UPDATE SKIP LOCKED
+                )
                 UPDATE sku_availability_dirty d
-                SET claimed_seq = d.mark_seq, claimed_until = ?, claim_started_at = ?
-                FROM (SELECT sku_id FROM sku_availability_dirty
-                      WHERE claimed_until IS NULL OR claimed_until < ?
-                      ORDER BY first_marked_at LIMIT ? FOR UPDATE SKIP LOCKED) c
+                SET claimed_seq = d.mark_seq, claim_token = gen_random_uuid(), claimed_until = ?, claim_started_at = ?
+                FROM candidates c
                 WHERE d.sku_id = c.sku_id
-                RETURNING d.sku_id, d.claimed_seq, d.claim_started_at, d.last_correlation_id, d.last_causation_id
+                RETURNING d.sku_id, d.claimed_seq, d.claim_token, d.claim_started_at, d.first_marked_at,
+                          d.last_correlation_id, d.last_causation_id
                 """, (rs, i) -> new DirtyClaim(rs.getString("sku_id"), rs.getLong("claimed_seq"),
-                rs.getTimestamp("claim_started_at").toInstant(), rs.getString("last_correlation_id"),
+                rs.getObject("claim_token", UUID.class), rs.getTimestamp("claim_started_at").toInstant(),
+                rs.getTimestamp("first_marked_at").toInstant(), rs.getString("last_correlation_id"),
                 rs.getString("last_causation_id")),
-                Timestamp.from(claimUntil), Timestamp.from(now), Timestamp.from(now), limit);
+                Timestamp.from(now), limit, Timestamp.from(claimUntil), Timestamp.from(now));
     }
 
     /**
-     * Clears marks covered by a completed recomputation. Marks that arrived after the claim
-     * remain, aged no older than the claim start, so freshness stays conservative.
+     * Finishes the current lease and leaves any newer mark eligible to be claimed again.
+     * A false result means the claim was replaced or removed. The caller must roll back its projection.
      */
-    public void finishDirty(DirtyClaim claim) {
-        int deleted = jdbc.update("DELETE FROM sku_availability_dirty WHERE sku_id = ? AND mark_seq = ?",
-                claim.skuId(), claim.claimedSeq());
-        if (deleted == 0) {
-            jdbc.update("""
-                    UPDATE sku_availability_dirty
-                    SET first_marked_at = GREATEST(first_marked_at, ?), claimed_until = NULL, claimed_seq = NULL,
-                        claim_started_at = NULL
-                    WHERE sku_id = ?
-                    """, Timestamp.from(claim.claimStartedAt()), claim.skuId());
+    public boolean finishDirty(DirtyClaim claim) {
+        int deleted = jdbc.update("""
+                DELETE FROM sku_availability_dirty WHERE sku_id = ? AND claim_token = ? AND mark_seq = ?
+                """, claim.skuId(), claim.token(), claim.claimedSeq());
+        if (deleted == 1) {
+            return true;
         }
+        return jdbc.update("""
+                UPDATE sku_availability_dirty
+                SET first_marked_at = GREATEST(first_marked_at, ?), claimed_until = NULL, claimed_seq = NULL,
+                    claim_started_at = NULL, claim_token = NULL
+                WHERE sku_id = ? AND claim_token = ? AND mark_seq > ?
+                """, Timestamp.from(claim.claimStartedAt()), claim.skuId(), claim.token(), claim.claimedSeq()) == 1;
     }
 
     // ── State ─────────────────────────────────────────────────────────────────

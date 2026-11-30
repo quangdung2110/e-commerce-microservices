@@ -198,6 +198,15 @@ public class OrderStore {
         return jdbc.query("SELECT * FROM orders WHERE id = :id", Map.of("id", orderId), ORDER).stream().findFirst();
     }
 
+    public record StatusRow(long id, OrderStatus status, PaymentStatus paymentStatus) {
+    }
+
+    public List<StatusRow> statuses(List<Long> orderIds) {
+        return jdbc.query("SELECT id, status, payment_status FROM orders WHERE id IN (:ids)",
+                Map.of("ids", orderIds), (rs, index) -> new StatusRow(rs.getLong("id"),
+                        OrderStatus.valueOf(rs.getString("status")), PaymentStatus.valueOf(rs.getString("payment_status"))));
+    }
+
     public Optional<OrderRow> lock(long orderId) {
         return jdbc.query("SELECT * FROM orders WHERE id = :id FOR UPDATE", Map.of("id", orderId), ORDER)
                 .stream().findFirst();

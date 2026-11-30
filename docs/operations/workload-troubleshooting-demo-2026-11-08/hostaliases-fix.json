@@ -1,0 +1,22 @@
+{
+  "spec": {
+    "template": {
+      "spec": {
+        "hostAliases": [
+          {
+            "ip": "172.26.0.2",
+            "hostnames": [
+              "ecommerce-mesh-control-plane"
+            ]
+          },
+          {
+            "ip": "172.26.0.3",
+            "hostnames": [
+              "ecommerce-mesh-worker"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

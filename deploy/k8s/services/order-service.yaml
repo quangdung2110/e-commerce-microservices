@@ -78,6 +78,8 @@ spec:
           value: local-dev-redis-password
         - name: TEMPORAL_TARGET
           value: temporal:7233
+        - name: TEMPORAL_HEALTH_CHECK_ATTEMPT_TIMEOUT
+          value: 30s
         - name: INVENTORY_BASE_URL
           value: http://inventory-service:8080
         - name: PROMOTION_BASE_URL

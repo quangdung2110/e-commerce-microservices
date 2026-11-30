@@ -414,7 +414,7 @@ def virtual_services(topology: dict, policy: dict) -> list[dict]:
             timeout = route["timeout_s"]
             retries: dict = {"attempts": attempts}
             if attempts > 0:
-                retries["perTryTimeout"] = f"{max(1, timeout // (attempts + 1))}s"
+                retries["perTryTimeout"] = f"{route.get('per_try_timeout_s', max(1, timeout // (attempts + 1)))}s"
                 retries["retryOn"] = route["retry_on"]
             entry: dict = {"name": route["id"], "match": [route_match(route, port if multi_port else None)],
                            "route": [{"destination": {"host": host(service), "port": {"number": port}}}],

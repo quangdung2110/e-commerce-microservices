@@ -14,6 +14,10 @@ const apiBase=process.env.BENCH_BASE_URL??'http://127.0.0.1:38088';
 const providerBase=process.env.BENCH_PROVIDER_URL??'http://127.0.0.1:38091';
 const count=Number(args.count??5),rate=Number(args.rate??0),profile=args.profile??'machine',timeoutMs=Number(args.timeout??180000);
 const concurrencyLimit=Number(args.concurrency??0),durationMs=Number(args.duration??0);
+const ccuMode=args.ccu==='true',rampMs=Number(args.ramp??60000),settleMs=Number(args.settle??120000);
+const longPoll=args.longPoll==='true';
+const adaptivePoll=args.adaptivePoll==='true';
+if(ccuMode&&(profile==='submit'||!concurrencyLimit||!durationMs||!Number.isFinite(rampMs)||rampMs<0||!Number.isFinite(settleMs)||settleMs<0))throw Error('CCU requires journey/machine, concurrency, duration, nonnegative ramp/settle');
 if(!Number.isInteger(count)||count<1||count>100000||rate<0||!['machine','journey','submit'].includes(profile)||!Number.isInteger(concurrencyLimit)||concurrencyLimit<0||concurrencyLimit>count||durationMs<0||(durationMs&&!concurrencyLimit))throw Error('invalid workload');
 const offsetFile=path.join(generated,'cursor.json');
 const offset=Number(args.offset??(fs.existsSync(offsetFile)?JSON.parse(fs.readFileSync(offsetFile)).next:0));
@@ -26,15 +30,15 @@ const out=path.join(dir,'results',runId);if(fs.existsSync(out))throw Error('run 
 fs.writeFileSync(offsetFile,JSON.stringify({next:offset+count}));
 const privateKey=fs.readFileSync(path.join(generated,'private.pem'));
 function jwt(f){const now=Math.floor(Date.now()/1000);const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');const raw=`${enc({alg:'RS256',kid:'isolated-bench',typ:'JWT'})}.${enc({iss:'https://auth.ecommerce.local',aud:'ecommerce-api',sub:f.userId,jti:randomUUID(),sid:randomUUID(),roles:['BUYER'],iat:now,nbf:now-1,exp:now+900})}`;return `${raw}.${createSign('RSA-SHA256').update(raw).sign(privateKey,'base64url')}`;}
-const tokens=fixtures.map(jwt); // signing/fixture setup excluded from offered-arrival clock
+const tokens=ccuMode?new Array(count):fixtures.map(jwt); // CCU tokens are signed just before each fresh session, outside its interval.
 const rows=[],requests=[],buffer=[],sessionBuffer=[],setupRequests=[],setupBuffer=[],prepared=new Array(count);
-let stopInjection=false;
+let stopInjection=false,stopReason=null;
 const flush=()=>{if(buffer.length)fs.appendFileSync(path.join(out,'requests.jsonl'),buffer.splice(0).join(''));if(sessionBuffer.length)fs.appendFileSync(path.join(out,'sessions.jsonl'),sessionBuffer.splice(0).join(''));if(setupBuffer.length)fs.appendFileSync(path.join(out,'setup-requests.jsonl'),setupBuffer.splice(0).join(''));};
 const flushTimer=setInterval(flush,1000);
 flushTimer.unref();
 const loop=monitorEventLoopDelay({resolution:20});loop.enable();
-const config={runId,count,rate,profile,concurrencyLimit,durationMs,timedScope:profile==='submit'?'Submit -> client-visible Order PAID; Preview excluded':'Preview -> client-visible Order PAID',promotion:args.promotion??'none',timeoutMs,offset,startedAt:new Date().toISOString(),nodeVersion:process.version,provider:'isolated HTTP simulator through real Stripe SDK',generator:inContainer?'Linux container on direct Docker network; shared physical host':'host Node native fetch; shared host diagnostic',admissionImplemented:false,productionGatewayMiddleware:true,fixtureHash:createHash('sha256').update(JSON.stringify(fixtures)).digest('hex')};
-fs.writeFileSync(path.join(out,'config.json'),JSON.stringify(config,null,2));
+const config={runId,count,rate,profile,concurrencyLimit,durationMs,ccuMode,rampMs:ccuMode?rampMs:0,settleMs:ccuMode?settleMs:0,timedScope:profile==='submit'?'Submit -> client-visible Order PAID; Preview excluded':'Preview -> client-visible Order PAID',promotion:args.promotion??'none',timeoutMs,offset,startedAt:new Date().toISOString(),nodeVersion:process.version,provider:'isolated HTTP simulator through real Stripe SDK',generator:inContainer?'Linux container on direct Docker network; shared physical host':'host Node native fetch; shared host diagnostic',admissionImplemented:false,productionGatewayMiddleware:true,fixtureHash:createHash('sha256').update(JSON.stringify(fixtures)).digest('hex')};
+fs.writeFileSync(path.join(out,'config.json'),JSON.stringify({...config,longPoll,adaptivePoll},null,2));
 fs.copyFileSync(path.join(generated,'artifact-hashes.json'),path.join(out,'artifact-hashes.json'));
 fs.writeFileSync(path.join(out,'harness-hashes.json'),JSON.stringify(Object.fromEntries(fs.readdirSync(dir).filter(n=>n.endsWith('.mjs')).map(n=>[n,createHash('sha256').update(fs.readFileSync(path.join(dir,n))).digest('hex')])),null,2));
 fs.mkdirSync(path.join(out,'harness'));
@@ -50,7 +54,7 @@ async function http(row,stage,method,route,body,extra={}){
   if(stage.startsWith('setup_')){setupRequests.push(sample);setupBuffer.push(JSON.stringify(sample)+'\n');}else{requests.push(sample);buffer.push(JSON.stringify(sample)+'\n');if(args.failFast==='true'&&(status===0||status>=400||sample.error))stopInjection=true;}
   if(buffer.length>=1000||setupBuffer.length>=1000)flush();return{status,data,retryAfter};
 }
-async function actor(f,i,scheduledAt){const row={actor:i,index:f.index,userId:f.userId,lineCount:f.lineCount,hot:f.hot,scheduledAt,startedAt:Date.now(),thinkMs:0};row.deadline=row.startedAt+timeoutMs;
+async function actor(f,i,scheduledAt){if(ccuMode)tokens[i]=jwt(f);const row={actor:i,index:f.index,userId:f.userId,lineCount:f.lineCount,hot:f.hot,hasVoucher:Boolean(f.promotionId),scheduledAt,startedAt:Date.now(),thinkMs:0};row.deadline=row.startedAt+timeoutMs;
   const think=async(ms)=>{const at=Date.now();row.plannedThinkMs=(row.plannedThinkMs??0)+ms;await sleep(ms);row.thinkMs+=Date.now()-at;};
   try{
     if(profile==='submit'){
@@ -63,7 +67,7 @@ async function actor(f,i,scheduledAt){const row={actor:i,index:f.index,userId:f.
     if(profile==='journey')await think(5000+(f.index*7919)%10001);
     row.submitAt=Date.now();if(profile==='submit'){row.startedAt=row.submitAt;row.deadline=row.submitAt+timeoutMs;}
     let ready=await http(row,'submit','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken});
-    ready=await recoverSubmission(ready,{expired:()=>Date.now()>=row.deadline,pause:retry=>sleep(Math.max(1,retry??2)*1000+i%251),read:()=>http(row,'submission_status','GET',`/api/v1/checkout/submissions/${row.checkoutToken}`),replay:()=>http(row,'submit_replay','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken})});
+    ready=await recoverSubmission(ready,{adaptivePoll,expired:()=>Date.now()>=row.deadline,pause:retry=>sleep(Math.max(1,retry??2)*1000+i%(adaptivePoll?1001:251)),read:()=>http(row,'submission_status','GET',`/api/v1/checkout/submissions/${row.checkoutToken}${longPoll?'?wait_ms=4000':''}`),replay:()=>http(row,'submit_replay','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken})});
     if(!ready.data?.order_id)throw Error('ready_timeout');
     row.readyAt=Date.now();row.orderId=String(ready.data.order_id);
     const secret=ready.data.payment?.client_secret;const pi=secret?.split('_secret_')[0];if(!pi?.startsWith('pi_'))throw Error('missing_payment_client_data');
@@ -74,10 +78,12 @@ async function actor(f,i,scheduledAt){const row={actor:i,index:f.index,userId:f.
       row.confirmationUnknown=true;
       if(row.deadline-Date.now()>1000){const fact=await http(row,'provider_retrieve','GET',`/v1/payment_intents/${pi}`,undefined,{provider:true});if(fact.data?.status==='succeeded')row.captureAt=fact.data.bench_captured_at_ms;}
     }else throw Error(`confirm_${confirmed.status}`);
-    while(Date.now()<row.deadline){const order=await http(row,'order_status','GET',`/api/v1/orders/${row.orderId}`);if(order.data?.payment_status==='PAID'){row.paidAt??=Date.now();if(order.data.order_status==='PROCESSING'){row.convergedAt=Date.now();break;}if(profile==='submit')break;}else if(order.data?.order_status==='CANCELLED')throw Error('order_cancelled');if(row.paidAt&&Date.now()-row.paidAt>15000)break;await sleep(2000+i%1001);}
+    while(Date.now()<row.deadline){const waitForPaid=longPoll&&!row.paidAt?'?wait_payment_status=PAID&wait_ms=8000':'';const order=await http(row,'order_status','GET',`/api/v1/orders/${row.orderId}${waitForPaid}`);if(order.data?.payment_status==='PAID'){row.paidAt??=Date.now();if(ccuMode||profile==='submit')break;if(order.data.order_status==='PROCESSING'){row.convergedAt=Date.now();break;}}else if(order.data?.order_status==='CANCELLED')throw Error('order_cancelled');if(row.paidAt&&Date.now()-row.paidAt>15000)break;await sleep(2000+i%1001);}
     if(!row.paidAt)throw Error('paid_timeout');row.outcome='paid';
   }catch(error){row.outcome=error.message;}
-  finally{row.finishedAt=Date.now();if(args.failFast==='true'&&row.outcome!=='paid')stopInjection=true;delete row.deadline;delete row.checkoutToken;rows.push(row);sessionBuffer.push(JSON.stringify(row)+'\n');if(sessionBuffer.length>=1000)flush();}
+  finally{row.finishedAt=Date.now();if(args.failFast==='true'&&row.outcome!=='paid')stopInjection=true;delete row.deadline;delete row.checkoutToken;rows.push(row);sessionBuffer.push(JSON.stringify(row)+'\n');if(sessionBuffer.length>=1000)flush();
+    if(ccuMode){const recent=rows.filter(r=>r.finishedAt>=Date.now()-60000);if(recent.length>=20&&recent.filter(r=>r.outcome!=='paid').length/recent.length>=.05){stopInjection=true;stopReason='session_failure_rate_at_least_5_percent';}}
+  }
 }
 // Record environment without secrets; baseline never mutates application limits.
 if(!inContainer){
@@ -97,15 +103,29 @@ if(profile==='submit'){
   }
   flush();loop.reset();
 }
+if(ccuMode){
+  fs.writeFileSync(path.join(out,'setup-summary.json'),JSON.stringify({prepared:count,note:'Fresh carts/identities pre-seeded; Preview remains inside timed journey.'}));
+  if(args.barrier==='host'){
+    const until=Date.now()+60000;while(!fs.existsSync(path.join(out,'release-measurement'))){if(Date.now()>until)throw Error('CCU measurement barrier timeout');await sleep(50);}
+  }
+  loop.reset();
+}
 const start=Date.now();fs.writeFileSync(path.join(out,'measurement-start.json'),JSON.stringify({at:new Date(start).toISOString(),epochMs:start}));
+const steadyStart=ccuMode?start+rampMs+settleMs:start;
+const injectionEnd=durationMs?steadyStart+durationMs:Infinity;
+if(ccuMode)fs.writeFileSync(path.join(out,'phases.json'),JSON.stringify({rampStart:start,steadyStart,injectionEnd}));
 if(concurrencyLimit){
   let next=0;
-  await Promise.all(Array.from({length:concurrencyLimit},async()=>{while(next<count&&!stopInjection&&(!durationMs||Date.now()<start+durationMs)){const i=next++;await actor(fixtures[i],i,Date.now());}}));
+  await Promise.all(Array.from({length:concurrencyLimit},async(_,slot)=>{
+    if(ccuMode&&rampMs)await sleep(rampMs*slot/concurrencyLimit);
+    while(next<count&&!stopInjection&&Date.now()<injectionEnd){const i=next++;await actor(fixtures[i],i,Date.now());}
+  }));
 }else{
   const tasks=[];for(let i=0;i<count;i++){const scheduledAt=start+(rate?i*1000/rate:0);if(scheduledAt>Date.now())await sleep(scheduledAt-Date.now());tasks.push(actor(fixtures[i],i,scheduledAt));}await Promise.all(tasks);
 }
 const measurementEnd=Date.now();clearInterval(flushTimer);flush();loop.disable();
-fs.writeFileSync(path.join(out,'stop-monitor'),'');await sleep(6000);monitor?.kill();
+if(ccuMode)fs.writeFileSync(path.join(out,'generator-finished.json'),JSON.stringify({at:measurementEnd,injectionEnd:Math.min(injectionEnd,measurementEnd),steadyStart,sessions:rows.length}));
+if(!ccuMode)fs.writeFileSync(path.join(out,'stop-monitor'),'');await sleep(6000);monitor?.kill();
 const summary={...config,...summarize(rows,requests),generator:{eventLoopP99Ms:loop.percentile(99)/1e6,eventLoopMaxMs:loop.max/1e6,memory:process.memoryUsage()},finishedAt:new Date().toISOString()};
 summary.funnel={started:rows.length,quoted:rows.filter(r=>r.previewAt).length,paymentReady:rows.filter(r=>r.readyAt).length,clientKnowsCapture:rows.filter(r=>r.captureAt).length,clientPaid:rows.filter(r=>r.paidAt).length};
 if(profile==='submit'){
@@ -114,8 +134,15 @@ if(profile==='submit'){
   summary.strict=submitChecks(rows,requests);
   summary.concurrency=submitConcurrency(rows,start,durationMs?Math.min(measurementEnd,start+durationMs):measurementEnd,concurrencyLimit||count);
   summary.fixtureExhausted=Boolean(durationMs&&rows.length===count&&measurementEnd<start+durationMs);
-  summary.stoppedOnError=stopInjection;
+  summary.stoppedOnError=stopInjection;summary.stopReason=stopReason;
 }else summary.slo=evaluateSlo(summary);
+if(ccuMode){
+  summary.measurementStartedAt=new Date(steadyStart).toISOString();summary.measurementFinishedAt=new Date(injectionEnd).toISOString();
+  summary.fixtureExhausted=rows.length===count&&measurementEnd<injectionEnd;
+  summary.stoppedOnError=stopInjection;summary.stopReason=stopReason;
+  summary.steadyWindow={from:steadyStart,to:injectionEnd,target:concurrencyLimit};
+  summary.injectionStoppedAt=Math.min(injectionEnd,measurementEnd);
+}
 if(rate){const span=count/rate;summary.arrivals={targetPerSecond:rate,actualPerSecond:count/((Math.max(...rows.map(r=>r.startedAt))-start)/1000+1/rate),paidDuringInjection:rows.filter(r=>r.paidAt>=start&&r.paidAt<start+span*1000).length,injectionSeconds:span};}
 fs.writeFileSync(path.join(out,'provider-after.json'),JSON.stringify(await(await fetch(`${providerBase}/bench/stats`)).json(),null,2));
 fs.writeFileSync(path.join(out,'summary.json'),JSON.stringify(summary,null,2));

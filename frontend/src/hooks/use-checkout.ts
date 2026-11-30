@@ -56,11 +56,18 @@ export function useCheckout(initialToken: string | null, onRecover: (token: stri
     refetchOnWindowFocus: false,
     refetchInterval: (query) => {
       if (pollPaused || Date.now() >= pollDeadline) return false;
-      if (query.state.data && isSubmissionReady(query.state.data.data)) return false;
+      const response = query.state.data?.data;
+      if (response && isSubmissionReady(response)) return false;
       if (query.state.error && !isRetryable(query.state.error)) return false;
-      return (query.state.error
+      const minimumSeconds = query.state.error
         ? retryAfterSeconds(query.state.error) ?? 3
-        : query.state.data?.retryAfterSeconds ?? 2) * 1_000;
+        : query.state.data?.retryAfterSeconds ?? 2;
+      const attempts = query.state.dataUpdateCount + query.state.errorUpdateCount;
+      const recovering = query.state.error || response?.state === "RESULT_UNKNOWN";
+      const backoffSeconds = recovering ? Math.min(8, 2 ** Math.min(attempts, 3)) : 0;
+      const tokenEntropy = Number.parseInt(token?.slice(0, 4) ?? "0", 16) || 0;
+      const jitterMs = (tokenEntropy + attempts * 97) % 501;
+      return Math.max(minimumSeconds, backoffSeconds) * 1_000 + jitterMs;
     },
   });
 

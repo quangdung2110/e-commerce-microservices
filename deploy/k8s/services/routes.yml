@@ -87,7 +87,7 @@ http:
       middlewares:
       - authenticated@file
     order:
-      rule: PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`)
+      rule: PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`) || PathPrefix(`/api/v1/payment-support-tickets/`)
       entryPoints:
       - web
       service: order-service
@@ -97,7 +97,7 @@ http:
       - rate-limit-api@file
       - compress@file
     order-admin:
-      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)
+      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`) || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)
       entryPoints:
       - web
       service: order-service

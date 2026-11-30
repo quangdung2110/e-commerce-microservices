@@ -8,6 +8,7 @@ import org.postgresql.PGConnection;
 import org.postgresql.PGNotification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +28,7 @@ public class SubmissionNotificationListener {
     private static final Logger log = LoggerFactory.getLogger(SubmissionNotificationListener.class);
     private final DataSourceProperties database;
     private final SubmissionWaiters waiters;
+    private final OrderStatusWaiters orderWaiters;
     private final SubmissionWaiterProperties config;
     private final AtomicBoolean connected = new AtomicBoolean();
     private final CountDownLatch stopped = new CountDownLatch(1);
@@ -35,8 +37,16 @@ public class SubmissionNotificationListener {
 
     public SubmissionNotificationListener(DataSourceProperties database, SubmissionWaiters waiters,
                                           SubmissionWaiterProperties config, MeterRegistry meters) {
+        this(database, waiters, null, config, meters);
+    }
+
+    @Autowired
+    public SubmissionNotificationListener(DataSourceProperties database, SubmissionWaiters waiters,
+                                          OrderStatusWaiters orderWaiters,
+                                          SubmissionWaiterProperties config, MeterRegistry meters) {
         this.database = database;
         this.waiters = waiters;
+        this.orderWaiters = orderWaiters;
         this.config = config;
         meters.gauge("order.checkout.notification.connected", connected, value -> value.get() ? 1 : 0);
     }
@@ -53,15 +63,29 @@ public class SubmissionNotificationListener {
                 session.setAutoCommit(true);
                 try (Statement statement = session.createStatement()) {
                     statement.execute("LISTEN order_submission_changed");
+                    if (orderWaiters != null) {
+                        statement.execute("LISTEN order_status_changed");
+                    }
                 }
                 connected.set(true);
                 // LISTEN has committed before the recovery read (PostgreSQL LISTEN startup rule).
                 waiters.reconcile();
+                if (orderWaiters != null) {
+                    orderWaiters.reconcile();
+                }
                 PGConnection pg = session.unwrap(PGConnection.class);
                 while (stopped.getCount() != 0) {
                     PGNotification[] notifications = pg.getNotifications(1000);
                     if (notifications == null) continue;
                     for (PGNotification notification : notifications) {
+                        if ("order_status_changed".equals(notification.getName()) && orderWaiters != null) {
+                            try {
+                                orderWaiters.signal(Long.parseLong(notification.getParameter()));
+                            } catch (NumberFormatException malformed) {
+                                log.warn("Ignoring invalid order status notification id");
+                            }
+                            continue;
+                        }
                         try {
                             waiters.signal(UUID.fromString(notification.getParameter()));
                         } catch (IllegalArgumentException malformed) {

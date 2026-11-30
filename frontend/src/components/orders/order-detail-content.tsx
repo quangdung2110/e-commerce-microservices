@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CreditCard, LoaderCircle, RotateCw, Undo2 } from "lucide-react";
+import { ArrowLeft, CreditCard, LifeBuoy, LoaderCircle, RotateCw, Undo2 } from "lucide-react";
 
 import { CancelOrderDialog } from "@/components/orders/cancel-order-dialog";
 import { OrderLineCard } from "@/components/orders/order-line-card";
@@ -142,14 +142,15 @@ export function OrderDetailContent({ orderId }: { orderId: string }) {
                 <div className="flex justify-between gap-4 border-t border-border pt-3"><dt className="font-medium">Thành tiền</dt><dd className="font-serif text-headline-5 font-normal tabular-nums">{formatVND(data.final_amount.amount_minor)}</dd></div>
               </dl>
             </CardContent>
-            {(canResumePayment || data.available_actions.can_retry_payment || data.available_actions.can_return || data.available_actions.can_cancel) ? (
-              <CardFooter className="flex-col items-stretch">
-                {canResumePayment ? <Link href={`/orders/${encodeURIComponent(orderId)}/payment?attempt=${data.payment.active_attempt_number}`} className={cn(buttonVariants({ variant: "clay" }))}><CreditCard aria-hidden />Tiếp tục thanh toán</Link> : null}
-                {data.available_actions.can_retry_payment ? <Button variant="clay" disabled={command.isPending || command.data?.stillProcessing || manualReview} onClick={retryPayment}>{command.isPending ? <LoaderCircle className="animate-spin" aria-hidden /> : <RotateCw aria-hidden />}Thanh toán lại</Button> : null}
-                {data.available_actions.can_return ? <Link href={`/orders/${orderId}/return`} className={cn(buttonVariants({ variant: "outline" }))}><Undo2 aria-hidden />Yêu cầu trả hàng</Link> : null}
-                {data.available_actions.can_cancel ? <Button variant="destructive" disabled={command.isPending || command.data?.stillProcessing || manualReview} onClick={() => { command.startNewIntent(); setCancelOpen(true); }}>Huỷ đơn hàng</Button> : null}
-              </CardFooter>
-            ) : null}
+            <CardFooter className="flex-col items-stretch">
+              {canResumePayment ? <Link href={`/orders/${encodeURIComponent(orderId)}/payment?attempt=${data.payment.active_attempt_number}`} className={cn(buttonVariants({ variant: "clay" }))}><CreditCard aria-hidden />Tiếp tục thanh toán</Link> : null}
+              {data.available_actions.can_retry_payment ? <Button variant="clay" disabled={command.isPending || command.data?.stillProcessing || manualReview} onClick={retryPayment}>{command.isPending ? <LoaderCircle className="animate-spin" aria-hidden /> : <RotateCw aria-hidden />}Thanh toán lại</Button> : null}
+              {data.available_actions.can_return ? <Link href={`/orders/${orderId}/return`} className={cn(buttonVariants({ variant: "outline" }))}><Undo2 aria-hidden />Yêu cầu trả hàng</Link> : null}
+              <Link href={`/orders/${encodeURIComponent(orderId)}/payment-support`} className={cn(buttonVariants({ variant: "outline" }))}>
+                <LifeBuoy aria-hidden />Báo vấn đề thanh toán
+              </Link>
+              {data.available_actions.can_cancel ? <Button variant="destructive" disabled={command.isPending || command.data?.stillProcessing || manualReview} onClick={() => { command.startNewIntent(); setCancelOpen(true); }}>Huỷ đơn hàng</Button> : null}
+            </CardFooter>
           </Card>
 
           <Button variant="outline" className="w-full" disabled={order.isFetching} onClick={() => void order.refetch()}>

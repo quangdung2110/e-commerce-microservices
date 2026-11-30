@@ -1,0 +1,45 @@
+# Custom queries for prometheuscommunity/postgres-exporter (ADR-035).
+#
+# v0.20.1 already exposes pg_wal_size_bytes, pg_replication_slots_pg_wal_lsn_diff (WAL retained from
+# restart_lsn), pg_replication_slots_active, pg_replication_slots_wal_status and
+# pg_settings_max_slot_wal_keep_size_bytes, so those are NOT repeated here. This file adds only the
+# two signals the built-in collectors lack: how far the consumer has not confirmed, and how much
+# room is left before max_slot_wal_keep_size invalidates the slot.
+#
+# Requires the DSN role to read the replication slot view; the exporter already runs as the
+# PostgreSQL superuser in both docker-compose.yml and deploy/k8s/observability/exporters.yaml.
+#
+# Metric names become pg_<key>: pg_wal_written_bytes, pg_replication_slots_custom_unconfirmed_bytes,
+# pg_replication_slots_custom_safe_bytes.
+pg_wal:
+  query: |
+    SELECT coalesce(wal_bytes, 0) AS written_bytes FROM pg_stat_wal
+  metrics:
+    - written_bytes:
+        usage: "COUNTER"
+        description: "Cumulative WAL written since stats_reset; rate() gives the WAL generation rate"
+
+pg_replication_slots_custom:
+  query: |
+    SELECT slot_name,
+           database,
+           coalesce(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn), 0) AS unconfirmed_bytes,
+           coalesce(safe_wal_size, -1) AS safe_bytes,
+           CASE WHEN wal_status IN ('unreserved', 'lost') THEN 1 ELSE 0 END AS unsafe
+    FROM pg_replication_slots
+  metrics:
+    - slot_name:
+        usage: "LABEL"
+        description: "Replication slot name"
+    - database:
+        usage: "LABEL"
+        description: "Database the slot belongs to"
+    - unconfirmed_bytes:
+        usage: "GAUGE"
+        description: "WAL from confirmed_flush_lsn to the current LSN: how far the consumer has not confirmed"
+    - safe_bytes:
+        usage: "GAUGE"
+        description: "Bytes left before invalidation; -1 when unlimited or unavailable (check unsafe)"
+    - unsafe:
+        usage: "GAUGE"
+        description: "1 if the slot is unreserved or lost; NULL safe_wal_size is not proof of safety"

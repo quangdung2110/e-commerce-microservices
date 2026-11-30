@@ -12,7 +12,8 @@ public enum Dependency {
     PROMOTION_CALCULATION("promotion_calculation"),
     PROMOTION_OPTIONS("promotion_options"),
     ORDER_POST("order_post"),
-    ORDER_GET("order_get");
+    ORDER_GET("order_get"),
+    ORDER_WAIT("order_wait");
 
     private final String tag;
 

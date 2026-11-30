@@ -24,6 +24,7 @@ describe("điều hướng admin catalog", () => {
       "/admin/inventory/returns",
       "/admin/inventory/receipts/new",
       "/admin/orders",
+      "/admin/payment-support",
       "/admin/promotions",
       "/admin/reviews",
       "/admin/system",
@@ -40,6 +41,8 @@ describe("điều hướng admin catalog", () => {
     expect(adminBreadcrumbLabel("/admin/inventory/commands/cmd-1")).toBe("Kết quả lệnh");
     expect(adminBreadcrumbLabel("/admin/inventory/reservations/123")).toBe("Phân bổ đơn hàng");
     expect(adminBreadcrumbLabel("/admin/orders/123")).toBe("Chi tiết đơn hàng");
+    expect(currentAdminNavHref("/admin/payment-support/ticket-1")).toBe("/admin/payment-support");
+    expect(adminBreadcrumbLabel("/admin/payment-support/ticket-1")).toBe("Chi tiết yêu cầu hỗ trợ");
     expect(adminBreadcrumbLabel("/admin/promotions/new")).toBe("Tạo campaign");
     expect(adminBreadcrumbLabel("/admin/promotions/3")).toBe("Chi tiết campaign");
     expect(adminBreadcrumbLabel("/admin/promotions/3/vouchers/new")).toBe("Thêm voucher");

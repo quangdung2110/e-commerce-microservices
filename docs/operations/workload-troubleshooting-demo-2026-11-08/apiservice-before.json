@@ -1,0 +1,1 @@
+{"conditions":[{"lastTransitionTime":"2026-11-08T15:17:30Z","message":"endpointslices for service/metrics-server in \"kube-system\" have no addresses with port name \"https\"","reason":"MissingEndpoints","status":"False","type":"Available"}]}

@@ -39,6 +39,11 @@ spec:
             - max_replication_slots=10
             - -c
             - max_wal_senders=10
+            # WAL is shared: one stalled connector would otherwise hold WAL until the 10 GiB volume
+            # fills (ADR-035). 3 GiB is ~50 min of CDC outage at 1 MiB/s, ~20 min at 2.5 MiB/s;
+            # OutboxWalRetained* alerts fire at 60% and 80%, before a checkpoint can invalidate a slot.
+            - -c
+            - max_slot_wal_keep_size=3GB
             - -c
             - max_connections=300
             - -c
@@ -77,7 +82,26 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+        - name: volume-metrics
+          image: python:3.12-alpine
+          command: ["python", "-I", "/monitor/cdc-monitor.py", "--pgdata", "/pgdata", "--port", "9188"]
+          ports:
+            - name: volume-metrics
+              containerPort: 9188
+          volumeMounts:
+            - name: data
+              mountPath: /pgdata
+              readOnly: true
+            - name: cdc-monitor
+              mountPath: /monitor
+              readOnly: true
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
       volumes:
+        - name: cdc-monitor
+          configMap:
+            name: cdc-monitor
         - name: init
           configMap:
             name: postgres-init

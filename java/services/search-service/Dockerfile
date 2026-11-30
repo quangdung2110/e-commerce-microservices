@@ -14,7 +14,7 @@ WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 USER search
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=240s --retries=3 \
     CMD curl -f http://localhost:8080/actuator/health/liveness || exit 1
 ENTRYPOINT ["java", \
     "-XX:+UseG1GC", \

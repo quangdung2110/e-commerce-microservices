@@ -80,6 +80,8 @@ public class DependencyGuard {
                 properties.orderReserve());
         register(registry, Dependency.ORDER_GET, timeouts.orderGet(), bulkheads.orderGet(),
                 properties.dependencyReserve());
+        register(registry, Dependency.ORDER_WAIT, timeouts.orderWait(), bulkheads.orderWait(),
+                properties.dependencyReserve());
         TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(registry).bindTo(meterRegistry);
     }
 

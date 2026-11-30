@@ -1,0 +1,138 @@
+{
+  "runId": "open-2-linux-r1",
+  "count": 240,
+  "rate": 2,
+  "profile": "machine",
+  "promotion": "half",
+  "timeoutMs": 180000,
+  "offset": 33680,
+  "startedAt": "2026-10-24T02:13:04.742Z",
+  "nodeVersion": "v24.21.0",
+  "provider": "isolated HTTP simulator through real Stripe SDK",
+  "generator": {
+    "eventLoopP99Ms": 25.493503,
+    "eventLoopMaxMs": 55.672831,
+    "memory": {
+      "rss": 104574976,
+      "heapTotal": 24203264,
+      "heapUsed": 14327672,
+      "external": 4533991,
+      "arrayBuffers": 513937
+    }
+  },
+  "admissionImplemented": false,
+  "productionGatewayMiddleware": true,
+  "fixtureHash": "6a496e34abf3d9f9d486a82e43f13e30231bbc310c9ce96428315bc6717648d9",
+  "sessions": 240,
+  "paid": 240,
+  "successRate": 1,
+  "outcomes": {
+    "paid": 240
+  },
+  "elapsedMs": 122529,
+  "observedPaidPerSecond": 1.9587199764953604,
+  "concurrency": {
+    "peak": 12,
+    "timeWeightedMean": 6.396477568575603,
+    "spanMs": 122529,
+    "activeMilliseconds": 783754
+  },
+  "previewMs": {
+    "count": 240,
+    "p50": 21,
+    "p95": 52,
+    "p99": 91,
+    "max": 623
+  },
+  "readyMs": {
+    "count": 240,
+    "p50": 607,
+    "p95": 1545,
+    "p99": 3213,
+    "max": 22016
+  },
+  "captureVisibleMs": {
+    "count": 240,
+    "p50": 2143,
+    "p95": 2249,
+    "p99": 4081,
+    "max": 4479
+  },
+  "captureTimingUnknown": 0,
+  "machineMs": {
+    "count": 240,
+    "p50": 2992,
+    "p95": 4548,
+    "p99": 5886,
+    "max": 24285
+  },
+  "journeyMs": {
+    "count": 240,
+    "p50": 2992,
+    "p95": 4548,
+    "p99": 5886,
+    "max": 24285
+  },
+  "postPaymentMs": {
+    "count": 240,
+    "p50": 0,
+    "p95": 0,
+    "p99": 2140,
+    "max": 4025
+  },
+  "startLatenessMs": {
+    "count": 240,
+    "p50": 0,
+    "p95": 1,
+    "p99": 3,
+    "max": 4
+  },
+  "requests": {
+    "preview:200": 240,
+    "submit:201": 239,
+    "provider_confirm:200": 240,
+    "order_status:200": 492,
+    "submit:202": 1,
+    "submission_status:202": 6,
+    "submission_status:200": 1
+  },
+  "httpLatencyMs": {
+    "count": 1219,
+    "p50": 21.42231300000276,
+    "p95": 812.5423430000001,
+    "p99": 1399.8341919999948,
+    "max": 3536.043869000001
+  },
+  "finishedAt": "2026-10-24T02:15:13.983Z",
+  "funnel": {
+    "started": 240,
+    "quoted": 240,
+    "paymentReady": 240,
+    "clientKnowsCapture": 240,
+    "clientPaid": 240
+  },
+  "slo": {
+    "checks": {
+      "success": true,
+      "previewP95": true,
+      "previewP99": true,
+      "readyP95": true,
+      "readyP99": true,
+      "captureTimingCoverage": true,
+      "captureP95": true,
+      "captureP99": true,
+      "machineP95": true,
+      "machineP99": true,
+      "converged": true
+    },
+    "observedLatencyAndSuccessPass": true,
+    "enoughSessionsForPointOnePercentGate": false,
+    "certifies10000SteadyState": false
+  },
+  "arrivals": {
+    "targetPerSecond": 2,
+    "actualPerSecond": 2,
+    "paidDuringInjection": 235,
+    "injectionSeconds": 120
+  }
+}

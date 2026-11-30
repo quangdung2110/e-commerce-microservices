@@ -89,7 +89,8 @@ spec:
             - name: CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN
               value: ^SCRAM_PASSWORD_DEBEZIUM_[A-Z]+$
             - name: HEAP_OPTS
-              value: -Xms256m -Xmx512m
+              # Six outbox connectors share this worker (ADR-035): 6 x 16 MiB queues plus producer buffers.
+              value: -Xms512m -Xmx1g
             # Một worker. Chỉ proxy mTLS cùng pod có thể gọi listener gốc.
             - name: CONNECT_LISTENERS
               value: http://127.0.0.1:8083
@@ -112,7 +113,8 @@ spec:
               cpu: 250m
               memory: 512Mi
             limits:
-              memory: 1Gi
+              # Heap is 1 GiB; native buffers, threads and metaspace also consume this limit.
+              memory: 2Gi
         - name: rest-proxy
           image: nginx:1.28-alpine
           ports:
@@ -134,7 +136,23 @@ spec:
             - name: rest-server
               mountPath: /run/connect-tls
               readOnly: true
+        - name: cdc-monitor
+          image: python:3.12-alpine
+          command: ["python", "-I", "/monitor/cdc-monitor.py", "--connect-url", "http://127.0.0.1:8083"]
+          ports:
+            - name: cdc-metrics
+              containerPort: 9405
+          volumeMounts:
+            - name: cdc-monitor
+              mountPath: /monitor
+              readOnly: true
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
       volumes:
+        - name: cdc-monitor
+          configMap:
+            name: cdc-monitor
         - name: rest-proxy
           configMap:
             name: kafka-connect-rest-proxy

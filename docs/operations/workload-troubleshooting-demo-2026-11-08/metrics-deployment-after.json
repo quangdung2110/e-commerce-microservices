@@ -1,0 +1,56 @@
+{
+  "capturedAt": "2026-11-08T15:23:27.669154+00:00",
+  "name": "metrics-server",
+  "namespace": "kube-system",
+  "generation": 2,
+  "hostAliases": [
+    {
+      "hostnames": [
+        "ecommerce-mesh-control-plane"
+      ],
+      "ip": "172.26.0.2"
+    },
+    {
+      "hostnames": [
+        "ecommerce-mesh-worker"
+      ],
+      "ip": "172.26.0.3"
+    }
+  ],
+  "args": [
+    "--cert-dir=/tmp",
+    "--secure-port=10250",
+    "--kubelet-use-node-status-port",
+    "--metric-resolution=15s",
+    "--kubelet-preferred-address-types=Hostname",
+    "--kubelet-certificate-authority=/etc/kubelet-ca/ca.crt",
+    "--tls-cert-file=/etc/serving/tls.crt",
+    "--tls-private-key-file=/etc/serving/tls.key"
+  ],
+  "status": {
+    "availableReplicas": 1,
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-11-08T15:22:53Z",
+        "lastUpdateTime": "2026-11-08T15:22:53Z",
+        "message": "Deployment has minimum availability.",
+        "reason": "MinimumReplicasAvailable",
+        "status": "True",
+        "type": "Available"
+      },
+      {
+        "lastTransitionTime": "2026-11-07T16:21:15Z",
+        "lastUpdateTime": "2026-11-08T15:22:53Z",
+        "message": "ReplicaSet \"metrics-server-84897c5b4d\" has successfully progressed.",
+        "reason": "NewReplicaSetAvailable",
+        "status": "True",
+        "type": "Progressing"
+      }
+    ],
+    "observedGeneration": 2,
+    "readyReplicas": 1,
+    "replicas": 1,
+    "terminatingReplicas": 0,
+    "updatedReplicas": 1
+  }
+}

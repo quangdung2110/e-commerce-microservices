@@ -55,18 +55,16 @@ tiền tố và không có default trong `config.go` bị bỏ qua im lặng. Kh
 Schema được nạp tự động trong compose riêng của Auth khi volume Postgres còn trống; với database có sẵn dùng
 `make migrate-up` (cần golang-migrate).
 
-**Root Compose** (`docker-compose.yml` ở gốc repo): `init-db.sh` chỉ tạo database `auth_db` rỗng, **chưa có bước nạp
-schema Auth** (khác `user-migrate`). Trên volume mới phải nạp tay trước khi chạy `auth-service`:
+**Root Compose** (`docker-compose.yml` ở gốc repo): `auth-migrate` chạy trước `auth-service`
+và áp dụng các migration bằng role `auth_service`.
 
 ```bash
-docker exec -i postgres psql -U postgres -d auth_db -v ON_ERROR_STOP=1 < docs/auth/schema/0001_initial_auth_schema.sql
-docker compose up postgres-init      # chuyển chủ sở hữu object vừa nạp sang role auth_service
 docker compose up -d --build auth-service gateway-auth
 ```
 
-Root Compose cho Auth đăng nhập bằng role `auth_service` (chủ `auth_db`), không bằng superuser
-([mesh ADR-004](../mesh/decisions/ADR-004-secrets-client-ip-network-split-and-internal-signing.md)); `postgres-init` chạy mỗi lần
-`docker compose up` nên bước thứ hai chỉ cần khi stack đã chạy sẵn. Compose cũng đặt `AUTH_INTERNAL_SIGNING_KEY` (dev, chung với
+Với volume đã nạp schema `0001` bằng `psql`, `postgres-init` chuyển quyền sở hữu cho
+`auth_service` và ghi version migration khi schema ban đầu đầy đủ. Volume có lịch sử migration giữ
+nguyên version hiện tại. Compose cũng đặt `AUTH_INTERNAL_SIGNING_KEY` (dev, chung với
 Notification) và `AUTH_SECURITY_TRUSTED_PROXIES`; `app.env: development` trong yaml cho phép master key và signing key dev, môi
 trường khác thì không.
 

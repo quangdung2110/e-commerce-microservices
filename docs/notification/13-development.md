@@ -137,32 +137,31 @@ Bỏ qua bước 1 (đổi active thẳng) là lỗi: trong rolling deploy, proc
 ## 4. Khởi tạo lần đầu
 
 ```bash
-# 1. hạ tầng
-docker compose up -d postgres redis kafka
-docker compose --profile notification up -d mailpit localstack
+# 1. hạ tầng, schema và service
+docker compose --profile notification up -d --build notification-service
+# notification-migrate gọi notifctl để chạy schema bằng role notification_service.
+# Mailpit/LocalStack chỉ chung network notification-providers với Notification.
 
-# 2. schema (migrations embed trong binary; notifctl chạy golang-migrate)
-go run ./go/services/notification-service/cmd/notifctl migrate up \
-  --dsn "postgres://notification_service:notification-service-local-dev@localhost:15432/notification_db?sslmode=disable"
-# Root compose: Notification đăng nhập bằng role notification_service (chủ notification_db, postgres-init tạo,
-# mesh ADR-004), nên migrate bằng chính role đó để bảng mới thuộc nó. Mailpit/LocalStack chỉ chung network
-# notification-providers với Notification.
-
-# 3. (tuỳ chọn) Debezium outbox connector — chỉ khi NOTIFICATION_OUTBOX_PUBLISHER=debezium
+# 2. (tuỳ chọn) Debezium outbox connector — chỉ khi NOTIFICATION_OUTBOX_PUBLISHER=debezium
 docker compose up -d kafka-connect
 curl -X POST -H 'Content-Type: application/json' \
   --data @go/services/notification-service/deploy/debezium/notification-outbox-connector.json \
   http://localhost:8084/connectors
 
-# 4. topic Kafka: broker tắt auto-create (mesh ADR-002); kafka-init tạo topic trong
+# 3. topic Kafka: broker tắt auto-create (mesh ADR-002); kafka-init tạo topic trong
 #    infra/kafka/topics.txt (dev: 1 partition). Production tạo trước với số partition ở 01-lanes.md §5:
 #    t.notification.critical.v1 (3) · transactional.v1 (12) · bulk.v1 (24) · outcomes.v1 (12) · *.dlq
 #    Topic mới phải được thêm vào topics.txt rồi `docker compose up kafka-init`.
 #    Broker bắt SASL/SCRAM + ACL (mesh ADR-003): service dùng NOTIFICATION_KAFKA_SASL_USERNAME/PASSWORD
 #    (principal notification-service); topic/group mới cần thêm dòng trong infra/kafka/acls.txt.
 
-# 5. chạy (cách A: container trong compose; cách B: go run tại chỗ)
-docker compose --profile notification up -d notification-service
+```
+
+Nếu chạy Go trực tiếp, khởi động hạ tầng và chạy job migration trước:
+
+```bash
+docker compose --profile notification up -d redis kafka-init mailpit localstack
+docker compose --profile notification run --rm --build notification-migrate
 NOTIFICATION_APP_ROLE=all go run ./go/services/notification-service/cmd/server
 ```
 

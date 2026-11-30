@@ -77,7 +77,7 @@ public class Reconcilers {
 
     /** One pass; public for tests. */
     public void reconcileOnce() {
-        for (Long orderId : inbox.ordersWithParked("PENDING_IDENTITY_BIND", 100)) {
+        for (Long orderId : inbox.ordersWithReplayablePaymentFacts(100)) {
             replayer.replayIdentityBind(orderId);
         }
         for (RefundStore.CaseRow refundCase : refunds.unresolvedFinalization(100)) {

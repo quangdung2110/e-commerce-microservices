@@ -28,6 +28,7 @@
 | [ADR-032](ADR-032-reserve-saturation-alerts.md) | Accepted | Reserve saturation is alerted on route-level SLO latency and Hikari pending, not only on the `INVENTORY_BUSY` rate, which stays at 0 while a hot SKU queues every caller |
 | [ADR-033](ADR-033-stock-position-lock-taken-last.md) | Accepted, lock window shortened further by ADR-034 | Reservation commands lock `stock_position` last, through one guarded relative update per position after their other writes; Reserve's shortfall rolls back to a savepoint and is evaluated under lock, so `REJECT_ALL` is unchanged |
 | [ADR-034](ADR-034-command-result-before-stock-and-dirty-mark-in-last-update.md) | Accepted | The executor records the command result before the handler's last step (the guarded stock updates); the last position's update also writes the SKU dirty marks, so a one-line order holds the hot row for one statement and the commit |
+| [ADR-035](ADR-035-outbox-relay-wal-budget.md) | Accepted | CDC slots get a 3 GiB WAL ceiling on the shared 10 GiB volume, all six Debezium connectors cap their queue by bytes, retention pauses while the relay is behind, six new alerts cover the relay, and the WAL write guard is opt-in |
 
 The target documents in the parent directory are the normative detailed specifications. An ADR records the durable trade-off and links to those specifications; it does not duplicate every field or endpoint.
 

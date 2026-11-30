@@ -16,3 +16,7 @@ targets = [
     for name in enabled
 ]
 Path("/targets/optional.json").write_text(json.dumps(targets), encoding="utf-8")
+cdc_targets = os.getenv("CDC_METRICS_TARGETS", "cdc-monitor:9405").replace(",", " ").split()
+Path("/targets/cdc.json").write_text(json.dumps([
+    {"targets": cdc_targets, "labels": {"service": "cdc-monitor"}}
+]), encoding="utf-8")

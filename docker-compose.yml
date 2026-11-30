@@ -9,6 +9,11 @@ x-java-observability: &java-observability
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
   TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
 
+# Cold starts run Flyway and initialize several JVMs concurrently.
+x-java-startup-period: &java-startup-period 240s
+x-local-java-resources: &local-java-resources
+  cpus: ${LOCAL_JAVA_CPUS:-2.0}
+
 x-go-observability: &go-observability
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_TRACES_SAMPLER_ARG: ${TRACING_SAMPLING_PROBABILITY:-1.0}
@@ -90,11 +95,13 @@ x-review-s3-secret: &review-s3-secret ${REVIEW_S3_SECRET_KEY:-review-service-loc
 services:
   # ── Elasticsearch ──────────────────────────────────────────
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    <<: *local-java-resources
+    image: ecommerce-elasticsearch:8.11.0-icu
+    build:
+      context: ./loadtest/search-bench
+      dockerfile: Dockerfile.es
+    pull_policy: build
     container_name: elasticsearch
-    command: >
-      bash -c "bin/elasticsearch-plugin install --batch analysis-icu || true;
-      /bin/tini -- /usr/local/bin/docker-entrypoint.sh eswrapper"
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -106,6 +113,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 180s
     volumes:
       - es-data:/usr/share/elasticsearch/data
     networks:
@@ -113,6 +121,7 @@ services:
 
   # ── Zookeeper (for Kafka) ──────────────────────────────────
   zookeeper:
+    <<: *local-java-resources
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: zookeeper
     environment:
@@ -126,9 +135,10 @@ services:
       - zookeeper-data:/var/lib/zookeeper/data
       - zookeeper-log:/var/lib/zookeeper/log
     healthcheck:
-      test: ["CMD-SHELL", "cub zk-ready 127.0.0.1:2181 5 >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 8s
+      # Use the server's srvr check without launching a JVM for each probe.
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/2181; printf srvr >&3; read -r -t 5 status <&3; [[ $$status == 'Zookeeper version:'* ]]"]
+      interval: 15s
+      timeout: 10s
       retries: 10
       start_period: 10s
     networks:
@@ -142,6 +152,7 @@ services:
   # /etc/kafka/admin.properties, e.g.
   # `docker exec kafka kafka-topics --bootstrap-server localhost:9092 --command-config /etc/kafka/admin.properties --list`.
   kafka:
+    <<: *local-java-resources
     image: confluentinc/cp-kafka:7.5.0
     container_name: kafka
     entrypoint: ["/bin/bash", "/scripts/broker-entrypoint.sh"]
@@ -229,6 +240,7 @@ services:
 
   # ── Kafka Connect (Debezium CDC for Product Service) ───────
   kafka-connect:
+    <<: *local-java-resources
     image: debezium/connect:3.0.0.Final
     container_name: kafka-connect
     # The worker authenticates as kafka-connect (its group and three internal topics only). Its
@@ -270,7 +282,9 @@ services:
       SCRAM_PASSWORD_DEBEZIUM_ORDER: *kafka-pw-debezium-order
       SCRAM_PASSWORD_DEBEZIUM_PAYMENT: *kafka-pw-debezium-payment
       SCRAM_PASSWORD_DEBEZIUM_REVIEW: *kafka-pw-debezium-review
-      CONNECT_HEAP_MAX_SIZE: 512m
+      # The image maps HEAP_OPTS to KAFKA_HEAP_OPTS; CONNECT_HEAP_MAX_SIZE is not read by debezium/connect.
+      # Six outbox connectors share this worker: 6 x 16 MiB queues + 6 x 32 MiB producer buffers need headroom.
+      HEAP_OPTS: "-Xms512m -Xmx1g"
     # The Connect REST API has no authentication: it can read connector configs (database
     # credentials) and register new connectors. Loopback only.
     ports:
@@ -287,15 +301,30 @@ services:
       interval: 20s
       timeout: 10s
       retries: 5
-      start_period: 40s
+      start_period: 300s
     networks:
       - ecommerce-network
+
+  cdc-monitor:
+    image: python:3.12-alpine
+    command: ["python", "-I", "/monitor/cdc-monitor.py"]
+    environment:
+      CDC_CONNECT_URL: http://kafka-connect:8083
+      CDC_PGDATA: /pgdata
+      # Add payment when its optional profile is enabled.
+      CDC_EXPECTED_CONNECTORS: ${CDC_EXPECTED_CONNECTORS:-product,promotion,inventory,order,review}
+    volumes:
+      - ./infra/observability/cdc-monitor.py:/monitor/cdc-monitor.py:ro
+      - postgres-data:/pgdata:ro
+    mem_limit: 64m
+    networks: [ecommerce-network]
+    restart: unless-stopped
 
   # Đăng ký các Debezium outbox connector (one-shot, idempotent). Connect không tự nhớ connector
   # nếu volume/topic cấu hình bị xoá, và event outbox tạo lúc connector vắng mặt không được
   # phát lại (snapshot.mode=no_data), nên bước này chạy mỗi lần `docker compose up`.
   # Chạy lại tay: `docker compose up kafka-connect-init`.
-  kafka-connect-init:
+  kafka-connect-init: &kafka-connect-init
     image: debezium/connect:3.0.0.Final
     container_name: kafka-connect-init
     entrypoint: ["/bin/sh", "/scripts/register-connectors.sh"]
@@ -310,13 +339,25 @@ services:
       - ./java/services/promotion-service/src/main/resources/kafka/debezium-connector-promotion-outbox.json:/connectors/promotion-outbox.json:ro
       - ./java/services/order-service/src/main/resources/kafka/debezium-connector-order-outbox.json:/connectors/order-outbox.json:ro
       - ./java/services/inventory-service/src/main/resources/kafka/debezium-connector-inventory-outbox.json:/connectors/inventory-outbox.json:ro
-      - ./java/services/payment-service/src/main/resources/kafka/debezium-connector-payment-outbox.json:/connectors/payment-outbox.json:ro
       - ./java/services/review-service/src/main/resources/debezium/review-postgres-connector.json:/connectors/review-outbox.json:ro
     depends_on:
       kafka-connect:
         condition: service_healthy
     networks:
       - ecommerce-network
+
+  payment-connect-init:
+    <<: *kafka-connect-init
+    container_name: payment-connect-init
+    profiles: ["payment"]
+    volumes:
+      - ./infra/kafka-connect/register-connectors.sh:/scripts/register-connectors.sh:ro
+      - ./java/services/payment-service/src/main/resources/kafka/debezium-connector-payment-outbox.json:/connectors/payment-outbox.json:ro
+    depends_on:
+      kafka-connect:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
 
   # ── PostgreSQL ─────────────────────────────────────────────
   postgres:
@@ -337,6 +378,9 @@ services:
       - max_replication_slots=10
       - -c
       - max_wal_senders=10
+      # Same ceiling as deploy/k8s/infra/postgres.yaml so a drill here matches production (ADR-035).
+      - -c
+      - max_slot_wal_keep_size=3GB
       # Local shared DB: Temporal plus all service pools and CDC exceed the default 100.
       - -c
       - max_connections=300
@@ -361,7 +405,12 @@ services:
   postgres-init:
     image: postgres:16-alpine
     container_name: postgres-init
-    entrypoint: ["/bin/sh", "/scripts/service-roles.sh"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        /bin/sh /scripts/service-roles.sh
+        PGPASSWORD="$$PG_PASSWORD_AUTH_SERVICE" psql -X -v ON_ERROR_STOP=1 -U auth_service -d auth_db -f /scripts/auth-legacy-baseline.sql
     restart: "no"
     environment:
       PGHOST: postgres
@@ -504,6 +553,7 @@ services:
 
   # ── Search Service ─────────────────────────────────────────
   search-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/search-service
@@ -553,6 +603,7 @@ services:
 
   # ── Review Service ─────────────────────────────────────────
   review-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/review-service
@@ -610,7 +661,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 90s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -640,6 +691,7 @@ services:
 
   # ── Product Service ────────────────────────────────────────
   product-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/product-service
@@ -686,7 +738,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 90s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -716,6 +768,7 @@ services:
   # Kafka. Local Inventory enrichment is enabled for integration testing. Production
   # rollout still requires the load/freshness gate in docs/product-detail-bff/README.md.
   product-detail-bff:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/product-detail-bff
@@ -747,7 +800,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 40s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -768,6 +821,7 @@ services:
 
   # ── Promotion Service ──────────────────────────────────────
   promotion-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/promotion-service
@@ -817,7 +871,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 90s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -857,6 +911,7 @@ services:
   # commit-ordered published_event table and the Debezium connector in
   # java/services/inventory-service/src/main/resources/kafka (register it manually).
   inventory-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/inventory-service
@@ -884,7 +939,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 60s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -955,6 +1010,7 @@ services:
   # Needs the order_service database (init-db.sh) and the Debezium outbox connector in
   # java/services/order-service/src/main/resources/kafka/ for Cart/Review/Notification.
   order-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/order-service
@@ -985,6 +1041,7 @@ services:
       REDIS_HOST: redis
       REDIS_PASSWORD: *redis-password
       TEMPORAL_TARGET: temporal:7233
+      TEMPORAL_HEALTH_CHECK_ATTEMPT_TIMEOUT: 30s
       INVENTORY_BASE_URL: http://inventory-service:8080
       PROMOTION_BASE_URL: http://promotion-service:8085
       PAYMENT_BASE_URL: http://payment-service:8080
@@ -997,19 +1054,19 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 60s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
       - "traefik.enable=true"
       # Buyer + Admin surface (Order public OpenAPI v1); the gateway never retries a command.
-      - "traefik.http.routers.order.rule=PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`)"
+      - "traefik.http.routers.order.rule=PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`) || PathPrefix(`/api/v1/payment-support-tickets/`)"
       - "traefik.http.routers.order.entrypoints=web"
       - "traefik.http.routers.order.service=order-service"
       - "traefik.http.routers.order.priority=40"
       - "traefik.http.routers.order.middlewares=authenticated@file,rate-limit-api@file,compress@file"
       # Admin namespace: authenticated identity; Order itself requires role ADMIN.
-      - "traefik.http.routers.order-admin.rule=PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)"
+      - "traefik.http.routers.order-admin.rule=PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`) || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)"
       - "traefik.http.routers.order-admin.entrypoints=web"
       - "traefik.http.routers.order-admin.service=order-service"
       - "traefik.http.routers.order-admin.priority=40"
@@ -1080,6 +1137,20 @@ services:
       - "traefik.http.services.cart-service.loadbalancer.server.port=8080"
 
   # ── Auth Service ───────────────────────────────────────────
+  auth-migrate:
+    image: migrate/migrate:v4.18.3
+    command: ["-path", "/migrations", "-database", "postgres://auth_service@postgres:5432/auth_db?sslmode=disable", "up"]
+    environment:
+      PGPASSWORD: *pg-pw-auth
+    volumes:
+      - ./go/services/auth-service/migrations:/migrations:ro
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    networks:
+      - ecommerce-network
+    restart: "no"
+
   auth-service:
     logging: *backend-logging
     build:
@@ -1087,6 +1158,8 @@ services:
       dockerfile: services/auth-service/Dockerfile
     container_name: auth-service
     depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       postgres-init:
@@ -1285,14 +1358,30 @@ services:
   # Một binary nhiều ROLE; dev chạy ROLE=all. Public 8080 (inbox, qua Traefik)
   # map host 8091; internal 8081 (status/ops/metrics) map host 8092 — không qua
   # Gateway. Thiết kế: docs/notification/13-development.md.
-  notification-service:
-    logging: *backend-logging
-    build:
+  notification-migrate:
+    build: &notification-build
       context: ./go
       dockerfile: services/notification-service/Dockerfile
+    profiles: ["notification"]
+    entrypoint: ["/app/notifctl"]
+    command: ["migrate", "up", "--dsn", "postgres://notification_service@postgres:5432/notification_db?sslmode=disable"]
+    environment:
+      PGPASSWORD: *pg-pw-notification
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    networks:
+      - ecommerce-network
+    restart: "no"
+
+  notification-service:
+    logging: *backend-logging
+    build: *notification-build
     container_name: notification-service
     profiles: ["notification"]
     depends_on:
+      notification-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       postgres-init:
@@ -1353,6 +1442,7 @@ services:
   # Payment is opt-in because Stripe test credentials belong to an individual sandbox.
   # Start explicitly with: docker compose --profile payment up -d payment-service
   payment-service:
+    <<: *local-java-resources
     logging: *backend-logging
     profiles: ["payment"]
     build:
@@ -1390,7 +1480,7 @@ services:
       interval: 20s
       timeout: 5s
       retries: 6
-      start_period: 60s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -1407,10 +1497,19 @@ services:
       context: ./frontend
     container_name: frontend
     depends_on:
-      - search-service
-      - cart-service
-      - auth-service
-      - user-service
+      search-service:
+        condition: service_started
+      cart-service:
+        condition: service_started
+      auth-service:
+        condition: service_started
+      user-service:
+        condition: service_started
+      kafka-connect-init:
+        condition: service_completed_successfully
+      payment-connect-init:
+        condition: service_completed_successfully
+        required: false
     ports:
       - "3000:3000"
     environment:
@@ -1448,6 +1547,7 @@ services:
       - ecommerce-network
 
   checkout-service:
+    <<: *local-java-resources
     logging: *backend-logging
     build:
       context: ./java/services/checkout-service
@@ -1503,7 +1603,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 40s
+      start_period: *java-startup-period
     networks:
       - ecommerce-network
     labels:
@@ -1683,6 +1783,10 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.20.1
     environment:
       DATA_SOURCE_NAME: postgresql://postgres:postgres@postgres:5432/postgres?sslmode=disable
+      # WAL retained by each logical slot (ADR-035, docs/inventory/operations.md §4).
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./infra/observability/postgres-queries.yaml:/etc/postgres-exporter/queries.yaml:ro
     networks: [ecommerce-network]
     restart: unless-stopped
 

@@ -1,5 +1,64 @@
 # Isolated Checkout → PAID baseline
 
+## Sustained Preview → client-visible PAID CCU (31/10/2026)
+
+Set `longPoll=true` to use the optional Checkout checkpoint wait (up to 4 s) and
+the buyer Order payment-status wait (up to 8 s) in the generator. The run records
+the setting in `config.json`. For A/B, reuse the same artifacts and resource
+limits, vary only one setting per pair, and compare requests per paid order and
+steady-window paid goodput along with latency.
+
+Set `adaptivePoll=true` on the load generator and
+`CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED=true` on the isolated Checkout service
+to measure receipt-aware status recovery. Compare Order wait rejections per accepted
+submission and the delay from the durable Ready checkpoint to client-visible Ready.
+
+Scenario and gates: [CCU plan](../../docs/performance/checkout-preview-paid-ccu-plan-2026-10-31.md).
+Use the existing isolated stack, fresh fixtures and `promotion=half`. Before a new campaign,
+`journey-preflight.mjs` verifies backend sources/JARs and CDC; its optional
+`--renew-synthetic-campaign` flag extends only the synthetic campaign and unused SAVED wallets.
+It does not reset used carts, orders, captures or reservations.
+
+```powershell
+node loadtest/checkout-bench/journey-preflight.mjs
+node loadtest/checkout-bench/container-run.mjs name=journey-ccu-smoke count=30 concurrency=1 duration=15000 ramp=0 settle=0 profile=machine promotion=half ccu=true
+node loadtest/checkout-bench/journey-suite.mjs prefix=journey-ccu-YYYYMMDD profile=journey initial=5 max=640
+node loadtest/checkout-bench/collect-journey-diagnostics.mjs journey-ccu-YYYYMMDD
+node loadtest/checkout-bench/analyze-journey-subwindows.mjs journey-ccu-YYYYMMDD
+node loadtest/checkout-bench/publish-journey.mjs journey-ccu-YYYYMMDD checkout-preview-paid-ccu-evidence-YYYY-MM-DD
+```
+
+The suite screens 5/10/20/40/... CCU, narrows the passing/failing bracket and requires three
+30-minute steady runs at the selected candidate. Each run ramps for 60s and settles for 120s
+before the steady window; `screen`, `confirm`, `ramp` and `settle` override milliseconds for
+separately labelled diagnostics. Existing completed runs are reused on resume with the same
+prefix/config; incomplete or invalid runs require review. The manifest preserves every failure.
+If no level passes, the result is **no CCU established under these gates**, not zero architectural capacity.
+
+`ccu=true` releases the slot at the first client-visible PAID. Tokens are signed before each
+fresh session, so long runs do not share a token issued 30 minutes earlier. A separate host
+observer checks Order PROCESSING, Inventory COMMITTED and voucher USED without retaining the
+user slot. Convergence duration is an upper bound from owner-state polling, not an exact commit timestamp.
+The observer runs during traffic and drain, while backend work still consumes real resources.
+
+`journey-summary.json` reports steady-start cohort outcomes (including failures/deadlines),
+steady completions/s, actual occupancy, request errors including recovery after the window,
+stage latencies, observer convergence, backlog trend, generator validity and post-run audit/drain.
+Server/webhook error deltas cover the whole run including ramp/settle/drain, conservatively;
+they are not falsely attributed to steady alone. CPU/RAM limits, observability and source IP
+topology must remain fixed. The controller reclaims only never-started fixtures after validating
+the contiguous actor set. Fresh fixture extension happens before, never during, a timed run.
+
+Three finite 30-minute observations do not certify a production failure probability of 0.1%.
+Report sample counts and `observedSloPass` separately from `observedZeroErrorPass`; probability
+certification remains false. A steadily growing backlog fails even if clients have recovered:
+the mean pending count in the final third must not exceed the first third by more than
+`max(10, 10% of target CCU)`; raw samples remain available for review.
+
+The publisher recomputes the steady statistics, verifies session/request accounting, compresses
+raw samples, strips checkout tokens from durable orders, checks data for credentials and creates
+a checksum manifest. It refuses to replace a published manifest.
+
 Scope/SLO: [workload](../../docs/performance/checkout-payment-10000-workload.md). This harness measures the current system; it does not implement admission control or change service budgets.
 
 Requirements: Docker Desktop with the repository's cached images and Maven/Go build dependencies, Node 24. Dedicated project `checkout-payment-bench`, networks, volumes and localhost ports 35432/38084/38085/38088/38091. No root `.env` or existing database is read. Existing Compose services are never stopped. Backends use an internal network; Gateway/provider and fixture access also use a private bridge for localhost access. The Payment test launcher accepts only the internal provider URL, and no real Stripe credentials are loaded. All identities and secrets are synthetic, in ignored `.generated/`.
@@ -68,3 +127,7 @@ For steady tests, `count` is the preallocated fixture pool, while `sessions` is 
 `strict.strictZeroErrors` requires all sessions PAID and zero measured HTTP >=400, network failures or unreadable responses, including errors recovered by retry. 202 pending is normal protocol. Reconciliation must pass too. The container controller releases the measurement barrier only after taking Java HTTP counter baselines; `server-errors.json` reports 5xx deltas across six Java services. Provider webhook error deltas must also be zero. This is observed zero errors over a defined test, not a guarantee of zero future failures.
 
 `submit-suite.mjs <fresh-prefix> [warm-count]` searches simultaneous cohorts, refines the first failing bracket and runs three confirmations at a candidate. Its `*-suite.json` records every measured result, including failures. Initial cold-state observations must remain visible alongside warm-state tests; do not interpret the first failure as a monotonic capacity ceiling without repeat tests.
+
+`submit-steady-suite.mjs <fresh-prefix> <initial-CCU>` screens closed-loop levels for 30s, refines the bracket and requires three 120s confirmations. Failed request samples can stop new injection early (`failFast=true`); already-started purchases still finish and are audited. `submit-final-burst.mjs <CCU> <fresh-prefix>` provides three burst controls at the final sustained candidate after extended warm-up. Preparation/warm-state differences must remain visible when comparing phases.
+
+For Submit tests the controller safely reclaims users who were prepared but never submitted; they receive fresh Preview tokens on reuse. It checks the cursor and contiguous actor IDs before reclaiming. If the fresh fixture pool is too small, it extends only new Cart fixtures before launching the next generator, never during a timed run.

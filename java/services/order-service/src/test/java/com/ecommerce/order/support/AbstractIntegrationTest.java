@@ -1,5 +1,6 @@
 package com.ecommerce.order.support;
 
+import com.ecommerce.order.client.Gateways;
 import com.ecommerce.order.messaging.FulfillmentIntake;
 import com.ecommerce.order.messaging.InspectionIntake;
 import com.ecommerce.order.messaging.PaymentIntake;
@@ -50,6 +51,9 @@ import java.util.function.Supplier;
  */
 @SpringBootTest(properties = {
         "order.temporal.enabled=false",
+        "order.temporal.local-payment-ready=false",
+        "order.temporal.local-checkout-activities=false",
+        "order.temporal.parallel-reserve=false",
         "order.kafka.consumers-enabled=false",
         "order.redis-mirror.enabled=false",
         "order.workers.enabled=true",
@@ -94,6 +98,8 @@ public abstract class AbstractIntegrationTest {
     protected TestWorkflowEnvironment temporal;
     @MockitoSpyBean
     protected OrderActivitiesImpl orderActivities;
+    @MockitoSpyBean(name = "fakePayment")
+    protected Gateways.Payment fakePayment;
     @Autowired
     protected PaymentIntake payments;
     @Autowired

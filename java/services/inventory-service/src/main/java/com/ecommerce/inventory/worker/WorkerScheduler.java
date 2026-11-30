@@ -19,24 +19,17 @@ public class WorkerScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(WorkerScheduler.class);
 
-    private final AvailabilityProjector projector;
     private final WarehouseFanoutWorker fanout;
     private final ReadinessPublisher readiness;
     private final ExportSequencer sequencer;
     private final Reconciliation reconciliation;
 
-    public WorkerScheduler(AvailabilityProjector projector, WarehouseFanoutWorker fanout, ReadinessPublisher readiness,
+    public WorkerScheduler(WarehouseFanoutWorker fanout, ReadinessPublisher readiness,
                            ExportSequencer sequencer, Reconciliation reconciliation) {
-        this.projector = projector;
         this.fanout = fanout;
         this.readiness = readiness;
         this.sequencer = sequencer;
         this.reconciliation = reconciliation;
-    }
-
-    @Scheduled(fixedDelayString = "${inventory.workers.projector-interval}")
-    public void project() {
-        guarded("projector", projector::runOnce);
     }
 
     @Scheduled(fixedDelayString = "${inventory.workers.fanout-interval}")

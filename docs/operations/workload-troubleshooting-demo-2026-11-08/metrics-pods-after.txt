@@ -1,0 +1,2 @@
+NAME                              READY   STATUS    RESTARTS   AGE   IP             NODE                    NOMINATED NODE   READINESS GATES
+metrics-server-84897c5b4d-cvjsc   1/1     Running   0          57s   10.244.1.144   ecommerce-mesh-worker   <none>           <none>

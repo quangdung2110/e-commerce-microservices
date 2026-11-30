@@ -38,6 +38,10 @@ ALTER ROLE :"role" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION 
 ALTER DATABASE :"db" OWNER TO :"role";
 REVOKE CONNECT, TEMPORARY ON DATABASE :"db" FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE :"db" TO :"role";
+-- Read-only statistics: a service must be able to report how much WAL its own CDC slot holds
+-- (pg_replication_slots, pg_stat_wal) for the relay alerts of ADR-035. pg_monitor grants only
+-- pg_read_all_settings/pg_read_all_stats/pg_stat_scan_tables, never data access.
+GRANT pg_monitor TO :"role";
 SQL
 
   psql -X -q -v ON_ERROR_STOP=1 -d "$db" -v role="$role" <<'SQL'
@@ -85,6 +89,10 @@ WHERE (t.typtype IN ('e', 'd', 'r') OR (t.typtype = 'c' AND c.relkind = 'c'))
   AND pg_get_userbyid(t.typowner) <> :'role'
   AND NOT EXISTS (SELECT 1 FROM pg_depend d
                   WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+\gexec
+-- The Review migration adds its technical heartbeat table to its existing publication.
+SELECT format('ALTER PUBLICATION %I OWNER TO %I', pubname, :'role')
+FROM pg_publication WHERE pg_get_userbyid(pubowner) <> :'role'
 \gexec
 -- What the superuser creates by hand until the next run stays usable by the service.
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA %I GRANT ALL ON %s TO %I',

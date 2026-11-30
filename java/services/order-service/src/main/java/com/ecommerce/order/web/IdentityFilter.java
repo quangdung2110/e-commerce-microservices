@@ -23,7 +23,8 @@ import java.util.UUID;
 /**
  * Caller authentication at the service boundary (domain.md §6):
  * <ul>
- *   <li>{@code /api/v1/orders/**}, {@code /api/v1/order-operations/**}: Buyer via the
+ *   <li>{@code /api/v1/orders/**}, {@code /api/v1/order-operations/**},
+ *       {@code /api/v1/payment-support-tickets/**}: Buyer via the
  *       Gateway-injected {@code X-User-Id} (UUID).</li>
  *   <li>{@code /api/v1/admin/**}: {@code X-User-Roles} must contain ADMIN.</li>
  *   <li>{@code /internal/v1/checkout-order-submissions**}: mesh principal checkout-service;
@@ -74,7 +75,9 @@ public class IdentityFilter extends OncePerRequestFilter {
                     return;
                 }
                 Caller.set(new Caller(Caller.Kind.ADMIN, user.toString(), user, user));
-            } else if (path.startsWith("/api/v1/orders") || path.startsWith("/api/v1/order-operations")) {
+            } else if (path.startsWith("/api/v1/orders") || path.startsWith("/api/v1/order-operations")
+                    || path.equals("/api/v1/payment-support-tickets")
+                    || path.startsWith("/api/v1/payment-support-tickets/")) {
                 UUID user = Ids.parseUuid(trim(request.getHeader(identity.userIdHeader())));
                 if (user == null) {
                     reject(response, path, ErrorCode.UNAUTHENTICATED, "Missing trusted identity from the API Gateway");

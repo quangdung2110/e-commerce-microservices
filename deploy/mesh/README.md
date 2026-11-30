@@ -65,6 +65,24 @@ kubectl --kubeconfig .tools/mesh/kubeconfig get pods -A
 
 Docker Compose vẫn là runtime không có mesh. Không áp kết luận test local cho production hoặc Compose.
 
+## Kiểm chứng HTTP/gRPC và Notification → Auth trên local
+
+Sau khi có các Pod `mesh-probe-*` từ `verify_live.py`, chạy:
+
+```powershell
+py deploy/mesh/verify_grpc_budget.py
+py deploy/mesh/verify_transport.py
+py deploy/mesh/verify_notification_flow.py
+py deploy/mesh/verify_live.py --reuse-probes --output docs/security/mesh-transport-evidence-2026-11-04/regression
+```
+
+`verify_grpc_budget.py` tạo backend tạm trả lời sau 1,25 giây để đối chiếu per-try cap 1/2 giây;
+dọn Pod, Service và policy sau test. `verify_transport.py` kiểm content OTP/reset tổng hợp và các
+đường gọi giả danh/plaintext/Pod IP; không lưu response chứa secret. `verify_notification_flow.py`
+chỉ chạy khi provider là Mailpit local; tạo tài khoản `example.invalid`, kiểm email OTP thật và
+reset thật, giữ tài khoản test trong database nhưng không lưu password, OTP hoặc reset URL vào evidence.
+Notification chạy embedded migration bằng init container trước workers và dùng `/readyz` làm readiness.
+
 ## Kiểm chứng egress local
 
 Chạy `py deploy/mesh/local.py install` để đồng bộ waypoint, ServiceEntry và NetworkPolicy. Sau khi

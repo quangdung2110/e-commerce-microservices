@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Immutable attempt↔transaction mapping and per-transaction financial version (data.md §3.5). */
+/** Immutable attempt↔transaction mapping and financial fact ordering (data.md §3.5). */
 @Repository
 public class PaymentAttemptStore {
 
@@ -74,11 +74,21 @@ public class PaymentAttemptStore {
                 .addValue("reason", reasonCode).addValue("at", Db.ts(at))) == 1;
     }
 
-    /** Advances the per-transaction financial high-watermark; false when stale or equal. */
-    public boolean advanceVersion(String transactionId, long version) {
+    /** Checks accepted inbox facts under the order lock and records the aggregate version for audit. */
+    public boolean acceptFinancialVersion(long orderId, String transactionId, String entityType, String entityId,
+                                          long version) {
         return jdbc.update("""
-                UPDATE order_payment_attempts SET last_financial_state_version = :version
-                WHERE payment_transaction_id = :txn AND last_financial_state_version < :version
-                """, Map.of("txn", transactionId, "version", version)) == 1;
+                UPDATE order_payment_attempts
+                SET last_financial_state_version = GREATEST(last_financial_state_version, :version)
+                WHERE order_id = :order AND payment_transaction_id = :txn
+                  AND NOT EXISTS (
+                      SELECT 1 FROM order_accepted_payment_facts f
+                      WHERE f.order_id = :order AND f.payment_transaction_id = :txn
+                        AND f.financial_state_version >= :version
+                        AND (f.financial_state_version = :version
+                             OR (f.entity_type = :type AND f.entity_id = :entity))
+                  )
+                """, Map.of("order", orderId, "txn", transactionId, "type", entityType, "entity", entityId,
+                "version", version)) == 1;
     }
 }
