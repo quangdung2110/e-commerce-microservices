@@ -82,6 +82,8 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+      slo:
+        temporal_workflow_task_schedule_to_start_latency: 10ms,50ms,100ms,250ms,500ms,1s,2s,5s,10s,15s,20s,30s,45s,60s,90s,120s,150s,180s
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
@@ -143,6 +145,16 @@ order:
     target: ${TEMPORAL_TARGET:localhost:7233}
     namespace: ${TEMPORAL_NAMESPACE:default}
     worker-enabled: ${TEMPORAL_WORKER_ENABLED:true}
+    local-payment-ready: ${ORDER_TEMPORAL_LOCAL_PAYMENT_READY:false}
+    local-checkout-activities: ${ORDER_TEMPORAL_LOCAL_CHECKOUT_ACTIVITIES:false}
+    parallel-reserve: ${ORDER_TEMPORAL_PARALLEL_RESERVE:false}
+    workflow-pollers: ${TEMPORAL_WORKFLOW_POLLERS:5}
+    activity-pollers: ${TEMPORAL_ACTIVITY_POLLERS:5}
+    max-concurrent-workflow-tasks: ${TEMPORAL_MAX_CONCURRENT_WORKFLOW_TASKS:200}
+    max-concurrent-activities: ${TEMPORAL_MAX_CONCURRENT_ACTIVITIES:200}
+    max-concurrent-local-activities: ${TEMPORAL_MAX_CONCURRENT_LOCAL_ACTIVITIES:200}
+    metrics-enabled: ${ORDER_TEMPORAL_METRICS_ENABLED:false}
+    health-check-attempt-timeout: ${TEMPORAL_HEALTH_CHECK_ATTEMPT_TIMEOUT:5s}
     checkout-queue: order-checkout-queue
     refund-queue: order-refund-queue
     reconciliation-queue: order-financial-reconciliation-queue

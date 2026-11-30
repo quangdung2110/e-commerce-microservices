@@ -51,6 +51,9 @@ import java.util.function.Supplier;
  */
 @SpringBootTest(properties = {
         "order.temporal.enabled=false",
+        "order.temporal.local-payment-ready=false",
+        "order.temporal.local-checkout-activities=false",
+        "order.temporal.parallel-reserve=false",
         "order.kafka.consumers-enabled=false",
         "order.redis-mirror.enabled=false",
         "order.workers.enabled=true",

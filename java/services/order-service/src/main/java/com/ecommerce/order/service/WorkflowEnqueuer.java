@@ -4,7 +4,10 @@ import com.ecommerce.order.common.Ids;
 import com.ecommerce.order.common.Json;
 import com.ecommerce.order.config.OrderProperties;
 import com.ecommerce.order.store.WorkflowOutboxStore;
+import com.ecommerce.order.workflow.WorkflowInput;
 import com.ecommerce.order.workflow.WorkflowNames;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -26,17 +29,43 @@ public class WorkflowEnqueuer {
     private final Json json;
     private final OrderProperties.Temporal temporal;
     private final DispatchNudger nudger;
+    private final boolean localPaymentReady;
+    private final boolean localCheckoutActivities;
+    private final boolean parallelReserve;
 
-    public WorkflowEnqueuer(WorkflowOutboxStore store, Json json, OrderProperties properties, DispatchNudger nudger) {
+    public WorkflowEnqueuer(WorkflowOutboxStore store, Json json, OrderProperties properties, DispatchNudger nudger,
+                            boolean localPaymentReady) {
+        this(store, json, properties, nudger, localPaymentReady, false, false);
+    }
+
+    @Autowired
+    public WorkflowEnqueuer(WorkflowOutboxStore store, Json json, OrderProperties properties, DispatchNudger nudger,
+                            @Value("${order.temporal.local-payment-ready:false}") boolean localPaymentReady,
+                            @Value("${order.temporal.local-checkout-activities:false}") boolean localCheckoutActivities,
+                            @Value("${order.temporal.parallel-reserve:false}") boolean parallelReserve) {
         this.store = store;
         this.json = json;
         this.temporal = properties.temporal();
         this.nudger = nudger;
+        this.localPaymentReady = localPaymentReady;
+        this.localCheckoutActivities = localCheckoutActivities;
+        this.parallelReserve = parallelReserve;
     }
 
     public Start checkout(String checkoutToken) {
+        Map<String, String> input = new LinkedHashMap<>();
+        input.put("checkout_token", checkoutToken);
+        if (localPaymentReady) {
+            input.put(WorkflowInput.LOCAL_PAYMENT_READY, "true");
+        }
+        if (localCheckoutActivities) {
+            input.put(WorkflowInput.LOCAL_CHECKOUT_ACTIVITIES, "true");
+        }
+        if (parallelReserve) {
+            input.put(WorkflowInput.PARALLEL_RESERVE, "true");
+        }
         return new Start(WorkflowNames.checkout(checkoutToken), WorkflowNames.CHECKOUT_TYPE, temporal.checkoutQueue(),
-                Map.of("checkout_token", checkoutToken));
+                Map.copyOf(input));
     }
 
     public Start buyerRefund(long orderId) {

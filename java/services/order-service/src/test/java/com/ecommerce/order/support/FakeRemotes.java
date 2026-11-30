@@ -22,6 +22,9 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class FakeRemotes {
 
+    // Different Spring test contexts can share one external PostgreSQL database.
+    private static final AtomicLong SEQUENCE = new AtomicLong(1);
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final Clock clock;
     public final List<String> calls = new CopyOnWriteArrayList<>();
@@ -35,7 +38,6 @@ public class FakeRemotes {
 
     private final Map<String, ObjectNode> replays = new ConcurrentHashMap<>();
     private final Map<String, ObjectNode> payments = new ConcurrentHashMap<>();
-    private final AtomicLong sequence = new AtomicLong(1);
 
     public FakeRemotes(Clock clock) {
         this.clock = clock;
@@ -273,14 +275,14 @@ public class FakeRemotes {
                             mapper.createObjectNode().put("code", "PROVIDER_CREATE_NOT_ACCEPTED")
                                     .put("retryable", false).put("no_payment_created", true)
                                     .put("order_id", order).put("payment_attempt_number", body.path("payment_attempt_number").asInt())
-                                    .put("transaction_id", txn(sequence.getAndIncrement()))
+                                    .put("transaction_id", txn(SEQUENCE.getAndIncrement()))
                                     .put("provider_operation_id", "POP_00000000000000000000000001")));
                 }
                 if ("REJECT".equals(behaviour.get("initiate:" + body.path("user_id").asText()))) {
                     return RemoteResult.rejected(422, "PROVIDER_REQUEST_REJECTED", problem("PROVIDER_REQUEST_REJECTED"));
                 }
                 return replayOr(key, () -> {
-                    String txn = txn(sequence.getAndIncrement());
+                    String txn = txn(SEQUENCE.getAndIncrement());
                     ObjectNode state = mapper.createObjectNode().put("transaction_id", txn).put("order_id", order)
                             .put("payment_attempt_number", body.path("payment_attempt_number").asInt())
                             .put("status", "PENDING").put("financial_state_version", 1);
@@ -317,7 +319,7 @@ public class FakeRemotes {
                 calls.add("payment.refund:" + order + ":" + body.path("amount").path("amount_minor").asLong());
                 behaviour.put("refundBody:" + order, body.toString());
                 return replayOr(key, () -> {
-                    String rfd = rfd(sequence.getAndIncrement());
+                    String rfd = rfd(SEQUENCE.getAndIncrement());
                     payments.get(txn).set("refund", mapper.createObjectNode().put("refund_transaction_id", rfd)
                             .put("status", "PROCESSING"));
                     return RemoteResult.accepted(200, mapper.createObjectNode().put("refund_transaction_id", rfd)

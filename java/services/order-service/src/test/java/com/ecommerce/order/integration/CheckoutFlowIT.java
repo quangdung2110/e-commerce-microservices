@@ -7,11 +7,15 @@ import com.ecommerce.order.support.AbstractIntegrationTest;
 import com.ecommerce.order.support.ContractSchemas;
 import com.ecommerce.order.support.Fixtures;
 import com.ecommerce.order.web.dto.CheckoutDtos.CheckoutOrderSubmissionRequest;
+import com.ecommerce.order.workflow.CheckoutWorkflowImpl;
+import com.ecommerce.order.workflow.WorkflowNames;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SpecVersion;
+import io.temporal.api.enums.v1.EventType;
+import io.temporal.testing.WorkflowReplayer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -96,6 +100,11 @@ class CheckoutFlowIT extends AbstractIntegrationTest {
 
         paymentSucceeded(orderId);
         awaitStatus(orderId, "PROCESSING");
+        var history = temporal.getWorkflowClient().fetchHistory(WorkflowNames.checkout(request.checkoutToken()));
+        assertThat(history.getEvents()).anyMatch(e ->
+                e.getEventType() == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+                        && "MarkPaymentReadyActivity".equals(e.getActivityTaskScheduledEventAttributes().getActivityType().getName()));
+        WorkflowReplayer.replayWorkflowExecution(history, CheckoutWorkflowImpl.class);
         assertThat(fakes.callsFor(orderId)).anyMatch(c -> c.startsWith("inventory.commit"))
                 .anyMatch(c -> c.startsWith("promotion.confirm") && c.contains("REDEEM_FINAL:" + orderId + ":"));
         List<JsonNode> paid = outbox(orderId, "com.ecommerce.order.paid.v1");

@@ -27,10 +27,17 @@
         <testcontainers.version>1.19.8</testcontainers.version>
         <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
         <grpc.version>1.75.0</grpc.version>
+        <temporal.protobuf.version>3.25.9</temporal.protobuf.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Temporal 1.25.1's generated API calls methods removed from the protobuf 4 runtime. -->
+            <dependency>
+                <groupId>com.google.protobuf</groupId>
+                <artifactId>protobuf-java</artifactId>
+                <version>${temporal.protobuf.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
