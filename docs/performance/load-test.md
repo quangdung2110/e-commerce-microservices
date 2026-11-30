@@ -37,6 +37,10 @@ ACK transaction/thao tác **0,58 → 0,124**; tải mở mixed 160/s: p95 **6–
 Trần dispatch Order suy ra khoảng **50 → 125 đơn/s** mỗi replica, vẫn là trần thấp nhất đo được trên đường mua hàng
 (Inventory SKU nóng sau ADR-034 khoảng 241 đơn/s).
 
+[PDP catalog cache trước/sau](./pdp-catalog-cache-benchmark-2026-10-17.md) (2026-10-17, PDP BFF ADR-011): stack tách biệt có giới hạn
+CPU, 10 000 sản phẩm, tải mở phân bố Zipf. Mức đạt SLO **400 → 600 req/s**, request thành công tối đa **495 → 1 102/s**,
+SQL tới Product ở 400 req/s giảm **66%**, p95 ở 200 req/s **38,6 → 13,9 ms**; nút thắt mới là CPU của BFF.
+
 [Inventory Reserve trên một SKU nóng: baseline](./inventory-reserve-hot-sku-baseline-2026-10-19.md) (2026-10-19, chưa sửa code): stack tách biệt có giới hạn CPU, lệnh
 ReserveOrder theo tải mở. Một SKU nóng đạt SLO tới **250/s** và tối đa khoảng **330 RESERVED/s**; cùng service chia ra 2 000 SKU đạt SLO tới **600/s**. Khi
 bão hoà, 22–23 trên 24 connection chờ khoá `stock_position` trong khi CPU còn dư một nửa. Trộn 50/50 ở 600/s làm đơn SKU nguội cũng có p50 3,9 s. Không có
@@ -55,6 +59,11 @@ hai câu đó ra khỏi vùng khoá: so với ADR-033 trong cùng phiên, trần
 chuyển sang CPU của PostgreSQL và Inventory.
 
 ## Cách chạy
+
+[Rolling dispatcher ADR-030, 21/10](./order-dispatcher-rolling-benchmark-2026-10-21.md) tiếp tục
+đo khâu dispatch với cùng 8 RPC slot: fixture ADR-029 trước sửa và production chạy xen kẽ,
+healthy và 1% RPC giữ thêm 1/2/3 giây, cùng tải mở và kiểm chứng CSV độc lập. Phép đo này vẫn
+cô lập DB → Temporal, không thay thế benchmark checkout tới `PAYMENT_READY`.
 
 ```bash
 scripts/ci/loadtest.sh                                   # 20 VU, 60 giây, qua gateway (api-gateway:80)
