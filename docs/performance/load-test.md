@@ -1,9 +1,13 @@
 # Load test và fault injection
 
-> **Trạng thái:** có kết quả đầu tiên (2026-10-16) trên stack Docker Compose local cho các route đọc công khai. Chưa có số liệu cho đường ghi
-> (checkout, order, payment) hay cho cluster Kubernetes. Quyết định và phạm vi: [contracts ADR-010](../../contracts/decisions/ADR-010-resilience-evidence-fault-injection-and-load-tests.md).
+> **Trạng thái:** có kết quả route đọc công khai từ 2026-10-16 và [baseline end-to-end Checkout → PAID ngày 2026-10-24](checkout-payment-baseline-2026-10-24.md) trên stack Docker Compose local tách biệt.
+> Chưa có chứng nhận 10.000 phiên Checkout → PAID hoặc số đo cluster Kubernetes. Quyết định và phạm vi: [contracts ADR-010](../../contracts/decisions/ADR-010-resilience-evidence-fault-injection-and-load-tests.md).
 
 Mọi ADR resilience của dự án ghi con số khởi điểm "phải được xác nhận bằng load test". Tài liệu này ghi cách đo, số đo thực tế, và những gì số đo **không** chứng minh.
+
+[Capacity Submit → PAID, 24–25/10/2026](submit-paid-capacity-2026-10-24.md) tách Preview khỏi cửa sổ đo, tìm mức concurrent zero-error trên implementation hiện tại bằng burst và closed loop. Mức xác nhận là 15 CCU trên stack local một replica với resource limits đã công bố; đây chưa phải capacity production hay chứng nhận toàn bộ SLO latency.
+
+[Workload 10.000 phiên Checkout → client thấy PAID](checkout-payment-10000-workload.md) chốt user ở phòng chờ trước Preview không tính vào mục tiêu. Baseline mới chạy chuỗi service/Temporal/Kafka/CDC thật với provider simulator, lưu samples và đối soát tiền/tồn/voucher. Các lượt overload chưa đạt SLO; không lấy trần benchmark riêng của dispatcher/Reserve để thay thế kết quả end-to-end.
 
 Order [ADR-027](../order/decisions/ADR-027-async-submission-checkpoint-waiters.md) thay submission poll
 100 ms/request bằng `DeferredResult`, commit notification và shared batch recovery 1 s. Functional tests
@@ -96,7 +100,8 @@ script là các budget mà thiết kế nêu (p95 < 800 ms, p99 < 1,5 s cho chi 
 ## Không chứng minh được
 
 - **Dung lượng production.** Một máy, một replica, bộ sinh tải cùng máy, catalog nhỏ. Các con số là bằng chứng tương đối và phát hiện lỗi, không phải kế hoạch năng lực.
-- **Đường ghi.** Checkout, Order, Payment cần tài khoản, Stripe và dữ liệu; chưa có kịch bản k6 end-to-end. Riêng Inventory Reserve đã đo cô lập
+  Riêng Search, catalog nhỏ che mất chi phí tăng theo số Product khớp; đo ở 1k–60k Product nằm trong [search-scale-benchmark.md](./search-scale-benchmark.md).
+- **Đường ghi từ bài k6 đọc.** Bài k6 ở trên không đo Checkout/Order/Payment; [baseline Node Checkout → PAID](checkout-payment-baseline-2026-10-24.md) là bài riêng với provider simulator và chưa chứng nhận production. Riêng Inventory Reserve đã đo cô lập
   (gọi thẳng như Order, không có Temporal phía trước) trong [baseline SKU nóng](./inventory-reserve-hot-sku-baseline-2026-10-19.md).
 - **Chaos trên stack đang chạy** (dừng container, ngắt mạng). Stack local dùng chung với người đang phát triển nên không thực hiện; thay bằng fault injection ở mức socket trong test (dưới đây).
 - **Overhead của mesh** (HBONE, waypoint): chưa có cluster ([mesh runtime contract §10](../mesh/runtime-contract.md)).
