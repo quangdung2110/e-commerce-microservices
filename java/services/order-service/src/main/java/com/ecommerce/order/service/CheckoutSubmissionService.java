@@ -15,6 +15,7 @@ import com.ecommerce.order.web.dto.CheckoutDtos.CheckoutOrderSubmissionRequest;
 import com.ecommerce.order.workflow.WorkflowNames;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -61,6 +62,11 @@ public class CheckoutSubmissionService {
     }
 
     public DeferredResult<ResponseEntity<Object>> submit(String idempotencyKey, CheckoutOrderSubmissionRequest request) {
+        return submit(idempotencyKey, request, false);
+    }
+
+    public DeferredResult<ResponseEntity<Object>> submit(String idempotencyKey, CheckoutOrderSubmissionRequest request,
+                                                          boolean respondAsync) {
         if (!request.checkoutToken().equalsIgnoreCase(idempotencyKey)) {
             throw ApiException.invalid("Idempotency-Key must equal checkout_token");
         }
@@ -89,6 +95,20 @@ public class CheckoutSubmissionService {
             enqueuer.dispatch(null, enqueuer.checkout(token.toString()));
             return true;
         });
+        if (respondAsync) {
+            ResponseEntity<Object> response = accepted(token);
+            if (!Boolean.TRUE.equals(created)) {
+                CheckpointRow checkpoint = submissions.checkpoint(token).orElseThrow();
+                response = switch (checkpoint.state()) {
+                    case "PREPARING" -> response;
+                    case "PAYMENT_READY" -> ready(checkpoint, HttpStatus.OK);
+                    default -> failure(checkpoint);
+                };
+            }
+            DeferredResult<ResponseEntity<Object>> immediate = new DeferredResult<>();
+            immediate.setResult(response);
+            return immediate;
+        }
         Duration wait = RequestCorrelation.effectiveTimeout(config.submitWait(), Duration.ofSeconds(1));
         return waiters.await(token, wait.isNegative() ? Duration.ZERO : wait, RequestCorrelation.current(),
                 submission -> switch (submission.state()) {
@@ -106,6 +126,40 @@ public class CheckoutSubmissionService {
         if (submission == null) {
             throw ApiException.notFound();
         }
+        return statusBody(submission);
+    }
+
+    public DeferredResult<ResponseEntity<Object>> status(String checkoutToken, Integer waitMs) {
+        UUID token = Ids.parseUuid(checkoutToken);
+        CheckpointRow submission = token == null ? null : submissions.checkpoint(token).orElse(null);
+        if (submission == null) {
+            throw ApiException.notFound();
+        }
+        if (waitMs == null || waitMs <= 0 || !"PREPARING".equals(submission.state())) {
+            DeferredResult<ResponseEntity<Object>> immediate = new DeferredResult<>();
+            immediate.setResult(statusResponse(submission));
+            return immediate;
+        }
+        // Leave room for response rendering below the Order submission-read mesh timeout.
+        Duration configured = Duration.ofMillis(Math.min(waitMs, 12_000));
+        Duration wait = RequestCorrelation.effectiveTimeout(configured, Duration.ofSeconds(1));
+        if (!wait.isPositive()) {
+            DeferredResult<ResponseEntity<Object>> immediate = new DeferredResult<>();
+            immediate.setResult(statusResponse(submission));
+            return immediate;
+        }
+        ResponseEntity<Object> preparing = statusResponse(submission);
+        return waiters.awaitStatus(token, wait, RequestCorrelation.current(), this::statusResponse, preparing);
+    }
+
+    private ResponseEntity<Object> statusResponse(CheckpointRow submission) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(statusBody(submission));
+    }
+
+    private ObjectNode statusBody(CheckpointRow submission) {
         ObjectNode body = json.object();
         body.put("checkout_token", submission.checkoutToken().toString());
         body.put("state", submission.state());
@@ -129,6 +183,20 @@ public class CheckoutSubmissionService {
         return ResponseEntity.status(status)
                 .header(HttpHeaders.LOCATION, "/internal/v1/checkout-order-submissions/" + submission.checkoutToken())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body);
+    }
+
+    private ResponseEntity<Object> accepted(UUID token) {
+        String location = "/internal/v1/checkout-order-submissions/" + token;
+        ObjectNode body = json.object();
+        body.put("checkout_token", token.toString());
+        body.put("state", "PREPARING");
+        body.put("status_url", location);
+        return ResponseEntity.accepted()
+                .header(HttpHeaders.LOCATION, location)
+                .header("Preference-Applied", "respond-async")
+                .cacheControl(CacheControl.noStore().cachePrivate())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body);
     }

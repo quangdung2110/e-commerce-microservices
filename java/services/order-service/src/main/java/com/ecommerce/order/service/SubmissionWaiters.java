@@ -79,19 +79,40 @@ public class SubmissionWaiters {
 
     public DeferredResult<ResponseEntity<Object>> await(UUID token, Duration checkpointBudget,
             RequestCorrelation correlation, Function<CheckpointRow, ResponseEntity<Object>> render) {
-        Duration responseBudget = checkpointBudget.plus(responseAllowance);
+        return awaitInternal(token, checkpointBudget, correlation, render, null);
+    }
+
+    /** Long-poll wait that returns {@code onTimeout} (200 PREPARING) instead of 503 when budget expires. */
+    public DeferredResult<ResponseEntity<Object>> awaitStatus(UUID token, Duration waitBudget,
+            RequestCorrelation correlation, Function<CheckpointRow, ResponseEntity<Object>> render,
+            ResponseEntity<Object> onTimeout) {
+        return awaitInternal(token, waitBudget, correlation, render, onTimeout);
+    }
+
+    private DeferredResult<ResponseEntity<Object>> awaitInternal(UUID token, Duration checkpointBudget,
+            RequestCorrelation correlation, Function<CheckpointRow, ResponseEntity<Object>> render,
+            ResponseEntity<Object> pending) {
+        Duration responseBudget = checkpointBudget.plus(pending == null ? responseAllowance : Duration.ofSeconds(1));
         if (correlation != null && correlation.remaining() != null
                 && correlation.remaining().compareTo(responseBudget) < 0) {
             responseBudget = correlation.remaining();
         }
         long responseMs = Math.max(1, responseBudget.toMillis());
         DeferredResult<ResponseEntity<Object>> result = new DeferredResult<>(responseMs);
-        if (closed.get() || !capacity.tryAcquire()) {
-            meters.counter("order.checkout.waiter.rejected").increment();
+        if (closed.get()) {
             result.setErrorResult(unavailable());
             return result;
         }
-        Waiter waiter = new Waiter(token, result, correlation, render);
+        if (!capacity.tryAcquire()) {
+            meters.counter("order.checkout.waiter.rejected").increment();
+            if (pending == null) {
+                result.setErrorResult(unavailable());
+            } else {
+                result.setResult(pending);
+            }
+            return result;
+        }
+        Waiter waiter = new Waiter(token, result, correlation, render, pending);
         waiting.compute(token, (key, entries) -> {
             Set<Waiter> next = entries == null ? ConcurrentHashMap.newKeySet() : entries;
             next.add(waiter);
@@ -99,24 +120,18 @@ public class SubmissionWaiters {
         });
         result.onCompletion(waiter::abandon);
         result.onError(error -> waiter.abandon());
-        result.onTimeout(() -> waiter.fail(waiter.phase.get() == 0 ? inProgress() : paymentUnavailable()));
+        result.onTimeout(waiter::expireResponse);
         try {
-            waiter.checkpointTimer = timers.schedule(() -> {
-                if (waiter.phase.compareAndSet(0, 2)) {
-                    try { waiter.result.setErrorResult(inProgress()); }
-                    finally { waiter.cleanup(); }
-                }
-            }, Math.max(0, checkpointBudget.toNanos()), TimeUnit.NANOSECONDS);
-            waiter.responseTimer = timers.schedule(
-                    () -> waiter.fail(waiter.phase.get() == 0 ? inProgress() : paymentUnavailable()),
-                    responseMs, TimeUnit.MILLISECONDS);
+            waiter.checkpointTimer = timers.schedule(waiter::expireCheckpoint,
+                    Math.max(0, checkpointBudget.toNanos()), TimeUnit.NANOSECONDS);
+            waiter.responseTimer = timers.schedule(waiter::expireResponse, responseMs, TimeUnit.MILLISECONDS);
             if (waiter.phase.get() == 2) {
                 waiter.cancelTimers();
             } else {
                 waiter.check(); // Closes the commit-before-registration race, including replay.
             }
         } catch (RejectedExecutionException shutdown) {
-            waiter.fail(inProgress());
+            waiter.expireResponse();
         }
         return result;
     }
@@ -159,6 +174,7 @@ public class SubmissionWaiters {
         private final DeferredResult<ResponseEntity<Object>> result;
         private final RequestCorrelation correlation;
         private final Function<CheckpointRow, ResponseEntity<Object>> render;
+        private final ResponseEntity<Object> pending;
         private final AtomicBoolean queued = new AtomicBoolean();
         private final AtomicBoolean cleaned = new AtomicBoolean();
         // 0: awaiting checkpoint, 1: building response, 2: completed/expired/disconnected.
@@ -167,11 +183,13 @@ public class SubmissionWaiters {
         private volatile ScheduledFuture<?> responseTimer;
 
         private Waiter(UUID token, DeferredResult<ResponseEntity<Object>> result, RequestCorrelation correlation,
-                       Function<CheckpointRow, ResponseEntity<Object>> render) {
+                       Function<CheckpointRow, ResponseEntity<Object>> render,
+                       ResponseEntity<Object> pending) {
             this.token = token;
             this.result = result;
             this.correlation = correlation;
             this.render = render;
+            this.pending = pending;
         }
 
         private void check() {
@@ -194,7 +212,7 @@ public class SubmissionWaiters {
                                 MDC.put("trace_id", correlation.traceId());
                             }
                         }
-                        CheckpointRow row = submissions.checkpoint(token).orElseThrow();
+                        CheckpointRow row = submissions.checkpoint(token).orElseThrow(ApiException::notFound);
                         if (!"PREPARING".equals(row.state()) && phase.compareAndSet(0, 1)) {
                             ScheduledFuture<?> checkpoint = checkpointTimer;
                             if (checkpoint != null) checkpoint.cancel(false);
@@ -218,6 +236,33 @@ public class SubmissionWaiters {
                 queued.set(false);
                 meters.counter("order.checkout.waiter.rejected").increment();
                 fail(unavailable());
+            }
+        }
+
+        private void expireCheckpoint() {
+            if (phase.compareAndSet(0, 2)) {
+                deliverTimeout(0);
+            }
+        }
+
+        private void expireResponse() {
+            int previous = phase.getAndSet(2);
+            if (previous != 2) {
+                deliverTimeout(previous);
+            }
+        }
+
+        private void deliverTimeout(int previous) {
+            try {
+                if (previous == 1) {
+                    result.setErrorResult(paymentUnavailable());
+                } else if (pending == null) {
+                    result.setErrorResult(inProgress());
+                } else {
+                    result.setResult(pending);
+                }
+            } finally {
+                cleanup();
             }
         }
 

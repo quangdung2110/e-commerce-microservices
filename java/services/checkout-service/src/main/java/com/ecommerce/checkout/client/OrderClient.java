@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -32,12 +33,15 @@ public class OrderClient {
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
+    private final boolean respondAsync;
 
     public OrderClient(WebClient.Builder builder, CheckoutProperties properties, ObjectMapper objectMapper,
-                        ClientTransports transports) {
+                        ClientTransports transports, @Value("${checkout.order-respond-async:true}") boolean respondAsync) {
         this.webClient = UpstreamHttp.build(builder, transports, "order", properties.endpoints().orderBaseUrl(),
-                Math.max(properties.bulkheads().orderPost(), properties.bulkheads().orderGet()));
+                Math.max(properties.bulkheads().orderPost(), properties.bulkheads().orderGet())
+                        + properties.bulkheads().orderWait());
         this.objectMapper = objectMapper;
+        this.respondAsync = respondAsync;
     }
 
     /**
@@ -51,11 +55,14 @@ public class OrderClient {
     public record Ready(String checkoutToken, String orderId, Payment payment) {
     }
 
-    /** Order's answer to POST: success ({@code created} for 201) or a terminal business rejection. */
-    public sealed interface PostResponse permits Created, Rejected {
+    /** Order's answer to POST: payment ready, durable acceptance, or a terminal business rejection. */
+    public sealed interface PostResponse permits Created, Accepted, Rejected {
     }
 
     public record Created(boolean created, Ready ready) implements PostResponse {
+    }
+
+    public record Accepted() implements PostResponse {
     }
 
     /** {@code 409}/{@code 422}: {@code problem} is Order's body, mapped by the caller. */
@@ -77,6 +84,9 @@ public class OrderClient {
                 .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
                 .header(UpstreamHttp.REQUEST_ID_HEADER, context.requestId())
                 .header("Idempotency-Key", token)
+                .headers(headers -> {
+                    if (respondAsync) headers.set("Prefer", "respond-async");
+                })
                 .bodyValue(payload)
                 .exchangeToMono(response -> {
                     int status = response.statusCode().value();
@@ -84,6 +94,17 @@ public class OrderClient {
                         return UpstreamHttp.readTree(response, objectMapper)
                                 .map(tree -> (PostResponse) new Created(status == HttpStatus.CREATED.value(),
                                         ready(tree, token)));
+                    }
+                    if (status == HttpStatus.ACCEPTED.value()) {
+                        return UpstreamHttp.readTree(response, objectMapper).map(tree -> {
+                            String responseToken = tree.path("checkout_token").asText("");
+                            String location = "/internal/v1/checkout-order-submissions/" + responseToken;
+                            if (!token.equalsIgnoreCase(responseToken) || !"PREPARING".equals(tree.path("state").asText(""))
+                                    || !location.equals(tree.path("status_url").asText(""))) {
+                                throw new ContractViolationException("order submission acceptance: invalid token, state or status_url");
+                            }
+                            return new Accepted();
+                        });
                     }
                     if (status == HttpStatus.CONFLICT.value() || status == HttpStatus.UNPROCESSABLE_ENTITY.value()) {
                         return UpstreamHttp.readTree(response, objectMapper)
@@ -95,8 +116,14 @@ public class OrderClient {
 
     /** {@code 404} means Order has no submission for the token: a result, not an error. */
     public Mono<Optional<Status>> get(String token, RequestContext context) {
+        return get(token, context, 0);
+    }
+
+    public Mono<Optional<Status>> get(String token, RequestContext context, int waitMs) {
         return webClient.get()
-                .uri("/internal/v1/checkout-order-submissions/{token}", token)
+                .uri(builder -> builder.path("/internal/v1/checkout-order-submissions/{token}")
+                        .queryParamIfPresent("wait_ms", waitMs > 0 ? Optional.of(waitMs) : Optional.empty())
+                        .build(token))
                 .accept(MediaType.APPLICATION_JSON)
                 .header(UpstreamHttp.REQUEST_ID_HEADER, context.requestId())
                 .exchangeToMono(response -> {

@@ -118,11 +118,11 @@ order:
   checkout:
     payment-window: 15m
     clock-skew-safety: 30s
-    # HTTP waits until PAYMENT_READY or this budget, then 503 retryable (mesh timeout 15s).
-    submit-wait: 12s
+    # HTTP waits briefly until PAYMENT_READY or this budget, then 503 SUBMISSION_IN_PROGRESS (clients poll/long-poll).
+    submit-wait: ${ORDER_CHECKOUT_SUBMIT_WAIT:12s}
     # ADR-027: per-replica HTTP waiters; one dedicated LISTEN session outside Hikari.
     waiter:
-      max-waiters: ${ORDER_SUBMISSION_MAX_WAITERS:512}
+      max-waiters: ${ORDER_SUBMISSION_MAX_WAITERS:1024}
       response-threads: ${ORDER_SUBMISSION_RESPONSE_THREADS:16}
       batch-size: 256
       recovery-interval: 1s

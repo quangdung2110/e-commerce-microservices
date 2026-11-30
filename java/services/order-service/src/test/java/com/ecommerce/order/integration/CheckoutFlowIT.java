@@ -19,6 +19,7 @@ import io.temporal.testing.WorkflowReplayer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.http.MediaType;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,8 +29,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 
 /** WF-ORDER-004/005/006/006a/009/011 end to end against PostgreSQL and in-memory Temporal. */
 class CheckoutFlowIT extends AbstractIntegrationTest {
@@ -38,6 +43,67 @@ class CheckoutFlowIT extends AbstractIntegrationTest {
     private CheckpointStore checkpoints;
     @Autowired
     private CheckoutSaga checkout;
+
+    @Test
+    void asyncSubmissionIsDurableAndLongPollsObserveBothCheckpoints() throws Exception {
+        String buyerId = user();
+        String token = UUID.randomUUID().toString();
+        var request = Fixtures.submission(token, buyerId, Fixtures.defaultLines(), 0, null);
+        String statusPath = "/internal/v1/checkout-order-submissions/" + token;
+        var reservationStarted = new CountDownLatch(1);
+        var releaseReservation = new CountDownLatch(1);
+        doAnswer(call -> {
+            reservationStarted.countDown();
+            assertThat(releaseReservation.await(10, TimeUnit.SECONDS)).isTrue();
+            return call.callRealMethod();
+        }).when(orderActivities).reserveInventory(anyLong());
+
+        long orderId;
+        try {
+            var submitAsync = MockMvcRequestBuilders.post("/internal/v1/checkout-order-submissions")
+                    .header("X-Service-Identity", "checkout-service")
+                    .header("Idempotency-Key", token).header("Prefer", "respond-async")
+                    .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request));
+            Response accepted = call(submitAsync);
+            assertThat(accepted.status()).isEqualTo(202);
+            assertThat(accepted.raw().getResponse().getHeader("Location")).isEqualTo(statusPath);
+            assertThat(accepted.body().path("status_url").asText()).isEqualTo(statusPath);
+            assertThat(accepted.body().has("payment")).isFalse();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM order_workflow_dispatches WHERE workflow_id = ?",
+                    Integer.class, WorkflowNames.checkout(token))).isEqualTo(1);
+            assertThat(call(submitAsync).status()).isEqualTo(202);
+            assertThat(reservationStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var statusGet = MockMvcRequestBuilders.get(statusPath).header("X-Service-Identity", "checkout-service");
+            Response pending = call(MockMvcRequestBuilders.get(statusPath)
+                    .param("wait_ms", "30").header("X-Service-Identity", "checkout-service"));
+            assertThat(pending.body().path("state").asText()).isEqualTo("PREPARING");
+
+            var waiting = mvc.perform(statusGet.param("wait_ms", "5000")).andReturn();
+            assertThat(waiting.getRequest().isAsyncStarted()).isTrue();
+            releaseReservation.countDown();
+            waiting.getAsyncResult(6_000);
+            var ready = mvc.perform(MockMvcRequestBuilders.asyncDispatch(waiting)).andReturn().getResponse();
+            var body = mapper.readTree(ready.getContentAsString());
+            assertThat(body.path("state").asText()).isEqualTo("PAYMENT_READY");
+            orderId = body.path("order_id").asLong();
+            assertThat(orderId).isPositive();
+            assertThat(call(submitAsync).status()).isEqualTo(200);
+        } finally {
+            releaseReservation.countDown();
+        }
+
+        String path = "/api/v1/orders/" + orderId;
+        assertThat(call(buyer(MockMvcRequestBuilders.get(path)
+                .param("wait_payment_status", "PAID").param("wait_ms", "5000"), user())).status()).isEqualTo(404);
+        var waitingForPaid = mvc.perform(buyer(MockMvcRequestBuilders.get(path)
+                .param("wait_payment_status", "PAID").param("wait_ms", "5000"), buyerId)).andReturn();
+        assertThat(waitingForPaid.getRequest().isAsyncStarted()).isTrue();
+        paymentSucceeded(orderId);
+        waitingForPaid.getAsyncResult(6_000);
+        var paid = mvc.perform(MockMvcRequestBuilders.asyncDispatch(waitingForPaid)).andReturn().getResponse();
+        assertThat(mapper.readTree(paid.getContentAsString()).path("payment_status").asText()).isEqualTo("PAID");
+    }
 
     @Test
     void completedEventUsesAttributesFromLegacyPurchaseSnapshotWhenLabelIsAbsent() throws Exception {

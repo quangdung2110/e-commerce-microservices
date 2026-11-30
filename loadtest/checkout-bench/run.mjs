@@ -14,6 +14,7 @@ const apiBase=process.env.BENCH_BASE_URL??'http://127.0.0.1:38088';
 const providerBase=process.env.BENCH_PROVIDER_URL??'http://127.0.0.1:38091';
 const count=Number(args.count??5),rate=Number(args.rate??0),profile=args.profile??'machine',timeoutMs=Number(args.timeout??180000);
 const concurrencyLimit=Number(args.concurrency??0),durationMs=Number(args.duration??0);
+const longPoll=args.longPoll==='true';
 if(!Number.isInteger(count)||count<1||count>100000||rate<0||!['machine','journey','submit'].includes(profile)||!Number.isInteger(concurrencyLimit)||concurrencyLimit<0||concurrencyLimit>count||durationMs<0||(durationMs&&!concurrencyLimit))throw Error('invalid workload');
 const offsetFile=path.join(generated,'cursor.json');
 const offset=Number(args.offset??(fs.existsSync(offsetFile)?JSON.parse(fs.readFileSync(offsetFile)).next:0));
@@ -34,7 +35,7 @@ const flushTimer=setInterval(flush,1000);
 flushTimer.unref();
 const loop=monitorEventLoopDelay({resolution:20});loop.enable();
 const config={runId,count,rate,profile,concurrencyLimit,durationMs,timedScope:profile==='submit'?'Submit -> client-visible Order PAID; Preview excluded':'Preview -> client-visible Order PAID',promotion:args.promotion??'none',timeoutMs,offset,startedAt:new Date().toISOString(),nodeVersion:process.version,provider:'isolated HTTP simulator through real Stripe SDK',generator:inContainer?'Linux container on direct Docker network; shared physical host':'host Node native fetch; shared host diagnostic',admissionImplemented:false,productionGatewayMiddleware:true,fixtureHash:createHash('sha256').update(JSON.stringify(fixtures)).digest('hex')};
-fs.writeFileSync(path.join(out,'config.json'),JSON.stringify(config,null,2));
+fs.writeFileSync(path.join(out,'config.json'),JSON.stringify({...config,longPoll},null,2));
 fs.copyFileSync(path.join(generated,'artifact-hashes.json'),path.join(out,'artifact-hashes.json'));
 fs.writeFileSync(path.join(out,'harness-hashes.json'),JSON.stringify(Object.fromEntries(fs.readdirSync(dir).filter(n=>n.endsWith('.mjs')).map(n=>[n,createHash('sha256').update(fs.readFileSync(path.join(dir,n))).digest('hex')])),null,2));
 fs.mkdirSync(path.join(out,'harness'));
@@ -63,7 +64,7 @@ async function actor(f,i,scheduledAt){const row={actor:i,index:f.index,userId:f.
     if(profile==='journey')await think(5000+(f.index*7919)%10001);
     row.submitAt=Date.now();if(profile==='submit'){row.startedAt=row.submitAt;row.deadline=row.submitAt+timeoutMs;}
     let ready=await http(row,'submit','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken});
-    ready=await recoverSubmission(ready,{expired:()=>Date.now()>=row.deadline,pause:retry=>sleep(Math.max(1,retry??2)*1000+i%251),read:()=>http(row,'submission_status','GET',`/api/v1/checkout/submissions/${row.checkoutToken}`),replay:()=>http(row,'submit_replay','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken})});
+    ready=await recoverSubmission(ready,{expired:()=>Date.now()>=row.deadline,pause:retry=>sleep(Math.max(1,retry??2)*1000+i%251),read:()=>http(row,'submission_status','GET',`/api/v1/checkout/submissions/${row.checkoutToken}${longPoll?'?wait_ms=4000':''}`),replay:()=>http(row,'submit_replay','POST','/api/v1/checkout/submit',{checkout_token:row.checkoutToken})});
     if(!ready.data?.order_id)throw Error('ready_timeout');
     row.readyAt=Date.now();row.orderId=String(ready.data.order_id);
     const secret=ready.data.payment?.client_secret;const pi=secret?.split('_secret_')[0];if(!pi?.startsWith('pi_'))throw Error('missing_payment_client_data');
@@ -74,7 +75,7 @@ async function actor(f,i,scheduledAt){const row={actor:i,index:f.index,userId:f.
       row.confirmationUnknown=true;
       if(row.deadline-Date.now()>1000){const fact=await http(row,'provider_retrieve','GET',`/v1/payment_intents/${pi}`,undefined,{provider:true});if(fact.data?.status==='succeeded')row.captureAt=fact.data.bench_captured_at_ms;}
     }else throw Error(`confirm_${confirmed.status}`);
-    while(Date.now()<row.deadline){const order=await http(row,'order_status','GET',`/api/v1/orders/${row.orderId}`);if(order.data?.payment_status==='PAID'){row.paidAt??=Date.now();if(order.data.order_status==='PROCESSING'){row.convergedAt=Date.now();break;}if(profile==='submit')break;}else if(order.data?.order_status==='CANCELLED')throw Error('order_cancelled');if(row.paidAt&&Date.now()-row.paidAt>15000)break;await sleep(2000+i%1001);}
+    while(Date.now()<row.deadline){const waitForPaid=longPoll&&!row.paidAt?'?wait_payment_status=PAID&wait_ms=8000':'';const order=await http(row,'order_status','GET',`/api/v1/orders/${row.orderId}${waitForPaid}`);if(order.data?.payment_status==='PAID'){row.paidAt??=Date.now();if(order.data.order_status==='PROCESSING'){row.convergedAt=Date.now();break;}if(profile==='submit')break;}else if(order.data?.order_status==='CANCELLED')throw Error('order_cancelled');if(row.paidAt&&Date.now()-row.paidAt>15000)break;await sleep(2000+i%1001);}
     if(!row.paidAt)throw Error('paid_timeout');row.outcome='paid';
   }catch(error){row.outcome=error.message;}
   finally{row.finishedAt=Date.now();if(args.failFast==='true'&&row.outcome!=='paid')stopInjection=true;delete row.deadline;delete row.checkoutToken;rows.push(row);sessionBuffer.push(JSON.stringify(row)+'\n');if(sessionBuffer.length>=1000)flush();}

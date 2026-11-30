@@ -74,6 +74,13 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/OrderId'
+        - name: wait_payment_status
+          in: query
+          schema: { type: string, enum: [PENDING, PAID, FAILED, REFUNDING, REFUNDED, REFUND_FAILED] }
+        - name: wait_ms
+          in: query
+          description: Wait for the requested payment state or a final order state, otherwise return current detail on timeout.
+          schema: { type: integer, minimum: 0, maximum: 20000, default: 0 }
       responses:
         '200':
           description: Denormalized immutable order snapshot and current lifecycle state.
@@ -85,6 +92,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/orders/{order_id}/events:
+    get:
+      tags: [Buyer Orders]
+      operationId: streamMyOrder
+      summary: Stream the initial order detail and a transition to PAID or a final order state
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/OrderId'
+        - name: wait_ms
+          in: query
+          schema: { type: integer, minimum: 1000, maximum: 20000, default: 20000 }
+      responses:
+        '200':
+          description: Each order event carries an OrderDetail JSON object. The stream closes after the transition or wait budget.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/orders/{order_id}/cancellation-requests:
     post:

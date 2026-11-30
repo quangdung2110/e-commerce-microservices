@@ -1,5 +1,13 @@
 # Isolated Checkout → PAID baseline
 
+## Checkout status polling
+
+Set `longPoll=true` to use the optional Checkout checkpoint wait (up to 4 s) and
+the buyer Order payment-status wait (up to 8 s) in the generator. The run records
+the setting in `config.json`. For A/B, reuse the same artifacts and resource
+limits, vary only one setting per pair, and compare requests per paid order and
+steady-window paid goodput along with latency.
+
 Scope/SLO: [workload](../../docs/performance/checkout-payment-10000-workload.md). This harness measures the current system; it does not implement admission control or change service budgets.
 
 Requirements: Docker Desktop with the repository's cached images and Maven/Go build dependencies, Node 24. Dedicated project `checkout-payment-bench`, networks, volumes and localhost ports 35432/38084/38085/38088/38091. No root `.env` or existing database is read. Existing Compose services are never stopped. Backends use an internal network; Gateway/provider and fixture access also use a private bridge for localhost access. The Payment test launcher accepts only the internal provider URL, and no real Stripe credentials are loaded. All identities and secrets are synthetic, in ignored `.generated/`.

@@ -9,6 +9,7 @@ import com.ecommerce.order.service.DeliveryConfirmationService;
 import com.ecommerce.order.service.OrderCommandService;
 import com.ecommerce.order.service.OrderQueryService;
 import com.ecommerce.order.service.OrderSearchService;
+import com.ecommerce.order.service.OrderStatusWaiters;
 import com.ecommerce.order.web.dto.CommandDtos;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.validation.Valid;
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,7 +27,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.DeferredResult;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -40,14 +45,16 @@ public class OrderController {
     private final OrderSearchService search;
     private final OrderCommandService commands;
     private final DeliveryConfirmationService deliveries;
+    private final OrderStatusWaiters orderWaiters;
     private final Json json;
 
     public OrderController(OrderQueryService queries, OrderSearchService search, OrderCommandService commands,
-                           DeliveryConfirmationService deliveries, Json json) {
+                           DeliveryConfirmationService deliveries, OrderStatusWaiters orderWaiters, Json json) {
         this.queries = queries;
         this.search = search;
         this.commands = commands;
         this.deliveries = deliveries;
+        this.orderWaiters = orderWaiters;
         this.json = json;
     }
 
@@ -71,8 +78,24 @@ public class OrderController {
     }
 
     @GetMapping("/api/v1/orders/{orderId}")
-    public ResponseEntity<ObjectNode> getMine(@PathVariable String orderId) {
-        return privateOk(queries.detail(orderId, Caller.current()));
+    public DeferredResult<ResponseEntity<ObjectNode>> getMine(
+            @PathVariable String orderId,
+            @RequestParam(name = "wait_payment_status", required = false) PaymentStatus waitPaymentStatus,
+            @RequestParam(name = "wait_ms", required = false) @Min(0) @Max(20000) Integer waitMs) {
+        Caller caller = Caller.current();
+        if (waitPaymentStatus == null || waitMs == null || waitMs <= 0) {
+            DeferredResult<ResponseEntity<ObjectNode>> immediate = new DeferredResult<>();
+            immediate.setResult(privateOk(queries.detail(orderId, caller)));
+            return immediate;
+        }
+        return orderWaiters.awaitDetail(orderId, caller, waitPaymentStatus, Duration.ofMillis(waitMs));
+    }
+
+    @GetMapping(path = "/api/v1/orders/{orderId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamMine(
+            @PathVariable String orderId,
+            @RequestParam(name = "wait_ms", defaultValue = "20000") @Min(1000) @Max(20000) int waitMs) {
+        return orderWaiters.streamEvents(orderId, Caller.current(), Duration.ofMillis(waitMs));
     }
 
     @GetMapping("/api/v1/orders/{orderId}/refund-case")

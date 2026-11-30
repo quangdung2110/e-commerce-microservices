@@ -126,7 +126,7 @@ public class SubmissionService {
             case PREVIEWED -> clock.millis() >= control.expiresAtMs()
                     ? Mono.error(gone(ProblemCode.CHECKOUT_EXPIRED))
                     : claimAndRun(control, userId, token, context);
-            case SUBMITTING, RETRYABLE -> inFlight(control, userId, token, context);
+            case SUBMITTING, RETRYABLE -> inFlight(control, userId, token, context, 0);
             case SUCCEEDED, CONFLICT, FAILED -> replayStored(userId, token, context);
         };
     }
@@ -218,6 +218,9 @@ public class SubmissionService {
                         response -> response instanceof OrderClient.Rejected)
                 .flatMap(result -> {
                     if (result.outcome() == Outcome.SUCCESS) {
+                        if (result.value() instanceof OrderClient.Accepted) {
+                            return toRetryable(attempt).thenReturn(PREPARING);
+                        }
                         return finalizeSuccess(attempt, ((OrderClient.Created) result.value()).ready(), true);
                     }
                     if (result.outcome() == Outcome.BUSINESS_REJECT) {
@@ -288,41 +291,46 @@ public class SubmissionService {
 
     // ------------------------------------------------------------------ status and recovery
 
-    public Mono<SubmissionOutcome> status(String userId, String token, RequestContext context) {
+    public Mono<SubmissionOutcome> status(String userId, String token, RequestContext context, int waitMs) {
         return lookup(userId, token).flatMap(found -> switch (found) {
             case Found.Absent absent -> Mono.<SubmissionOutcome>error(notFound(ProblemCode.CHECKOUT_NOT_FOUND));
             case Found.Finished finished -> replay(finished.result(), token, context);
-            case Found.Live live -> statusLive(live.control(), userId, token, context);
+            case Found.Live live -> statusLive(live.control(), userId, token, context, waitMs);
         });
     }
 
     private Mono<SubmissionOutcome> statusLive(SessionStore.Control control, String userId, String token,
-                                               RequestContext context) {
+                                               RequestContext context, int waitMs) {
         return switch (control.state()) {
             // The token was never submitted: there is nothing to recover.
             case PREVIEWED, SUPERSEDED -> Mono.error(notFound(ProblemCode.SUBMISSION_NOT_FOUND));
-            case SUBMITTING, RETRYABLE -> inFlight(control, userId, token, context);
+            case SUBMITTING, RETRYABLE -> inFlight(control, userId, token, context, waitMs);
             case SUCCEEDED, CONFLICT, FAILED -> replayStored(userId, token, context);
         };
     }
 
     /** WF-03: SUBMITTING inside the owner timeout is somebody's live attempt; otherwise run WF-04. */
     private Mono<SubmissionOutcome> inFlight(SessionStore.Control control, String userId, String token,
-                                             RequestContext context) {
+                                             RequestContext context, int waitMs) {
         long ownerTimeoutMs = properties.lifecycle().submitOwnerTimeout().toMillis();
         if (control.state() == SessionState.SUBMITTING
                 && clock.millis() - control.attemptStartMs() < ownerTimeoutMs) {
             metrics.recovery("still_preparing");
             return Mono.just(PREPARING);
         }
-        return recover(control, userId, token, context);
+        return recover(control, userId, token, context, waitMs);
     }
 
     /** WF-04: ask Order for the durable truth before deciding anything. */
     private Mono<SubmissionOutcome> recover(SessionStore.Control control, String userId, String token,
-                                            RequestContext context) {
-        return spans.in("checkout.recovery", guard.call(Dependency.ORDER_GET, context.deadline(),
-                        () -> orders.get(token, context), Optional::isEmpty)
+                                              RequestContext context, int waitMs) {
+        long available = Math.min(properties.timeouts().orderWait().toMillis(),
+                context.deadline().remaining().minus(properties.dependencyReserve()).toMillis());
+        // Order reserves up to one second for response rendering after the checkpoint wait.
+        int wait = (int) Math.max(0, Math.min(waitMs, available - 1_250));
+        Dependency dependency = wait > 0 ? Dependency.ORDER_WAIT : Dependency.ORDER_GET;
+        return spans.in("checkout.recovery", guard.call(dependency, context.deadline(),
+                        () -> wait > 0 ? orders.get(token, context, wait) : orders.get(token, context), Optional::isEmpty)
                 .flatMap(result -> {
                     if (!result.isUsable()) {
                         metrics.recovery("unknown");

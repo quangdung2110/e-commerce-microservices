@@ -67,6 +67,7 @@ checkout:
     promotion-options: 1000ms
     order-post: 13000ms
     order-get: 2000ms
+    order-wait: ${CHECKOUT_ORDER_WAIT_TIMEOUT:6500ms}
   bulkheads:
     cart: 10
     user: 10
@@ -76,6 +77,7 @@ checkout:
     promotion-options: 10
     order-post: 50
     order-get: 10
+    order-wait: ${CHECKOUT_ORDER_WAIT_BULKHEAD:64}
   circuit-breaker:
     sliding-window: 10s
     minimum-calls: 20

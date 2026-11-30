@@ -25,11 +25,12 @@ paths:
       summary: Create or replay one Order from a server-owned Checkout snapshot
       description: >-
         Idempotency-Key MUST equal checkout_token. Order starts or attaches workflow
-        order-checkout-{checkout_token}, persists the snapshot and allocation bridge,
-        then waits until Payment client data or a terminal pre-payment conflict is
-        durably checkpointed. Retry a timeout with the identical key and body.
+        order-checkout-{checkout_token} from a durable dispatch record. With
+        Prefer: respond-async, it returns 202 after accepting the snapshot and dispatch
+        in one transaction, or returns the outcome if a replay has already settled.
 
-        The wait is bounded (12 seconds by default). A submission that is still PREPARING
+        Without the preference, Order waits for the Payment checkpoint or a terminal
+        conflict for up to 12 seconds by default. A submission that is still PREPARING
         when it ends answers 503 SUBMISSION_IN_PROGRESS (retryable, Retry-After): Order has
         accepted the submission and keeps working, so the caller retries the identical key
         and body or reads the submission, and must not treat it as "not received".
@@ -44,12 +45,31 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/CheckoutIdempotencyKey'
+        - name: Prefer
+          in: header
+          schema: { type: string, const: respond-async }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CheckoutOrderSubmissionRequest' }
       responses:
+        '202':
+          description: Snapshot and dispatch are durable; follow Location for the current checkpoint.
+          headers:
+            Location: { $ref: '#/components/headers/CheckoutSubmissionLocation' }
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Preference-Applied:
+              schema: { type: string, const: respond-async }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkout_token, state, status_url]
+                properties:
+                  checkout_token: { type: string, format: uuid }
+                  state: { type: string, const: PREPARING }
+                  status_url: { type: string, pattern: '^/internal/v1/checkout-order-submissions/[0-9a-fA-F-]{36}$' }
         '201':
           description: First successful creation; initial Payment attempt is ready.
           headers:
@@ -97,6 +117,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/CheckoutToken'
+        - name: wait_ms
+          in: query
+          description: Optional checkpoint wait while PREPARING. Returns the last observed PREPARING state on timeout.
+          schema: { type: integer, minimum: 0, maximum: 12000, default: 0 }
       responses:
         '200':
           description: Current preparation state, including Payment data when ready.

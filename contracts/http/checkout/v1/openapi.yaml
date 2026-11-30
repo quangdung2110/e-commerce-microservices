@@ -166,6 +166,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/CheckoutToken'
+        - name: wait_ms
+          in: query
+          description: Optional checkpoint wait while Order is preparing. Returns 202 if preparation is still pending.
+          schema: { type: integer, minimum: 0, maximum: 4000, default: 0 }
       responses:
         '200':
           description: PAYMENT_READY terminal result.

@@ -38,6 +38,35 @@ class SubmitApiTest extends AbstractCheckoutTest {
     private SessionStore store;
 
     @Test
+    void durableAcceptanceIsHealthyAndLongPollRecoversWithoutResubmitting() {
+        String user = newUser();
+        String token = previewOk(user).path("checkout_token").asText();
+        String orderStatus = ORDER_PATH + "/" + token;
+        stubOrderPost(json(202, Fixtures.map("checkout_token", token, "state", "PREPARING",
+                "status_url", orderStatus)));
+
+        JsonNode pending = bodyOf(submit(user, token).expectStatus().isAccepted()
+                .expectHeader().valueEquals("Location", "/api/v1/checkout/submissions/" + token));
+        assertThat(ContractSchemas.validate("CheckoutSubmissionPending", pending)).isEmpty();
+        assertThat(pending.path("state").asText()).isEqualTo("PREPARING");
+        assertThat(posted(ORDER_PATH).get(0).getHeader("Prefer")).isEqualTo("respond-async");
+        assertThat(store.findControl(token).block().orElseThrow().state()).isEqualTo(SessionState.RETRYABLE);
+        assertThat(guard.breaker(Dependency.ORDER_POST).getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(1);
+        status(newUser(), token).expectStatus().isNotFound();
+        assertThat(orderGets()).isZero();
+
+        JsonNode ready = bodyOf(client.get().uri("/api/v1/checkout/submissions/{token}?wait_ms=4000", token)
+                .header("X-User-Id", user).exchange().expectStatus().isOk());
+        assertThat(ready.path("payment").path("client_secret").asText()).isEqualTo("secret-from-get");
+        assertThat(store.findControl(token).block().orElseThrow().state()).isEqualTo(SessionState.SUCCEEDED);
+        UPSTREAMS.verify(1, WireMock.getRequestedFor(WireMock.urlPathEqualTo(orderStatus))
+                .withQueryParam("wait_ms", WireMock.equalTo("4000")));
+        assertThat(guard.breaker(Dependency.ORDER_WAIT).getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(1);
+        assertThat(guard.breaker(Dependency.ORDER_GET).getMetrics().getNumberOfBufferedCalls()).isZero();
+        assertThat(orderPosts()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Submit claims, revalidates, calls Order once with the exact snapshot and answers 201 with fresh Payment data")
     void happyPath() throws Exception {
         String user = newUser();

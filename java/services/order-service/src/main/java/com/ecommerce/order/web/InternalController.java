@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.async.DeferredResult;
 
@@ -30,14 +31,15 @@ public class InternalController {
 
     @PostMapping("/internal/v1/checkout-order-submissions")
     public DeferredResult<ResponseEntity<Object>> submit(@RequestHeader("Idempotency-Key") String key,
+                                         @RequestHeader(value = "Prefer", required = false) String prefer,
                                          @Valid @RequestBody CheckoutOrderSubmissionRequest request) {
-        return submissions.submit(key, request);
+        return submissions.submit(key, request, "respond-async".equalsIgnoreCase(prefer));
     }
 
     @GetMapping("/internal/v1/checkout-order-submissions/{checkoutToken}")
-    public ResponseEntity<ObjectNode> submission(@PathVariable String checkoutToken) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate())
-                .body(submissions.status(checkoutToken));
+    public DeferredResult<ResponseEntity<Object>> submission(@PathVariable String checkoutToken,
+                                                             @RequestParam(name = "wait_ms", required = false) Integer waitMs) {
+        return submissions.status(checkoutToken, waitMs);
     }
 
     @GetMapping("/internal/v1/orders/{orderId}/financial-reconciliation-case")

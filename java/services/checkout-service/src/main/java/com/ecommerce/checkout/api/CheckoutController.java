@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -31,6 +32,7 @@ import reactor.core.publisher.Mono;
 @RestController
 public class CheckoutController {
 
+    public static final int MAX_STATUS_WAIT_MS = 4_000;
     private static final String STATUS_PATH = "/api/v1/checkout/submissions/";
 
     private final PreviewService preview;
@@ -94,10 +96,13 @@ public class CheckoutController {
     public Mono<ResponseEntity<Object>> status(
             @RequestHeader(value = "X-User-Id", required = false) String userHeader,
             @PathVariable("checkoutToken") String tokenPath,
+            @RequestParam(name = "wait_ms", defaultValue = "0") int waitMs,
             ServerWebExchange exchange) {
         String userId = user(userHeader);
         String token = pathToken(tokenPath);
-        return submissions.status(userId, token, context(exchange)).map(outcome -> respond(outcome, false, token));
+        int boundedWait = Math.clamp(waitMs, 0, MAX_STATUS_WAIT_MS);
+        return submissions.status(userId, token, context(exchange), boundedWait)
+                .map(outcome -> respond(outcome, false, token));
     }
 
     /**
