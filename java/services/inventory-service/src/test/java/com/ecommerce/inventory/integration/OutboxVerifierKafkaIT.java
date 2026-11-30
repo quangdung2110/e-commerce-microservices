@@ -37,6 +37,12 @@ class OutboxVerifierKafkaIT extends AbstractIntegrationTest {
         return p;
     }
 
+    private Properties compressed(String codec) {
+        Properties p = properties();
+        p.put("compression.type", codec);
+        return p;
+    }
+
     private OutboxVerifier worker(SimpleMeterRegistry registry) throws Exception {
         var env = new StandardEnvironment();
         env.getPropertySources().addFirst(new MapPropertySource("fixture",Map.of("spring.kafka.bootstrap-servers",BROKER)));
@@ -83,7 +89,7 @@ class OutboxVerifierKafkaIT extends AbstractIntegrationTest {
         try (Admin admin=Admin.create(properties())) {
             admin.createTopics(VerificationStore.TOPICS.stream().map(t -> new NewTopic(t,4,(short)1)).toList()).all().get();
         }
-        try (var producer=new KafkaProducer<String,String>(properties())) { produce(producer,1,count); }
+        try (var producer=new KafkaProducer<String,String>(compressed("lz4"))) { produce(producer,1,count); }
         var meters=new SimpleMeterRegistry();
         String walStart=jdbc.queryForObject("SELECT pg_current_wal_insert_lsn()::text",String.class);
         long commitsBefore=jdbc.queryForObject("SELECT xact_commit FROM pg_stat_database WHERE datname=current_database()",Long.class);
@@ -109,7 +115,7 @@ class OutboxVerifierKafkaIT extends AbstractIntegrationTest {
         OutboxVerifier second=worker(secondMeters);
         try {
             second.start();
-            try (var producer=new KafkaProducer<String,String>(properties())) { produce(producer,count+1,count+1000); }
+            try (var producer=new KafkaProducer<String,String>(compressed("snappy"))) { produce(producer,count+1,count+1000); }
             await(count+1000,120);
             assertThat(secondMeters.get("inventory_outbox_verifier_records_total").counter().count()).isEqualTo(1000);
             exerciseRecovery(count+1000);

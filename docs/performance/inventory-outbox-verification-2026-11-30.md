@@ -89,3 +89,13 @@ hoàn tất và không bảo đảm Kafka giữ record mãi. Consumer vẫn ph�
 
 Lệnh vận hành, xử lý lịch sử mất và giới hạn rebuild được mô tả trong
 [runbook](../observability/runbook.md#inventory-outbox-verification-and-replay).
+
+
+## Kiểm chứng dependency ngày 01/12/2026
+
+Image scan trên PR phát hiện các phiên bản codec kéo theo Kafka client còn cũ. Inventory được ghim
+`at.yawk.lz4:lz4-java:1.11.4` và `org.xerial.snappy:snappy-java:1.1.10.9`, đồng bộ với các service Kafka khác.
+Chạy lại `verify_incremental_outbox.py --suite` đạt 98/98 test: fixture 5.000 record bootstrap dùng LZ4,
+1.000 record bổ sung sau restart dùng Snappy; các kịch bản replay và mất lịch sử vẫn qua.
+Số liệu một triệu event ở trên thuộc lượt đo ngày 30/11 với compression mặc định; không chạy lại benchmark
+một triệu event trong bản cập nhật dependency này. Runner hiện tại dùng LZ4/Snappy để kiểm tra tương thích codec.
