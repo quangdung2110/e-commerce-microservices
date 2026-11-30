@@ -40,6 +40,7 @@ x-kafka-passwords:
   product-service: &kafka-pw-product ${KAFKA_PRODUCT_SERVICE_PASSWORD:-product-service-local-dev}
   promotion-service: &kafka-pw-promotion ${KAFKA_PROMOTION_SERVICE_PASSWORD:-promotion-service-local-dev}
   review-service: &kafka-pw-review ${KAFKA_REVIEW_SERVICE_PASSWORD:-review-service-local-dev}
+  inventory-service: &kafka-pw-inventory ${KAFKA_INVENTORY_SERVICE_PASSWORD:-inventory-service-local-dev}
   search-service: &kafka-pw-search ${KAFKA_SEARCH_SERVICE_PASSWORD:-search-service-local-dev}
   kafka-connect: &kafka-pw-connect ${KAFKA_CONNECT_PASSWORD:-kafka-connect-local-dev}
   debezium-product: &kafka-pw-debezium-product ${KAFKA_DEBEZIUM_PRODUCT_PASSWORD:-debezium-product-local-dev}
@@ -222,6 +223,7 @@ services:
       SCRAM_PASSWORD_PROMOTION_SERVICE: *kafka-pw-promotion
       SCRAM_PASSWORD_REVIEW_SERVICE: *kafka-pw-review
       SCRAM_PASSWORD_SEARCH_SERVICE: *kafka-pw-search
+      SCRAM_PASSWORD_INVENTORY_SERVICE: *kafka-pw-inventory
       SCRAM_PASSWORD_KAFKA_CONNECT: *kafka-pw-connect
       SCRAM_PASSWORD_DEBEZIUM_PRODUCT: *kafka-pw-debezium-product
       SCRAM_PASSWORD_DEBEZIUM_PROMOTION: *kafka-pw-debezium-promotion
@@ -922,8 +924,10 @@ services:
         condition: service_healthy
       postgres-init:
         condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     environment:
-      <<: *java-observability
+      <<: [*java-observability, *kafka-sasl-java]
       SERVER_PORT: 8080
       DB_URL: jdbc:postgresql://postgres:5432/inventory_service
       DB_USERNAME: inventory_service
@@ -931,6 +935,10 @@ services:
       # Manual fail-closed switch (docs/inventory/operations.md §1, ADR-027).
       INVENTORY_WRITE_FREEZE: "false"
       WORKERS_ENABLED: "true"
+      INVENTORY_OUTBOX_VERIFIER_ENABLED: "true"
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_SASL_USERNAME: inventory-service
+      KAFKA_SASL_PASSWORD: *kafka-pw-inventory
       JAVA_OPTS: "-Xms256m -Xmx768m -XX:+UseG1GC"
     ports:
       - "127.0.0.1:8094:8080"

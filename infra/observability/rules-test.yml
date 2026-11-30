@@ -506,4 +506,60 @@ tests:
           owner: backend
         exp_annotations:
           summary: Inventory Kafka verification is more than one day behind
-          description: Run the bounded verifier before Kafka retention expires. Replay only after auditing missing events.
+          description: Restore the incremental verifier before Kafka retention expires. Replay only after the verifier has caught up and recovery is coordinated.
+
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_verifier_enabled{application="inventory-service"}
+      values: 1x10
+    - series: inventory_outbox_verifier_success_age_seconds{application="inventory-service"}
+      values: 120x10
+    alert_rule_test:
+    - eval_time: 3m
+      alertname: OutboxVerifierUnavailable
+      exp_alerts:
+      - exp_labels: {severity: warning, owner: backend}
+        exp_annotations:
+          summary: Inventory incremental verifier is disabled or stalled
+          description: Restore the verifier; preserve unverified source events and database checkpoints.
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_verifier_failed{application="inventory-service"}
+      values: 1x10
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: OutboxVerifierFailed
+      exp_alerts:
+      - exp_labels: {severity: critical, owner: backend}
+        exp_annotations:
+          summary: Inventory verification stopped on an unsafe condition
+          description: Inspect verifier logs for conflicts, lost offsets, topic identity changes or database errors. Never reset checkpoints to latest.
+
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_verifier_bootstrap_gaps{application="inventory-service"}
+      values: 1x15
+    - series: inventory_outbox_oldest_unverified_seconds{application="inventory-service"}
+      values: 100x15
+    alert_rule_test:
+    - eval_time: 11m
+      alertname: OutboxVerifierBootstrapHistoryMissing
+      exp_alerts:
+      - exp_labels: {severity: warning, owner: backend}
+        exp_annotations:
+          summary: Inventory bootstrap began after Kafka history had expired
+          description: Unverified source rows remain protected. Audit unresolved events and coordinate replay; do not fabricate delivery evidence.
+  - interval: 1m
+    input_series:
+    - series: inventory_outbox_verifier_lag_records{instance="leader"}
+      values: 100001x15
+    - series: inventory_outbox_verifier_lag_records{instance="standby"}
+      values: 0x15
+    alert_rule_test:
+    - eval_time: 11m
+      alertname: OutboxVerifierFallingBehind
+      exp_alerts:
+      - exp_labels: {severity: warning, owner: backend}
+        exp_annotations:
+          summary: Inventory verifier has a sustained large Kafka backlog
+          description: Check verification throughput and retention runway; scale resources before history expires.

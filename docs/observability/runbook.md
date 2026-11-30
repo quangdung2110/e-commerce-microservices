@@ -254,18 +254,45 @@ Các snapshot session hết hạn và job đã hoàn thành vẫn được clean
 
 Migration V3 thêm `export_retention.kafka_verified_sequence`. Các row còn giữ sau rollout bắt đầu ở trạng thái
 chưa kiểm chứng. Lịch sử đã purge được biểu diễn bởi retention floor cũ và không thể khôi phục chỉ bằng migration.
-Chạy verifier định kỳ trước cửa sổ retention 30 ngày. `OutboxVerificationLag` cảnh báo khi prefix chưa kiểm chứng đã cũ hơn một ngày. Khi chưa có bằng chứng, cleanup giữ row lại.
+Verifier chạy liên tục trong Inventory khi `INVENTORY_OUTBOX_VERIFIER_ENABLED=true` (Compose và manifest
+local đã bật). Nó có thread riêng, không chặn scheduler nghiệp vụ và không phụ thuộc `WORKERS_ENABLED`.
+Migration V6 thêm checkpoint theo topic/partition, bằng chứng gọn cho event nằm sau một khoảng thiếu và trạng
+thái verifier. Chỉ `published_event` và heartbeat nằm trong publication; không thêm các bảng kiểm chứng vào CDC.
 
-Tool `scripts/ops/InventoryOutboxRecovery.java` dùng JDK source launcher trong image Debezium đang chạy.
-Cung cấp file properties Kafka và env file ở thư mục bảo mật ngoài repository. Role PostgreSQL cần SELECT trên
-published_event và SELECT/UPDATE trên export_retention. Principal Kafka cần Read/Describe các topic Inventory.
-Chỉ replay cần thêm Write. Giữ TLS/SASL tương ứng với môi trường.
+Một owner UUID giữ lease PostgreSQL 30 giây, token tăng khi takeover. Owner tự assign mọi partition của hai topic
+Inventory, các replica còn lại là standby; không dùng Kafka consumer-group rebalance. Mỗi transaction kiểm chứng
+khóa lease và kiểm tra token trước khi ghi. Mạng Kafka chạy ngoài transaction. Checkpoint lưu **offset tiếp theo**,
+định danh cluster/topic và bằng chứng được commit cùng watermark. Offset Kafka không phải event sequence.
 
-Env file gồm `OUTBOX_JDBC_URL`, `OUTBOX_DB_USER`, `OUTBOX_DB_PASSWORD`, `OUTBOX_KAFKA_PROPERTIES`.
-Trong container local, URL là `jdbc:postgresql://postgres:5432/inventory_service` và đường dẫn properties có thể là
-`/run/recovery/kafka.properties`. File properties chứa bootstrap.servers và authentication của operator.
+Bootstrap bắt đầu từ earliest offset còn giữ và lưu tiến độ sau từng batch. Restart seek checkpoint đã commit,
+không quét lại từ đầu. Consumer poll tối đa 500 record, fetch budget 8 MiB; source payload mỗi transaction tối đa
+16 MiB. Kafka có thể trả record lớn hơn fetch budget; batch quá giới hạn bị từ chối, không bị tự bỏ qua.
+Watermark đi qua các source row đã commit theo thứ tự, không yêu cầu mọi số nguyên sequence tồn tại. Bằng chứng
+sau một khoảng thiếu được giữ; khi khoảng thiếu được xác minh, watermark tiến và bằng chứng đã gộp được xóa.
 
-Chọn prefix đã commit từ watermark hiện tại, tối đa 10.000 row và 16 MiB payload mỗi batch. Giảm mốc cuối nếu batch vượt dung lượng này.
+Cấu hình Kafka mặc định dùng `KAFKA_BROKERS` và `SPRING_KAFKA_SECURITY_PROTOCOL` (hoặc `SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL`),
+`SPRING_KAFKA_PROPERTIES_SASL_MECHANISM`, `SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG`. TLS/SASL bổ sung
+có thể đặt trong Java properties được mount qua `INVENTORY_OUTBOX_VERIFIER_KAFKA_PROPERTIES` (ưu tiên hơn env).
+Principal `inventory-service` chỉ có Read/Describe hai topic và Describe cluster, không có Write hay quyền group.
+Sau cập nhật ACL phải chạy lại kafka-init/kafka-topics-init. Credentials của verifier và Kafka init phải khớp nhau.
+
+Giám sát `inventory_outbox_verifier_enabled`, `inventory_outbox_verifier_success_age_seconds`,
+`inventory_outbox_verifier_failed`, `inventory_outbox_verifier_lag_records`,
+`inventory_outbox_verifier_bootstrap_gaps`, `inventory_outbox_verifier_records_total`, cùng tuổi event chưa xác minh.
+`OutboxVerifierUnavailable` báo disabled/stale, `OutboxVerifierFailed` báo lỗi chặn kiểm chứng,
+`OutboxVerifierBootstrapHistoryMissing` báo bootstrap thiếu lịch sử, `OutboxVerifierFallingBehind` báo backlog lớn.
+Phạm vi source lúc bootstrap được lưu cố định; sau khi watermark vượt phạm vi này, record mới không bật lại cảnh báo
+thiếu lịch sử cũ. `history_resets` và `last_history_reset_at` giữ dấu vết các lần operator xác nhận mất lịch sử.
+`OutboxVerificationLag` vẫn cảnh báo source prefix chưa kiểm chứng quá một ngày. Các điều kiện tuổi và relay an toàn
+của cleanup vẫn áp dụng; thiếu bằng chứng không được suy ra là đã giao chỉ vì slot đang hoạt động.
+
+Tool `scripts/ops/InventoryOutboxRecovery.java` chạy bằng JDK source launcher trong image Debezium.
+Env file bảo mật ngoài repository gồm `OUTBOX_JDBC_URL`, `OUTBOX_DB_USER`, `OUTBOX_DB_PASSWORD`,
+`OUTBOX_KAFKA_PROPERTIES`. Properties Kafka chứa bootstrap.servers và TLS/SASL của operator. Principal chỉ audit
+cần SELECT database; replay cần Read/Describe topic, Describe cluster và Write hai topic Inventory. Tool không tự
+cập nhật watermark: consumer kiểm chứng độc lập là nơi xác minh và tăng mốc này.
+
+Chọn `THROUGH_SEQUENCE` đã commit, phạm vi sau watermark tối đa 10.000 row và 16 MiB payload.
 
 ```sql
 SELECT max(sequence) FROM (
@@ -275,7 +302,7 @@ SELECT max(sequence) FROM (
 ) batch;
 ```
 
-Thay thư mục và mốc 1234 bằng các giá trị vừa xác định.
+Ví dụ (thay đường dẫn bảo mật và sequence phù hợp):
 
 ```bash
 docker run --rm --network ecommerce-network \
@@ -287,21 +314,48 @@ docker run --rm --network ecommerce-network \
   /ops/InventoryOutboxRecovery.java audit 1234
 ```
 
-- `audit` chỉ đọc và báo số event thiếu.
-- `verify` đối chiếu đủ mọi row trong prefix ở Kafka rồi commit watermark dưới row lock.
-- `replay` gửi phần thiếu theo sequence với key, payload và headers gốc. Producer dùng acks=all và idempotence,
-  sau đó consumer đọc lại trước khi commit watermark. Kafka timestamp là thời điểm gửi mới để event cũ không bị loại
-  ngay bởi topic retention. Thời gian nghiệp vụ trong payload giữ nguyên.
+- `audit 1234` tra source và bằng chứng trong database, không quét lịch sử Kafka; số chưa có bằng chứng chưa
+  chắc là mất delivery, có thể verifier đang chậm.
+- `verify 1234` chờ tối đa 120 giây để verifier đưa watermark đến mốc yêu cầu. Timeout không làm giả bằng chứng.
+- `replay 1234 --coordinated-recovery` chỉ gửi source chưa có bằng chứng. Trước khi gửi, tool yêu cầu verifier
+  khỏe trong 30 giây gần nhất, định danh topic khớp và checkpoint đã bắt kịp end offsets chụp lúc kiểm tra.
+  Không quét lịch sử Kafka. Sau broker ACK, chờ consumer kiểm chứng xác minh và nâng watermark.
 
-Trước replay, freeze nguồn tạo event và pause connector liên quan. Ghi nhận checkpoint của consumer nghiệp vụ,
-phối hợp retry/inbox/dedup của Order và revision guard của Search. Delivery ở Kafka chưa chứng minh nghiệp vụ đã áp
- dụng thành công. Crash sau gửi nhưng trước commit watermark có thể gây gửi trùng khi retry. Consumer vẫn phải
-chống áp dụng hai lần theo event identity. Tool chỉ có phạm vi Inventory và không sửa stock, command, ledger, slot
-hay Connect offsets.
+Trước replay, freeze nguồn tạo event và pause connector, ghi nhận checkpoint consumer nghiệp vụ, phối hợp
+inbox/dedup của Order và revision guard của Search. Flag `--coordinated-recovery` xác nhận operator đã làm các bước
+đó; tool không tự quản lý connector hay kiểm tra mọi producer khác đã dừng. Gửi theo source sequence không đảm bảo
+thứ tự toàn cục giữa partition hoặc phục hồi thứ tự so với event đã xử lý. Giữ nguyên ID, key, payload, headers;
+producer dùng acks=all/idempotence và Kafka timestamp mới, thời gian nghiệp vụ trong payload giữ nguyên.
+Crash có thể gây gửi trùng; không được bỏ dedup của consumer.
 
-Chạy batch kế tiếp cho tới hết khoảng thiếu. Resume connector, xác nhận slot tiến và consumer xử lý xong rồi mở lại
-ghi. Nếu còn event thiếu hoặc payload/header xung đột, watermark không tiến. Tool dừng khi scan quá 10 phút hoặc
-topic retention tiến trong lúc scan để operator thử lại batch nhỏ hơn.
+Nếu checkpoint bị retention vượt qua, log bị truncate hoặc định danh topic đổi, verifier **dừng**, không auto reset
+latest. Để phục hồi phần source chưa được xác minh:
+
+1. Freeze nguồn ghi/pause connector và dừng mọi verifier instance (`INVENTORY_OUTBOX_VERIFIER_ENABLED=false`,
+   rollout lại hoặc dừng process); chờ lease hết hạn hoặc được graceful shutdown giải phóng.
+2. Ghi lại checkpoint, watermark, evidence và phạm vi lịch sử mất để điều tra. Chạy tool cùng cấu hình ở trên với
+   `resume-after-history-loss --acknowledge-history-loss`. Role cần SELECT/UPDATE worker_lease,
+   SELECT/INSERT/DELETE checkpoint và UPDATE verification_status. Tool từ chối nếu lease vẫn còn hiệu lực.
+3. Lệnh này thay checkpoint bằng earliest offsets hiện còn giữ, tăng fencing token và ghi nhận thao tác.
+   Nó **không đổi evidence hay watermark**, không tự nhận các event đã mất là được giao.
+4. Bật verifier lại, để nó kiểm chứng phần Kafka còn giữ đến khi bắt kịp. Audit source chưa có bằng chứng rồi replay
+   theo batch có giới hạn. Giữ đủ dung lượng database trong thời gian này.
+5. Resume connector, kiểm tra consumer nghiệp vụ và slot tiến bình thường rồi mở lại nguồn ghi.
+
+Bằng chứng nghĩa là event đã từng được quan sát đúng trên Kafka; không cam kết Kafka còn giữ nó mãi hoặc Order/Search
+đã hoàn tất nghiệp vụ. Nếu topic bị mất/recreate và cần khôi phục cả event đã từng giao để rebuild consumer, phải chọn
+phạm vi rebuild riêng từ source/archive còn giữ và checkpoint nghiệp vụ. Không dùng watermark giao nhận để kết luận
+consumer đã xử lý xong. Source đã purge không thể phục hồi từ các bảng kiểm chứng gọn.
+
+Chạy fixture thật (Docker, JDK 21, Maven; không đụng stack đang chạy):
+
+```bash
+python scripts/ops/tests/verify_incremental_outbox.py
+python scripts/ops/tests/verify_incremental_outbox.py --million
+```
+
+Kết quả benchmark được ghi ở `java/services/inventory-service/target/outbox-verification-benchmark.json`.
+Drill sáu connector ở cuối phần này cần build jar Inventory từ code hiện tại trước khi chạy.
 
 Kubernetes chạy tool từ pod operator có quyền mạng, credentials và classpath tương đương. Metric mới của Connect
 chỉ mở cho Prometheus. Compose bật cdc-monitor cùng Prometheus. Khi bật Payment profile, thêm payment vào
@@ -312,8 +366,7 @@ Thứ tự rollout là áp dụng role/ownership PostgreSQL, chạy migration c�
 bằng artifact mới. Sau đó rollout infra và observability, kiểm tra helper table trong publication và các metric
 `pg_replication_slots_custom_unsafe`, `cdc_connector_running`, `cdc_filesystem_available_bytes`.
 Trên Compose, chạy lại `observability-init` để tạo thêm file discovery cdc.json. Trên Kubernetes, init container
-Prometheus tạo hai target riêng cho REST monitor và filesystem monitor. Chạy audit/verify cho prefix hiện còn giữ
-trước khi dựa vào cleanup định kỳ.
+Prometheus tạo hai target riêng cho REST monitor và filesystem monitor. Xác nhận verifier bắt kịp prefix hiện còn giữ trước khi dựa vào cleanup định kỳ.
 
 Drill độc lập được chạy bằng `python scripts/ops/tests/verify_outbox_relay.py`. Script tạo network/container riêng,
 dùng sáu slot và consumer Kafka thật rồi tự dọn fixture. Order/Search runtime và thông lượng nghiệp vụ đồng thời

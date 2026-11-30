@@ -78,3 +78,7 @@ debezium-review       topic   Write   t.review.events __debezium-heartbeat.revie
 # Chỉ đọc metadata, offset và lag; không đọc message.
 kafka-exporter        topic   Describe   *
 kafka-exporter        group   Describe   *
+
+# Inventory verifier manually assigns partitions; no consumer-group or Write grant.
+inventory-service     topic   Read,Describe   t.inventory.order.events.v1 t.inventory.stock.events.v1
+inventory-service     cluster Describe kafka-cluster
