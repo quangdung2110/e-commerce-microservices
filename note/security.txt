@@ -1,0 +1,153 @@
+1. Có thể giả danh service bằng header
+
+Nhiều service chỉ đối chiếu X-Service-Identity với allowlist, nên caller có thể khai tên của service khác để vượt qua bước kiểm tra quyền theo route
+
+Ví dụ: Checkout muốn làm việc chỉ Order mới được phép làm.
+
+Checkout gửi yêu cầu tới Inventory:
+POST /internal/inventory/v1/reservations
+X-Service-Identity: checkout-service
+[nội dung yêu cầu giữ hàng]
+
+Inventory đọc header và kiểm tra:
+“Route giữ hàng chỉ cho order-service. Request khai là checkout-service → từ chối 403.”
+
+Đến đây hành vi đúng.
+
+Nhưng nếu Checkout bị chiếm quyền, attacker có thể sửa request thành:
+POST /internal/inventory/v1/reservations
+X-Service-Identity: order-service
+[nội dung yêu cầu giữ hàng giống hệt]
+
+Request vẫn xuất phát từ Checkout. Chỉ dòng header được đổi thành order-service.
+
+Inventory hiện kiểm tra:
+“Header ghi order-service, tên này nằm trong danh sách được phép → cho qua bước kiểm tra quyền caller.”
+
+Inventory chưa có bằng chứng để biết người đang gọi thực chất là Checkout.
+
+
+
+
+Cách giải quyết của hệ thống
+
+1. Mỗi service có danh tính riêng bằng ServiceAccount
+Trong Kubernetes, chúng ta tạo các ServiceAccount riêng:
+Pod của Checkout  → ServiceAccount checkout-service
+Pod của Order     → ServiceAccount order-service
+Pod của Inventory → ServiceAccount inventory-service
+
+Cấu hình của Pod Checkout sẽ có:
+serviceAccountName: checkout-service
+
+Mesh dựa vào ServiceAccount này để xác định danh tính workload. Trên Kubernetes, Istio sử dụng ServiceAccount làm nền tảng cho danh tính service
+
+
+2. Mesh cấp chứng chỉ đúng cho danh tính đó
+Istio dùng chứng chỉ và khóa riêng tương ứng để thiết lập mTLS, xác minh danh tính hai bên và mã hóa kết nối.
+
+
+3. Phân quyền theo danh tính thật và route
+Có chứng chỉ hợp lệ mới chỉ xác định được caller là ai, vẫn cần quy định caller làm được những gì
+Policy của mesh (AuthorizationPolicy): quyết định danh tính đã xác thực được gọi API nào, bằng method nào.
+Policy của mesh được khai báo bằng file YAML của Istio, rồi triển khai vào Kubernetes
+
+Khi policy được triển khai vào Kubernetes, istiod đọc cấu hình và phân phối cho các thành phần thực thi. Với kiến trúc ambient của bạn, waypoint kiểm tra quyền theo HTTP path/method; ztunnel đảm nhiệm lớp kết nối và policy L4.
+
+
+
+
+
+
+
+
+2. Waypoint
+Waypoint là một ứng dụng proxy L7 dựa trên Envoy, chạy trong các Pod riêng. Nó có thể được triển khai, nâng cấp và tăng số replica độc lập với service nghiệp vụ
+Một waypoint có thể phục vụ nhiều service cùng chung ranh giới bảo mật. Vì vậy, bạn không cần đặt một proxy riêng cạnh từng Pod ứng dụng như cách dùng sidecar
+
+Waypoint kiểm tra request, chọn Pod đích khi gọi qua Service, rồi chuyển tiếp qua một kết nối bảo mật khác tới phía còn lại. Request không được phép sẽ bị chặn trước khi tới ứng dụng
+Điểm cần nhớ: waypoint bảo vệ phía đích. Khi A gọi B, request được kiểm tra theo policy của B tại waypoint phục vụ B.
+
+Waypoint nằm trực tiếp trên đường xử lý request giữa các service nên sẽ tiêu thụ RAM/CPU (Mỗi request dùng một phần CPU để kiểm tra policy và chuyển tiếp, còn các kết nối và bộ đệm chiếm RAM)
+Chính vì thế nếu nhiều service sử dụng chung waypoint, chúng cũng dùng chung năng lực xử lý của cụm proxy đó
+
+
+
+
+
+
+
+3. ztunnel
+ztunnel là proxy mạng L4 của Istio ambient. Nó chạy trên mỗi node Kubernetes và làm ba việc cho các Pod tham gia mesh:
+
+1. Chuyển traffic. Khi một Pod gửi request, ztunnel tiếp nhận traffic và chuyển đến đích theo cấu hình. Nếu service đích dùng waypoint, ztunnel gửi traffic tới waypoint.
+2. Bảo vệ kết nối bằng mTLS. ztunnel dùng chứng chỉ để xác thực danh tính của bên kết nối và mã hóa dữ liệu trên đường truyền.
+3. Kiểm tra quyền kết nối. Trước khi đưa traffic vào Pod đích, ztunnel áp dụng policy L4 để quyết định bên đang kết nối có được phép vào hay không.
+
+
+Lấy đúng ví dụ Prometheus đọc metrics của Inventory:
+Prometheus → ztunnel phía gửi → waypoint → ztunnel phía nhận → Inventory
+ztunnel phía gửi đưa traffic của Prometheus tới waypoint qua kết nối bảo mật. Waypoint kiểm tra Prometheus có được gọi GET /actuator/prometheus hay không. Nếu được phép, waypoint mở kết nối chuyển tiếp, và ztunnel phía Inventory cho kết nối đó đi vào vì policy L4 của bạn cho phép danh tính ecommerce-waypoint.
+
+Nếu một kết nối thực sự đi thẳng từ Prometheus tới Inventory, ztunnel phía Inventory là nơi chặn nó. Danh tính Prometheus có thể hợp lệ, nhưng policy L4 chỉ cấp quyền kết nối trực tiếp cho waypoint.
+
+Tóm lại: Istio Ambient trả lời câu hỏi: "Danh tính nào (workload/service account) được phép thực hiện hành động gì (HTTP GET/POST) trên dịch vụ nào?" (Kiểm soát bảo mật và ứng dụng)
+
+
+
+
+
+
+
+
+
+4. Tại sao cần tới 2 lớp bảo vệ
+Cần cả hai vì có hai cách khác nhau để gọi sai quyền. Một cách là đi đúng đường nhưng gọi sai API. Cách kia là tìm đường vào thẳng service để bỏ qua kiểm tra API.
+
+Prometheus làm gì?	                                                                Lớp nào chặn?
+Đi qua waypoint rồi yêu cầu gọi API nghiệp vụ của Inventory	                        Waypoint chặn request. Nó thấy Prometheus chỉ có quyền đọc metrics.
+Mở kết nối thẳng tới Inventory, bỏ qua waypoint	                                    ztunnel phía Inventory chặn kết nối. Policy L4 chỉ cho danh tính ecommerce-waypoint kết nối vào Pod.
+
+Điểm quan trọng là khi waypoint chuyển tiếp, ztunnel phía Inventory thấy bên kết nối là waypoint. Với policy L4 hiện tại, một request đọc metrics và một request nghiệp vụ nếu đều được waypoint chuyển tiếp sẽ qua cùng một kiểm tra L4. Vì vậy, waypoint phải kiểm tra API nào được phép trước khi chuyển tiếp.
+Ở chiều ngược lại, waypoint chỉ kiểm tra được request tới nó. Chính policy L4 ở ztunnel phía nhận đóng đường đi vòng.
+
+
+Ý nghĩa:
+Một Pod có thể mở cửa cho một nhóm service cụ thể. ztunnel kiểm tra từng kết nối dựa trên danh tính đã xác thực của bên gọi và cổng mà bên đó muốn vào.
++ Với gateway-auth, Traefik và Prometheus đều được cấp quyền kết nối trực tiếp vào cổng 8080.
++ Với Inventory, policy L4 chỉ cấp quyền kết nối trực tiếp cho ecommerce-waypoint. Checkout, Order và Prometheus vẫn có thể gọi các API mà họ được cấp quyền. Waypoint kiểm tra danh tính và quyền của từng bên gọi, rồi dùng danh tính của chính waypoint để mở kết nối chuyển tiếp tới Inventory.
+
+
+- Prometheus → waypoint. Waypoint thấy danh tính Prometheus và dùng danh tính đó để kiểm tra quyền gọi API.
+- Waypoint → Inventory. ztunnel phía Inventory thấy danh tính ecommerce-waypoint và dùng danh tính đó để kiểm tra quyền kết nối vào Pod.
+Bên gọi ban đầu vẫn là Prometheus. Danh tính mà mỗi lớp nhìn thấy phụ thuộc vào ai mở kết nối ở chặng đó.
+
+
+
+
+
+
+
+
+
+
+
+4. NetworkPolicy
+NetworkPolicy kiểm soát đường kết nối giữa các pod theo pod, namespace, IP và cổng
+Nghĩa là phạm vi kiểm soát tổng quát hơn so với Istio có thể kiểm soát chi tiết tới từng API dựa trên danh tính service
+
+
+
+
+
+
+
+
+5. Kiểm soát kết nối ra ngoài
+Theo khuyến nghị của Istio, kết hợp cổng egress với NetworkPolicy để buộc lưu lượng đi qua đường được kiểm soát. Trong Istio Ambient, một waypoint có thể đảm nhiệm vai trò cổng egress chung cho nhiều service
++ NetworkPolicy chặn pod ứng dụng đi thẳng ra Internet và cấp quyền kết nối ra ngoài cho pod của cổng egress.
++ Istio tại cổng egress áp dụng AuthorizationPolicy để quyết định service nào được gọi đích bên ngoài nào.
+
+Ví dụ, Checkout thử hai cách gọi Stripe.
+- Đi qua cổng egress → Istio nhận ra Checkout không có quyền gọi Stripe → chặn.
+- Đi thẳng tới Stripe để tránh cổng → NetworkPolicy không cho pod Checkout mở kết nối đó → chặn.

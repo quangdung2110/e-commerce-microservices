@@ -1,0 +1,277 @@
+1. Thay pollling mỗi 100ms bằng DeferredResult
+Vấn đề hiện tại: Order đã giao việc tạo đơn cho saga chạy nền, nhưng vẫn giữ một HTTP request thread để chờ saga và liên tục hỏi database “xong chưa?” của Checkout Service. Khi saga chậm, số request đang chờ và lượng query tăng lên
+
+Luồng hiện tại diễn ra như sau:
+1. Checkout gửi yêu cầu submit sang Order.
+2. Order lưu submission với trạng thái PREPARING, đồng thời lưu yêu cầu khởi chạy workflow.
+3. Saga chạy nền: tạo Order, giữ Inventory/Promotion, khởi tạo Payment rồi đánh dấu PAYMENT_READY.
+4. Trong lúc saga làm việc, request HTTP ban đầu chạy vòng lặp:
+   Đọc trạng thái submission từ DB
+       ├─ Đã ready hoặc thất bại → trả kết quả
+       ├─ Hết ngân sách chờ → trả 503 SUBMISSION_IN_PROGRESS
+       └─ Còn PREPARING → ngủ 100 ms → đọc DB tiếp
+
+
+
+Lý do tạo vấn đề này là: Checkout cần lấy thông tin thanh toán từ Order để trả cho frontend ngay trong lần submit đó
+Ví dụ, bạn bấm “Đặt hàng” cho giỏ hàng 500.000 đồng. Lúc Order vừa tiếp nhận yêu cầu:
+- Chưa chắc giữ được hàng.
+- Chưa chắc giữ được khuyến mãi đã tính.
+- Chưa tạo xong giao dịch thanh toán và client_secret để frontend mở giao diện thanh toán.
+Saga phải thực hiện các bước đó. Khi chúng thành công, Order đánh dấu PAYMENT_READY; lúc này Checkout mới có đủ dữ liệu để trả cho frontend và cho bạn thanh toán.
+Nếu Order trả ngay “đã tiếp nhận yêu cầu”, Checkout chỉ biết công việc đã được nhận. Nó chưa thể trả ngay thông tin thanh toán, nên frontend phải hiện “đang chuẩn bị đơn hàng” rồi lấy kết quả sau.
+
+
+Chính vì thế tạo ra chi phí:
+Liên tục đọc lại dữ liệu chưa thay đổi. Mỗi request tự poll khoảng 10 lần/giây. Ví dụ, nếu có 50 submit cùng đang chờ, riêng việc kiểm tra trạng thái có thể tạo khoảng 500 SELECT/giây
+Khi Inventory hoặc Payment chậm, request ở lại vòng chờ lâu hơn, tạo thêm query. Nếu DB cũng bắt đầu chậm, những query này còn tranh tài nguyên với chính saga đang cần DB để hoàn tất đơn hàng.
+
+
+
+
+Ý tưởng thay đổi
+Order giữ request HTTP mở để trả thông tin thanh toán, nhưng trả thread về pool trong lúc saga chạy. Khi saga đạt PAYMENT_READY, một tín hiệu sẽ kích hoạt việc hoàn tất response cho Checkout
+Frontend             Checkout                 Order                  Saga
+   │                     │                       │                      │
+   ├── Bấm Đặt hàng ────>│                       │                      │
+   │                     ├── Submit ────────────>│                      │
+   │                     │                       ├── Lưu submission     │
+   │                     │                       ├── Khởi chạy saga ───>│
+   │                     │                       ├── Đăng ký chờ        ├─ Tạo đơn
+   │                     │                       └── Trả thread về pool ├─ Giữ hàng
+   │                     │                                              ├─ Giữ khuyến mãi
+   │                     │       HTTP request vẫn mở                    ├─ Tạo Payment
+   │                     │                                              │
+   │                     │                       │<── Báo ready ─────────┤
+   │                     │                       ├── Lấy dữ liệu Payment │
+   │                     │<── Trả kết quả ────────┤                      │
+   │<── Mở thanh toán ───┤                                              │
+   │                                                                    ├─ Chờ thanh toán
+
+
+Cụ thể có sáu bước:
+1. Checkout gửi submit sang Order. Vẫn dùng checkout_token và snapshot như hiện tại.
+2. Order lưu submission và yêu cầu khởi chạy saga trong cùng transaction. Khi commit thành công, yêu cầu đã được tiếp nhận bền vững.
+3. Order đăng ký một đối tượng chờ kết quả theo token, dùng DeferredResult. Controller trả đối tượng này cho Spring; thread xử lý request được giải phóng, còn kết nối HTTP vẫn mở. Đối tượng chờ lưu trong bộ nhớ, không cần một thread riêng ngủ cho mỗi request.
+4. Saga chạy bình thường. Khi chuẩn bị xong, nó ghi PAYMENT_READY vào DB. Sau khi transaction commit thành công, hệ thống thông báo rằng token này đã có kết quả. Các nhánh thất bại cũng phải phát thông báo tương ứng.
+5. Bộ xử lý thông báo tìm những request đang chờ token đó. Nó đọc trạng thái đã commit; nếu ready thì lấy thông tin Payment và hoàn tất DeferredResult. Bước lấy Payment chạy trên executor phù hợp để một Payment chậm không chặn việc xử lý thông báo khác.
+6. Spring gửi response cho Checkout, rồi Checkout trả kết quả cho frontend. Saga tiếp tục chờ kết quả thanh toán.
+
+
+
+
+
+Giải thích chi tiết bước 3:
+Với DeferredResult, Order tạo một đối tượng đại diện cho kết quả sẽ được cung cấp sau, rồi đăng ký nó theo checkout_token.
+Ví dụ trong bộ nhớ của Order:
+Danh sách request đang chờ
+
+Token A → DeferredResult của request A
+Token B → DeferredResult của request B
+Token C → DeferredResult của request C
+
+
+
+
+Giải thích chi tiết bước 5:
+Saga cập nhật PAYMENT_READY và commit transaction thành công.
+Thông báo chứa token A được chuyển đến các Order instance đang lắng nghe.
+Instance nào có DeferredResult đang chờ token A thì giao việc đọc trạng thái DB, lấy thông tin Payment và tạo response cho executor.
+Executor gọi deferredResult.setResult(response).
+Spring điều phối một worker thread để gửi response về Checkout qua request HTTP ban đầu vẫn đang mở.
+
+Có hai phần công việc: chuẩn bị kết quả trên executor, rồi Spring gửi response trên thread của container; không nhất thiết cùng một thread.
+Nếu request đã hết hạn hoặc kết nối đã mất, kết quả vẫn nằm trong DB để Checkout tra cứu lại.
+
+Thread vẫn được dùng khi có công việc cần chạy. Khác biệt là trong khoảng saga đang giữ hàng, khuyến mãi và khởi tạo Payment, Order không dành riêng một worker thread chỉ để ngủ rồi hỏi DB liên tục.
+
+Không bắt buộc phải tự tạo hai thread pool riêng.
+
+Executor chuẩn bị kết quả:
+Đọc trạng thái DB → gọi Payment lấy dữ liệu → tạo response
+Bước gọi Payment có thể chậm. Giao việc này cho executor giúp thread nhận thông báo tiếp tục nhận sự kiện của những đơn khác.
+Khi đã có kết quả, executor gọi:
+deferredResult.setResult(response);
+Lệnh này báo cho Spring rằng “đã có kết quả”, chứ chưa trực tiếp ghi toàn bộ response ra kết nối HTTP.
+Sau đó Spring đưa request trở lại Tomcat, để thread của container tiếp tục các bước xử lý response: chuyển dữ liệu thành JSON, áp dụng header, xử lý lỗi nếu có và gửi về Checkout. Đây là cách Spring MVC quản lý vòng đời request async.
+
+
+
+
+
+
+
+2. Cải tiến cho Order Service
+
+Vấn đề: Order dispatcher ban đầu là một thread phải chờ lần lượt từng lời gọi Temporal và từng lần ghi kết quả xuống DB. Khi yêu cầu đến nhanh hơn tốc độ xử lý, hàng đợi tăng lên và đơn hàng chờ lâu trước khi workflow được khởi động
+
+Outbox là nơi lưu bền những việc cần gửi sang Temporal. Dispatcher lấy các bản ghi đó, gửi yêu cầu khởi động workflow hoặc gửi message, rồi cập nhật kết quả vào DB.
+“ACK” trong benchmark nghĩa là đã hoàn tất khâu gửi và ghi nhận kết quả. Workflow có thể vẫn đang chờ thực hiện các bước Inventory, Promotion hoặc Payment.
+
+1. Baseline: một thread làm mọi việc tuần tự
+Cách xử lý ban đầu có thể hình dung như sau:
+Gửi start A → chờ Temporal → ghi ACK A → commit
+Gửi start B → chờ Temporal → ghi ACK B → commit
+Gửi start C → ...
+Một start mất trung bình khoảng 14 ms gọi Temporal + 4 ms ghi ACK. Chỉ tính hai bước này:
+1.000 ms / 18 ms ≈ 55 start/giây
+
+Tải đưa vào	      Hành vi baseline
+50 start/s	      Theo kịp tải, p95 khoảng 129 ms
+70 start/s	      Bắt đầu tích hàng đợi, p95 khoảng 3,33 giây
+100 start/s	      Chỉ xử lý khoảng 55/s; sau 15 giây còn 667 bản ghi chưa ACK, p95 khoảng 11,07 giây
+
+Một yêu cầu phải chờ nhiều giây vì còn hàng trăm yêu cầu đứng trước, dù bản thân RPC chỉ mất vài chục mili giây
+
+
+
+
+Cải tiến 1: ADR-028: gửi nhiều start sang Temporal đồng thời và gom kết quả để ghi ACK xuống DB theo luôn
+
+Coordinator là một thread điều phối bên trong Order serviceNó chịu trách nhiệm:
+1. Lấy và claim các bản ghi từ outbox trong DB.
+2. Phân việc cho tám worker.
+3. Thu kết quả khi worker hoàn thành.
+4. Gom kết quả và ghi ACK xuống DB.
+5. Gia hạn lease cho những bản ghi chưa xử lý xong.
+
+Cấu trúc có thể hình dung như sau:
+Một instance Order service
+│
+├── Coordinator: lấy việc, phân việc, quản lý kết quả
+│
+└── Pool 8 worker
+    ├── Worker 1: gọi Temporal
+    ├── Worker 2: gọi Temporal
+    ├── ...
+    └── Worker 8: gọi Temporal
+
+Coordinator và các worker đều chạy trong cùng tiến trình Order service. Nếu chạy nhiều instance Order, mỗi instance có coordinator và pool worker riêng.
+
+
+Vai trò được tách như sau:
+Thành phần	         Công việc
+Coordinator	         Claim bản ghi, phân việc, thu kết quả, ghi ACK và gia hạn lease
+Tám worker RPC	      Gọi Temporal để khởi động workflow, trả kết quả về coordinator
+
+Nói đơn giản hơn: Coordinator gom 1 batch các yêu cầu, rồi phân dần cho 8 worker xử lý song song
++ Mỗi worker xử lý một yêu cầu tại một thời điểm
++ Worker nào xong trước thì nhận yêu cầu tiếp theo trong batch
++ Coordinator thu kết quả và gom lại để ghi ACK xuống DB
++ Ở cải tiến đầu tiên, xử lý hết batch hiện tại rồi mới lấy batch tiếp theo
+
+Các worker chỉ gọi Temporal; chúng không giữ transaction hoặc JDBC connection trong lúc chờ RPC. Nhờ vậy, việc tăng số RPC đồng thời không đồng thời chiếm thêm connection DB suốt thời gian chờ mạng.
+Ở đây, “worker” là thread gửi RPC trong dispatcher. Temporal nhận start xong thì thread có thể nhận việc khác; nó không phải đợi workflow thực hiện xong các bước mua hàng
+
+Gửi nhanh hơn rồi thì phải giảm chi phí ghi ACK: Nếu tám worker gửi nhanh nhưng coordinator vẫn ghi từng kết quả bằng một transaction riêng, DB có thể trở thành điểm nghẽn tiếp theo
+
+Bản ghi được bảo vệ ra sao khi xử lý song song?
++ Khi claim: coordinator nhận quyền xử lý bản ghi trong một khoảng thời gian, ví dụ 30 giây. Instance khác chưa được claim lại khi lease còn hợp lệ. Coordinator gia hạn nếu việc chưa xong.
++ Khi worker hoàn thành: coordinator ghi ACK, và DB kiểm tra bản ghi vẫn thuộc đúng instance, đúng lượt claim. Nếu quyền đã chuyển sang lượt khác, DB từ chối kết quả cũ.
+
+
+
+Cải tiến 2: ADR-029: xử lý nhiều message song song, giống như start đã xử lý song song ở cải tiến đầu
+
+Trước hết, dispatcher có hai loại việc:
+- Start: yêu cầu Temporal khởi động workflow.
+- Message: gửi thông tin vào workflow, ví dụ kết quả thanh toán PAYMENT_RESULT
+
+Payment đã xử lý thanh toán thành công, Order cần gửi các message vào workflow để báo kết quả
+Cụ thể: Gửi message để workflow biết có việc mới xảy ra và tiếp tục bước xử lý phù hợp
+
+Ví dụ:
+1. Dispatcher gửi start để bắt đầu quy trình
+Workflow thực hiện các bước chuẩn bị:
+Chuẩn bị đơn → Giữ tồn kho → Giữ ưu đãi → Khởi tạo thanh toán → Chờ kết quả thanh toán
+2. Sau đó, Payment báo thanh toán thành công
+Order nhận kết quả này và lưu một message vào outbox:
+Loại: PAYMENT_RESULT
+Đơn hàng: A
+Kết quả: SUCCESS
+3. Dispatcher chuyển message đến workflow của đơn A
+Coordinator giao cho một worker gửi message sang Temporal. Workflow A nhận được thông tin: “Đơn này đã thanh toán thành công.”
+4. Workflow tiếp tục xử lý
+Sau khi kiểm tra và áp dụng kết quả thanh toán, workflow chuyển sang:
+Chốt tồn kho đã giữ → Xác nhận sử dụng ưu đãi → Hoàn tất bước xử lý sau thanh toán
+
+
+Nhìn vào luồng trên, chúng ta có thể sẽ thắc mắc: tại sao sau khi payment báo thanh toán thành công, order lại phải nhận kết quả rồi lưu message vào outbox rồi lại tiếp tục sử dụng coordinator giao cho 1 worker gửi message này sang Temporal,
+tại sao phải tốn công sức như vậy trong khi payment báo thanh toán thành công thì chúng ta có thể thông báo cho Temporal luôn ?
+
+Lý do:
+1. Order cần kiểm tra kết quả Payment trước
+Trong dự án, Payment phát sự kiện qua Kafka. Order nhận sự kiện và kiểm tra:
+- Giao dịch có thuộc đúng đơn hàng và lần thanh toán không?
+- Số tiền, tiền tệ có khớp không?
+- Sự kiện có bị trùng hoặc cũ không?
+Sau đó Order mới quyết định gửi thông tin nào vào workflow. Vì vậy, bước Order nhận kết quả còn có trách nhiệm nghiệp vụ.
+
+
+
+Tuy nhiên, chúng ta có thể thiết kế: consumer Kafka có thể gọi Temporal trực tiếp và chỉ ACK Kafka sau khi Temporal xác nhận. Khi lỗi thì Kafka gửi lại; phía workflow phải xử lý trùng an toàn
+Luồng sẽ là:
+Payment thanh toán thành công
+        ↓
+Phát sự kiện qua Kafka
+        ↓
+Một Kafka consumer nhận sự kiện
+        ↓
+Gửi signal đến đúng workflow trong Temporal
+        ↓
+Workflow xử lý kết quả thanh toán và chạy bước tiếp theo
+
+Để luồng này phục hồi được khi lỗi, consumer chỉ ACK Kafka sau khi Temporal xác nhận đã nhận signal, đồng thời workflow phải khử trùng vì cùng sự kiện có thể được gửi lại.
+
+
+
+
+Cải tiến 3: ADR-030: không chờ hết việc của batch cũ mới lấy thêm việc từ DB
+
+Giả sử coordinator lấy 50 việc rồi phân dần cho tám worker.
+Đến một lúc:
+49 việc đã hoàn thành và được ACK
+1 việc vẫn đang chờ Temporal trả lời
+Lúc này có thể xảy ra:
+Worker 1: đang chờ RPC chậm
+Worker 2–8: rảnh
+
+DB: vẫn còn nhiều việc đang chờ
+Coordinator: chưa lấy lượt tiếp vì lượt cũ chưa xong
+Như vậy, một RPC chậm có thể khiến bảy worker còn lại không có việc, dù DB vẫn còn backlog.
+
+
+Cải tiến:
+Coordinator được phép lấy thêm việc trong lúc RPC cũ vẫn chạy:
+Worker 1: tiếp tục chờ RPC chậm
+Worker 2: xử lý việc mới
+Worker 3: xử lý việc mới
+...
+Worker 8: xử lý việc mới
+Worker nào xong thì tiếp tục được phân việc. Công việc mới không còn phải chờ RPC cuối của lượt trước.
+
+Cải tiến đạt kết quả tốt, đặc biệt khi một vài RPC bị chậm. Cải tiến đã giải quyết đúng vấn đề: tận dụng các worker còn rảnh để xử lý tiếp công việc.
+Trong thử nghiệm có 1% RPC chậm thêm 1–3 giây:
+Chỉ số	                        Trước	               Sau
+Thông lượng	                     54 thao tác/s	      207 thao tác/s
+Mức sử dụng tám RPC slot	      31,9%	               92,1%
+p99 ở tải 160 thao tác/s	      56,1 giây	         750 ms
+Backlog cuối cửa sổ đo	         2.298	               63
+
+Điểm đáng giá là vẫn chỉ dùng tám worker, nhưng thông lượng tăng khoảng 3,8 lần trong tình huống có RPC chậm. Việc cải thiện đến từ cách phân phối công việc hiệu quả hơn.
+Khi RPC hoạt động bình thường, thông lượng tăng khoảng 6,4%. Vì vậy, lợi ích nổi bật của bước này là giữ hệ thống hoạt động ổn định khi xuất hiện một số yêu cầu chậm, giúp chúng ít kéo theo các yêu cầu khác.
+
+
+
+
+3. Tối ưu Lua Script
+Triệu chứng: Với 1000 request claim đồng thời, kết quả luôn đúng (100 người thắng) nhưng rất chậm: p50 khoảng 7 giây, khoảng 70 request/giây. Cùng lúc đó Redis GET cho 1000 request chỉ mất 0,3 giây. Tức Redis không chậm. Chậm nằm ở bước chạy script Lua
+Lý do: Spring Data Redis chạy bên trong JVM của promotion-service. Trước khi gửi lệnh sang Redis, kiểm tra xem file script có bị sửa không
+Luồng của mỗi request là:
+   Thread xin cái khóa chung của JVM (các thread khác phải đợi).
+   Thread stat file để xem có bị sửa không (bước này chậm, vì file nằm trên Docker bind mount).
+   Thread nhả khóa rồi mới gửi lệnh sang Redis.
+Chỗ nghẽn nằm ở bước 1 và 2: 1000 thread xếp hàng qua một khóa chung, mỗi thread giữ khóa khoảng 12 ms để làm I/O. Redis thì gần như rảnh suốt thời gian đó
+
+Hệ quả: 1000 thread muốn chạy script cùng lúc phải xếp hàng từng thread một để thực hiện lần stat file đó, rồi mới gửi lệnh sang Redis. Redis xử lý Lua vốn đã tuần tự, nhưng mỗi lệnh chỉ mất vài micro giây. Ở đây hàng đợi nằm phía ứng dụng, và mỗi người trong hàng tốn khoảng 12 ms (12,7 giây chia cho 1000). Nên tổng thời gian tăng tuyến tính theo số request đồng thời.
+Cách sửa: Đọc nội dung script đúng một lần lúc khởi động, rồi tạo script từ chuỗi. Script từ chuỗi không có bước kiểm tra “file bị sửa”, nên không còn lần I/O nào trong khối khóa

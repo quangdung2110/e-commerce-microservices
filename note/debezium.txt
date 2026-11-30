@@ -1,0 +1,103 @@
+Vấn đề
+
+Khi Debezium gửi event sang Kafka bị chậm kéo dài, PostgreSQL có thể phải giữ ngày càng nhiều WAL và cuối cùng bị đầy đĩa
+Luồng dẫn đến vấn đề đó:
+1. Inventory ghi dữ liệu và event vào PostgreSQL
+2. Debezium đọc thay đổi từ WAL, đưa record vào hàng chờ trong RAM
+3. Nếu tốc độ gửi sang Kafka thấp hơn tốc độ phát sinh thay đổi, hàng chờ đầy dần
+4. Khi hàng chờ đầy, Debezium phải chậm đọc lại. PostgreSQL vẫn nhận các giao dịch mới và phải giữ WAL cũ để Debezium đọc bù sau
+
+Ví dụ Inventory ghi nhận SKU-01 hết hàng. Debezium đọc thay đổi tương ứng từ PostgreSQL và tạo một record, tức một gói dữ liệu mô tả sự kiện đó
+Record này được đặt vào một cấu trúc dữ liệu trong RAM, gọi là queue — hàng chờ. Bạn có thể hình dung nó như danh sách các gói đang chờ gửi:
+[Event 1] [Event 2] [Event 3] → lấy theo lô → gửi sang Kafka
+Kafka Connect lấy record ra khỏi queue để xử lý và gửi đi
+Mỗi record chiếm một lượng RAM. Vì vậy, cả số lượng record lẫn kích thước của từng record đều ảnh hưởng đến bộ nhớ mà queue sử dụng
+
+
+
+1. Giới hạn dung lượng hàng chờ trong RAM
+Cấu hình các connector:
++ Kafka Connect lấy tối đa 2.048 record mỗi batch
++ Queue chứa tối đa 8.192 record
++ Queue có thêm giới hạn 16 MiB theo cách Debezium tính dung lượng record
+
+Khi một trong hai giới hạn của queue bị chạm, Debezium phải chờ queue có chỗ mới đưa thêm record vào. Event càng lớn thì queue càng sớm chạm giới hạn byte. Điều này giúp kiểm soát bộ nhớ khi kích thước event tăng
+
+
+
+2. Giới hạn lượng WAL mà replication slot được phép giữ
+
+2.1 WAL — cuốn nhật ký, được lưu trên đĩa
+Khi ứng dụng thay đổi dữ liệu, PostgreSQL ghi thông tin cần thiết vào WAL. Nhật ký này giúp PostgreSQL phục hồi dữ liệu khi gặp sự cố. Debezium cũng dựa vào WAL để biết dữ liệu đã thay đổi như thế nào.
+2.2 Replication slot — dấu trang của Debezium
+Slot lưu thông tin về mốc WAL còn cần đọc tiếp từ một vị trí. Nhờ slot, PostgreSQL biết phải giữ lại phần nhật ký cần thiết để Debezium có thể tiếp tục xử lý, kể cả sau khi connector bị ngắt kết nối.
+Khi Debezium xử lý và xác nhận tiến độ, vị trí WAL mà slot còn cần có thể tiến lên. Những đoạn cũ hơn có thể được PostgreSQL dọn hoặc tái sử dụng khi đủ điều kiện.
+
+Khâu gửi từ Kafka Connect sang Kafka bị chậm có thể khiến Debezium tụt lại và PostgreSQL phải giữ WAL lâu hơn. Nếu consumer như Search đọc Kafka chậm, backlog thường tích lại trong Kafka
+
+Có vài mốc mà chúng ta cần phân biệt
++ confirmed_flush_lsn — tiến độ mà consumer đã xác nhận với PostgreSQL.
++ restart_lsn — vị trí WAL cũ nhất PostgreSQL vẫn có thể cần giữ để tiếp tục giải mã
+
+Lưu ý: đọc được record và xử lý hoàn tất record là 2 quá trình khác nhau
+Quy trình xảy ra như sau:
++ Debezium đọc thay đổi từ PostgreSQL.
++ Đưa record vào queue trong RAM.
++ Kafka Connect lấy record ra, áp dụng các phép biến đổi đã cấu hình.
++ Producer gửi record sang Kafka, Kafka xác nhận nhận thành công.
++ Kafka Connect ghi nhận tiến độ xử lý, rồi Debezium có thể xác nhận tiến độ tương ứng với PostgreSQL. Việc ghi nhận này thường diễn ra theo đợt.
+Nếu Connect dừng khi record mới nằm trong queue, dữ liệu tạm trong RAM có thể mất. PostgreSQL giữ WAL cần thiết để Debezium có thể đọc và gửi lại phần chưa hoàn tất đó.
+
+Vì vậy, chúng ta đặt giới hạn cho khoảng WAL cũ mà slot được phép giữ. Khi vượt giới hạn và WAL cần thiết bị dọn mất, Debezium có thể mất khả năng đọc bù từ vị trí cũ. Đó là lý do bản sửa đi kèm cảnh báo sớm, giữ event gốc trong outbox và công cụ replay
+
+Khoảng chúng ta giới hạn là từ restart_lsn đến vị trí WAL hiện tại của PostgreSQL.
+Lượng WAL slot còn cần giữ
+≈ WAL hiện tại của PostgreSQL − restart_lsn
+Ví dụ dùng các vị trí minh họa:
+- PostgreSQL đã ghi WAL tới mốc 500.
+- Debezium mới đọc tới mốc 300.
+- restart_lsn đang ở mốc 100.
+Khoảng WAL cần giữ được tính là 500 − 100 = 400.
+
+PostgreSQL vẫn tạo thêm WAL khi ứng dụng ghi dữ liệu, kể cả lúc Debezium đứng yên. Vì vậy, khoảng này có thể tiếp tục tăng và được xét với giới hạn 3 GiB chúng ta đã đặt tại checkpoint
+
+
+
+
+3. Cảnh báo trước khi mất WAL
+3.1 Cảnh báo theo lượng WAL mà slot đang giữ
+
+3.2 Cảnh báo theo thời gian còn lại
+
+
+
+
+
+
+
+4. Bảo vệ event gốc để còn nguồn phục hồi
+Khi khoảng WAL mà slot cần giữ vượt giới hạn, PostgreSQL có thể các đoạn WAL cũ tại checkpoint. Nếu đoạn cần thiết bị mất, Debezium có thể không dọc được bù trừ từ slot cũ nữa
+Event gốc được lưu trong bảng dữ liệu, trước khi gửi sang Kafka. Đồng thời phải bảo vệ các row này khỏi việc bị cleanup quá sớm
+
+
+
+Watermark là dấu đánh dấu "đã kiểm tra đến đây"
+Giả sử database lưu 5 event theo thứ tự:
+Event:       1    2    3    4    5
+Chúng ta cần gửi những event này sang Kafka. Nhưng việc event còn nằm trong database chưa cho biết Kafka đã nhận được event đó hay chưa.
+
+Vì vậy, chúng ta lưu thêm một con số để ghi nhớ kết quả kiểm tra. Con số đó gọi là kafka_verified_sequence, tức watermark.
+
+Ví dụ watermark đang bằng 2
+Event:       1    2  │  3    4    5
+                    ▲
+                watermark
+Nghĩa là:
+- Event 1 và 2 đã được kiểm tra và tìm thấy trên Kafka với nội dung đúng.
+- Event 3, 4, 5 chưa được xác minh đầy đủ. Chúng có thể đã được gửi hoặc vẫn còn thiếu.
+
+Để lần sau hệ thống nhớ rằng phần đến event 5 đã được kiểm chứng, và bắt đầu kiểm tra tiếp từ sau mốc đó.
+
+Ngoài ra, nó giúp quyết định giữ dữ liệu gốc:
+- Sau watermark: tiếp tục giữ event để còn nguồn kiểm tra và gửi lại.
+- Đến watermark: đã có bằng chứng event xuất hiện trên Kafka; khi đủ tuổi lưu trữ và thỏa các điều kiện khác mới được xét xóa.
