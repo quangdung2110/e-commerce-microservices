@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "checked_at_utc": "2026-10-22T18:33:32.529935+00:00",
+  "execution": "local uncommitted working tree; no target infrastructure",
+  "tests": {
+    "cd": 20,
+    "ci": 12,
+    "provider_verifier_regression": 19,
+    "changed_services_shell_scenarios": 7
+  },
+  "schema_validation": {
+    "distinct_bundles_and_bootstrap": 249,
+    "including_staging_pointer_copy": 371,
+    "invalid": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "migration_fresh": {
+    "postgres_image": "postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+    "results": [
+      {
+        "service": "auth-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "inventory-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 2,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "notification-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "order-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "payment-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "product-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "promotion-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "review-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 4,
+        "previous_engine_upgrade": "not-requested"
+      },
+      {
+        "service": "user-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "not-requested"
+      }
+    ]
+  },
+  "migration_upgrade": {
+    "postgres_image": "postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+    "results": [
+      {
+        "service": "auth-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "inventory-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 2,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "notification-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "order-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "payment-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "product-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "promotion-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 3,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "review-service",
+        "engine": "flyway",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 4,
+        "previous_engine_upgrade": "passed"
+      },
+      {
+        "service": "user-service",
+        "engine": "migrate",
+        "first_run": "passed",
+        "repeat_run": "passed",
+        "history_rows": 1,
+        "previous_engine_upgrade": "passed"
+      }
+    ]
+  },
+  "image_scans": {
+    "deployment-checks": {
+      "image_id": "sha256:63d1b829094991f926a2d2bdd2d956228f2fbe0b67af4bcdc49a35b9f04177c6",
+      "high": 0,
+      "critical": 0,
+      "secrets": 0,
+      "gate": "passed",
+      "vulnerability_ids": []
+    },
+    "database-migrations": {
+      "image_id": "sha256:9995f8f8594b86e217bc91f5e5099f3c2f51be13ea0890162728feeb7432e3f5",
+      "high": 27,
+      "critical": 0,
+      "secrets": 0,
+      "gate": "blocked",
+      "vulnerability_ids": [
+        "CVE-2025-59250",
+        "CVE-2026-106451",
+        "CVE-2026-111943",
+        "CVE-2026-32286",
+        "CVE-2026-54399",
+        "CVE-2026-54428",
+        "CVE-2026-56851",
+        "CVE-2026-56852",
+        "CVE-2026-56854",
+        "CVE-2026-63209",
+        "CVE-2026-68497",
+        "CVE-2026-77214",
+        "CVE-2026-78667",
+        "CVE-2026-78669",
+        "CVE-2026-84304",
+        "CVE-2026-84445",
+        "CVE-2026-89407",
+        "CVE-2026-89425",
+        "CVE-2026-91776",
+        "CVE-2026-91777",
+        "CVE-2026-97031",
+        "GHSA-hrxh-6v49-42gf"
+      ]
+    }
+  },
+  "live_deployment_verified": false,
+  "live_sandbox_e2e_verified": false,
+  "runtime_rollback_drill_verified": false
+}

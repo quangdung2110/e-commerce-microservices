@@ -17,7 +17,9 @@ liệu trên wire mâu thuẫn với một contract đã được đánh dấu `
   frontend, security scan, SBOM, attestation, GHCR và manifest image theo digest.
 - [Đợt 2 — GitOps và bootstrap staging/production](./cicd/phase-2.md): cấu hình hạ tầng,
   secret, migration, E2E staging, promotion và rollback qua PR.
+- [Kiểm chứng đợt 2](./cicd/phase-2-verification.md): kết quả local và các bước cần hạ tầng thật.
 - [Đợt 3 — Vận hành](./cicd/phase-3.md): canary BFF, SLO, hiệu năng định kỳ và diễn tập phục hồi.
+- [Kiểm chứng đợt 3](./cicd/phase-3-verification.md): kết quả fixture local và giới hạn nghiệm thu.
 
 ---
 
