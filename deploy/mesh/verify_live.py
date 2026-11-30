@@ -7,6 +7,7 @@ the forged values in requests are independent. No payment, refund or reservation
 from __future__ import annotations
 
 import datetime
+import argparse
 import json
 import subprocess
 import sys
@@ -26,8 +27,9 @@ CALLERS = {"checkout": ("ecommerce", "checkout-service"), "order": ("ecommerce",
 
 def request(caller, spec):
     namespace, _ = CALLERS[caller]
-    output = kube("-n", namespace, "exec", f"mesh-probe-{caller}", "--", "python", "/probe.py",
-                  json.dumps(spec), capture=True)
+    # Execute the checked-in probe, even when reusing pods built before a probe update.
+    output = kube("-n", namespace, "exec", "-i", f"mesh-probe-{caller}", "--", "python", "-",
+                  json.dumps(spec), capture=True, input=(MESH / "tests/probe.py").read_text(encoding="utf-8"))
     return json.loads(output)
 
 
@@ -55,8 +57,12 @@ def prepare():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reuse-probes", action="store_true")
+    parser.add_argument("--output", type=Path, default=ROOT / "docs/security/mesh-p1-evidence-2026-11-04")
+    args = parser.parse_args()
     guard()
-    if "--reuse-probes" not in sys.argv:
+    if not args.reuse_probes:
         prepare()
     for service in ("inventory-service", "payment-service", "product-service"):
         kube("-n", "ecommerce", "rollout", "status", f"deployment/{service}", "--timeout=300s")
@@ -137,7 +143,7 @@ def main():
             results.append({"name": f"RBAC {namespace}/{account} cannot {verb} {resource}", "passed": passed,
                             "response": result.stdout.strip()})
             print(f"{'PASS' if passed else 'FAIL'} {results[-1]['name']}", flush=True)
-    evidence = ROOT / "docs/security/mesh-p1-evidence-2026-11-04"
+    evidence = args.output
     evidence.mkdir(parents=True, exist_ok=True)
     # Keep this independent application issue visible; it is not counted as a successful authorized read.
     diagnostic = request("finance", http("payment-service", "/internal/v1/payment/review-cases", "finance-ops",
