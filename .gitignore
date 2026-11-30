@@ -46,7 +46,7 @@ contracts/generated/
 
 # CI evidence is uploaded as workflow artifacts, never committed.
 ci-artifacts/
-.tmp/ci-phase1/
-.tmp/ci-phase2/
-.tmp/ci-phase3/
+
+# Local temporary files
+/.tmp/
 **/__pycache__/
