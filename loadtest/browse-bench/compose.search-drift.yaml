@@ -1,0 +1,7 @@
+# Temporary override used while loading the benchmark catalog (scripts/ci/browse-ccu-seed-catalog.sh): a full reindex refuses to
+# cut over when the document count moves by more than search.reindex.max-doc-count-drift-ratio (0.02) against the serving index,
+# and going from a handful of products to thousands is exactly such a move. Recreate Search WITHOUT this file afterwards.
+services:
+  search-service:
+    environment:
+      SEARCH_REINDEX_MAX_DOC_COUNT_DRIFT_RATIO: "1000"
