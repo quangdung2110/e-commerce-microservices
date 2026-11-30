@@ -3,8 +3,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {dir,repo} from './prepare.mjs';
+import {dir,repo,generated} from './prepare.mjs';
 import {submitChecks,submitConcurrency} from './submit-stats.mjs';
+import {serverErrorDelta} from './server-counters.mjs';
 const root=path.join(repo,'docs/performance/submit-paid-capacity-evidence-2026-10-24');
 const verify=process.argv.includes('--verify');
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -19,6 +20,7 @@ if(verify){
   const s=JSON.parse(fs.readFileSync(path.join(folder,'summary.json'))),rows=readLines('sessions.jsonl'),requests=readLines('requests.jsonl');
   assert.deepEqual(submitChecks(rows,requests),s.strict,run.name+' strict');
   assert.deepEqual(submitConcurrency(rows,s.concurrency.windowStart,s.concurrency.windowEnd,s.concurrency.target),s.concurrency,run.name+' concurrency');
+  const before=path.join(folder,'server-counters-before.json');if(fs.existsSync(before))assert.deepEqual(serverErrorDelta(JSON.parse(fs.readFileSync(before)),JSON.parse(fs.readFileSync(path.join(folder,'server-counters-after.json')))),JSON.parse(fs.readFileSync(path.join(folder,'server-errors.json'))),run.name+' server errors');
  }
  console.log(JSON.stringify({checksumFiles:Object.keys(manifest.files).length,recomputedRuns:manifest.runs.length,pass:true}));
 }else{
@@ -50,6 +52,8 @@ if(verify){
   const code=path.join(folder,'harness');if(fs.existsSync(code))write(path.join(name,'harness-snapshot.json.gz'),JSON.stringify(Object.fromEntries(fs.readdirSync(code).filter(n=>n.endsWith('.mjs')).map(n=>[n,fs.readFileSync(path.join(code,n),'utf8')]))),{compress:true,code:true});
  }
  for(const name of fs.readdirSync(resultsRoot).filter(n=>/^submit-.*-suite\.json$/.test(n)))write(name,fs.readFileSync(path.join(resultsRoot,name)));
+ const aggregate=path.join(resultsRoot,'submit-capacity-summary.json');if(fs.existsSync(aggregate))write('submit-capacity-summary.json',fs.readFileSync(aggregate));
+ for(const name of ['submit-source-verification.json','closing-environment.json']){const file=path.join(generated,name);if(fs.existsSync(file))write(name,fs.readFileSync(file));}
  fs.writeFileSync(path.join(root,'manifest.json'),JSON.stringify(manifest,null,2));
  console.log(JSON.stringify({runs:manifest.runs.length,files:Object.keys(manifest.files).length,bytes:Object.values(manifest.files).reduce((n,f)=>n+f.bytes,0)}));
 }
