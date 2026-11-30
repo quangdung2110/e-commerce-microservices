@@ -371,7 +371,7 @@ spec:
     timeout: 2s
     retries:
       attempts: 2
-      perTryTimeout: 1s
+      perTryTimeout: 2s
       retryOn: connect-failure,refused-stream,unavailable
   - name: product-export
     match:

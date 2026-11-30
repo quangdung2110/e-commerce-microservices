@@ -12,6 +12,7 @@
 #   attempts    retry attempts; 0 disables retries for the route (never rely on Istio defaults)
 #   retry_on    Envoy retry conditions, only when attempts > 0
 #   timeout_s   whole-request timeout in seconds
+#   per_try_timeout_s optional per-attempt cap within timeout_s (default: shared budget / attempts)
 #   doc_row     substring(s) of the section 7 row(s) this entry implements
 #   doc_value   which number to read when a row holds two ("2 lần / 0"); default 0
 #   examples    concrete requests the tests use to check the match and who may send them
@@ -42,6 +43,8 @@ routes:
       - {method: GET, path: /internal/v1/product-details/some-slug}
 
   - id: product-grpc
+    # Connection-level retries share the 2s outer deadline. Do not cut a healthy RPC at 1s.
+    per_try_timeout_s: 2
     service: product-service
     port: grpc
     methods: [POST]

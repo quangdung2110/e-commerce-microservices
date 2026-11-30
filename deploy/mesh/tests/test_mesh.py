@@ -401,6 +401,13 @@ class TrafficPolicyTest(unittest.TestCase):
                 if http_route["retries"]["attempts"] == 0:
                     self.assertNotIn("retryOn", http_route["retries"])
 
+    def test_product_rpc_can_use_its_full_two_second_budget(self):
+        # A 1.25s healthy backend was reproducibly cut off by the old generated 1s per-try cap.
+        route = next(r for r in self.virtual_services["product-service"]["spec"]["http"]
+                     if r["name"] == "product-grpc")
+        self.assertEqual("2s", route["timeout"])
+        self.assertEqual(route["timeout"], route["retries"]["perTryTimeout"])
+
     def test_post_routes_retry_only_where_the_contract_says_it_is_safe(self):
         allowed = {"product-grpc", "auth-delivery-content"}  # gRPC read RPCs; idempotent by delivery_id (runtime-contract section 7)
         for route in self.policy["routes"]:
