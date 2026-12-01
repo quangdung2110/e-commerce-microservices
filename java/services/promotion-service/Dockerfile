@@ -16,6 +16,7 @@ RUN mvn clean package -DskipTests -q
 # Stage 2: Runtime with JRE only (slim image)
 # ============================================================
 FROM eclipse-temurin:21-jre-alpine AS runtime
+RUN apk upgrade --no-cache libcrypto3 libssl3 openssl
 
 RUN apk add --no-cache wget && \
     addgroup -S appgroup && adduser -S appuser -G appgroup

@@ -9,6 +9,7 @@ RUN mvn package -DskipTests -B -Dos.detected.classifier=linux-x86_64
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine
+RUN apk upgrade --no-cache libcrypto3 libssl3 openssl
 RUN adduser -D -u 1001 checkout && \
     apk add --no-cache curl
 WORKDIR /app
