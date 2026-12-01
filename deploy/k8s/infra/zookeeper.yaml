@@ -38,11 +38,11 @@ spec:
             - name: client
               containerPort: 2181
           readinessProbe:
-            exec:
-              command: ["sh", "-c", "cub zk-ready 127.0.0.1:2181 5 >/dev/null 2>&1"]
+            tcpSocket:
+              port: 2181
             initialDelaySeconds: 10
             periodSeconds: 10
-            timeoutSeconds: 8
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: 100m

@@ -523,6 +523,7 @@ services:
   #    (docs/product-detail-bff ADR-005). Product has no upload API: put images for a
   #    storage key with `mc cp` (docs/product-detail-bff/development.md).
   minio-init:
+    image: ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z
     build:
       context: ./infra/minio
       dockerfile: Dockerfile.mc

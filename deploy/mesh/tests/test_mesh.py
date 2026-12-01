@@ -254,10 +254,10 @@ class IdentityAndTransportTest(unittest.TestCase):
 
     def test_namespaces_carry_the_ambient_and_waypoint_labels(self):
         namespaces = {d["metadata"]["name"]: d["metadata"]["labels"] for d in load_all("00-namespaces.yaml")}
-        for name in ("edge", "ecommerce", "observability"):
+        for name in ("edge", "ecommerce", "observability", "data"):
             self.assertEqual("ambient", namespaces[name]["istio.io/dataplane-mode"])
         self.assertEqual("ecommerce-waypoint", namespaces["ecommerce"]["istio.io/use-waypoint"])
-        self.assertNotIn("istio.io/dataplane-mode", namespaces["data"])
+        self.assertNotIn("istio.io/use-waypoint", namespaces["data"])
         self.assertTrue(all("istio-injection" not in labels for labels in namespaces.values()))
 
     def test_the_waypoint_keeps_two_replicas(self):
@@ -265,6 +265,32 @@ class IdentityAndTransportTest(unittest.TestCase):
         self.assertEqual("istio-waypoint", docs["Gateway"]["spec"]["gatewayClassName"])
         self.assertGreaterEqual(docs["HorizontalPodAutoscaler"]["spec"]["minReplicas"], 2)
         self.assertEqual(1, docs["PodDisruptionBudget"]["spec"]["minAvailable"])
+
+    def test_data_grants_are_bound_to_workload_identity_and_listener(self):
+        topology = generate.load_yaml(generate.MESH_DIR / "topology.yaml")
+        policies = {d["metadata"]["name"]: d["spec"] for d in load_all("40-authorizationpolicies-l4.yaml")
+                    if d["metadata"]["namespace"] == "data"}
+        self.assertEqual({"action": "ALLOW"}, policies.pop("deny-all"))
+        network = {(d["metadata"]["namespace"], d["metadata"]["name"]): d["spec"]
+                   for d in load_all("80-networkpolicies.yaml")}
+        self.assertEqual({f"allow-{name}" for name in topology["data_access"]}, set(policies))
+        self.assertEqual({"podSelector": {}, "policyTypes": ["Ingress"]}, network["data", "mesh-data-deny-ingress"])
+        for name, listeners in topology["data_access"].items():
+            spec = policies[f"allow-{name}"]
+            self.assertEqual({"app": name}, spec["selector"]["matchLabels"])
+            self.assertEqual({str(port): sorted(principal(caller) for caller in callers)
+                              for port, callers in listeners.items()},
+                             {rule["to"][0]["operation"]["ports"][0]: rule["from"][0]["source"]["principals"]
+                              for rule in spec["rules"]})
+            ingress = network["data", f"mesh-data-{name}"]["ingress"]
+            self.assertEqual([{"protocol": "TCP", "port": 15008}], ingress[0]["ports"])
+            for probe in ingress[1:]:
+                self.assertTrue(all("ipBlock" in peer for peer in probe["from"]))
+        for (namespace, name), spec in network.items():
+            if namespace == "ecommerce" and name.startswith("allow-data-"):
+                self.assertTrue(spec["podSelector"]["matchLabels"])
+                self.assertTrue(all(rule["ports"] == [{"protocol": "TCP", "port": 15008}]
+                                    for rule in spec["egress"]))
 
     def test_local_stripe_egress_is_restricted_to_the_payment_principal(self):
         entry, = load_all("60-serviceentries.yaml")

@@ -37,7 +37,7 @@ dụng đều là defense-in-depth; `AuthorizationPolicy` mục 5 là nơi thự
 | `edge` | `ambient` | — | STRICT, trừ port public `80`/`443` của Traefik và `3000` của Frontend: PERMISSIVE |
 | `ecommerce` | `ambient` | `ecommerce-waypoint` | STRICT |
 | `observability` | `ambient` | — | STRICT |
-| `data` | không gắn | — | Ngoài mesh (đợt 1) |
+| `data` | `ambient` | — | STRICT |
 
 Yêu cầu bắt buộc cho mọi workload trong `edge` và `ecommerce`:
 
@@ -221,7 +221,13 @@ HBONE và các đích/cổng nội bộ cần thiết. Chỉ pod của waypoint 
 TCP/443 tới Internet. Waypoint mặc định từ chối và cấp quyền theo danh tính mTLS trên từng
 `ServiceEntry`. Payment được phép tới `api.stripe.com:443` với TLS xuyên suốt tới Stripe.
 Notification dùng Mailpit và LocalStack trong cluster. AWS SES/SQS mặc định đóng trên local.
-Đích trong `data` (ngoài mesh) dùng Kubernetes Service. `REGISTRY_ONLY` vẫn được cấu hình;
+Đích trong `data` dùng Kubernetes Service và ztunnel kiểm tra danh tính ở L4.
+`deploy/mesh/topology.yaml` khai báo caller theo ServiceAccount và cổng cho từng đích.
+Local mesh stack gắn ServiceAccount riêng cho máy chủ, job bootstrap và exporter. NetworkPolicy
+trong mesh mở cổng HBONE 15008 theo đích. Ngoại lệ cho probe của kubelet chỉ dùng địa chỉ SNAT
+link-local và cổng probe được khai báo. Các lớp TLS, xác thực và quyền do Redis, Kafka,
+PostgreSQL hay Elasticsearch quản lý tiếp tục áp dụng theo cấu hình của từng listener.
+`REGISTRY_ONLY` vẫn được cấu hình;
 NetworkPolicy chịu trách nhiệm chặn đường ra trực tiếp.
 
 Kindnet dùng hàng đợi nftables có cờ `bypass`. Phạm vi kiểm chứng là pod dùng mạng của cluster
@@ -257,15 +263,16 @@ istiod push error, ztunnel restart. Cardinality: không thêm label theo `reques
 
 ## 10. Bảo mật và tiêu chí xác minh
 
-- Không ServiceAccount `default` trong `edge`/`ecommerce`; không PERMISSIVE ngoài port 80/443
-  của Traefik; không `EnvoyFilter` trong đợt 1.
-- NetworkPolicy L3/L4 deny-by-default cho `ecommerce` độc lập với mesh.
+- Workload trong `edge`, `ecommerce` và `data` dùng ServiceAccount riêng. Chỉ cổng công khai
+  của Traefik và Frontend ở mode `PERMISSIVE`.
+- NetworkPolicy L3/L4 mặc định chặn ingress `ecommerce` và `data`. Egress từ `ecommerce`
+  đến `data` chỉ đi qua HBONE, theo đích quy định cho từng ứng dụng.
 - Manifest Istio (Helm values, `PeerAuthentication`, `AuthorizationPolicy`, `VirtualService`,
   `DestinationRule`, `ServiceEntry`, `Telemetry`) version hóa, validate trong CI bằng
   `istioctl analyze` và policy lint.
 
 Release mesh chỉ hoàn thành khi: `istioctl ztunnel-config workload` cho thấy mọi pod `edge`/
-`ecommerce`/`observability` ở mode HBONE; kết nối plaintext từ pod ngoài mesh vào `ecommerce`
+`ecommerce`/`observability`/`data` ở mode HBONE; kết nối plaintext từ pod ngoài mesh vào `ecommerce`
 bị từ chối; từng dòng mục 5.2 có test dương (principal đúng → `2xx`) và test âm (principal khác
 → `403 RBAC: access denied`); `X-Service-Identity` giả từ principal không được phép vẫn bị `403`;
 `X-User-*` gửi từ principal không phải Traefik không tới được route public; gRPC từ Cart phân bố
@@ -273,6 +280,11 @@ bị từ chối; từng dòng mục 5.2 có test dương (principal đúng → 
 request; waypoint mất 1 replica không làm lỗi request; trace từ Traefik → waypoint → service →
 waypoint → service liên kết một `trace_id` trên Jaeger; access log waypoint correlate được trên
 Loki; và load test ghi nhận p95/p99 thêm do waypoint, CPU/RAM ztunnel và waypoint.
+
+Tầng dữ liệu local cũng phải qua `verify_data_mesh.py` và `verify_data_security.py`.
+Các kiểm thử kết nối bằng danh tính hợp lệ qua Service DNS. Với danh tính sai,
+caller ngoài mesh hoặc sai quyền theo cổng, kiểm thử cả Service DNS lẫn Pod IP.
+TLS và ACL của Checkout Redis, Elasticsearch và Kafka Connect được kiểm riêng.
 
 ## 11. Khoảng cách với trạng thái hiện tại
 

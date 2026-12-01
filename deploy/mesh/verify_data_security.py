@@ -202,21 +202,22 @@ def main():
     scripts = {name: (lua / f"{name}.lua").read_text(encoding="utf-8")
                for name in ("create_preview", "claim", "finalize")}
     cases = (
-        ("outside", "default", {}, None, None),
-        ("outside-cross-node", "default", {}, None, None),
-        ("other-data", "data", {}, None, None),
-        ("checkout", "ecommerce", {"app.kubernetes.io/name": "checkout-service"}, "data-server-trust",
+        ("outside", "default", "default", {}, None, None),
+        ("outside-cross-node", "default", "default", {}, None, None),
+        ("other-data", "data", "default", {}, None, None),
+        ("order", "ecommerce", "order-service", {"app.kubernetes.io/name": "order-service"}, None, None),
+        ("checkout", "ecommerce", "checkout-service", {"app.kubernetes.io/name": "checkout-service"}, "data-server-trust",
          ("CHECKOUT_REDIS_URL", "checkout-redis-client", "url")),
-        ("search", "ecommerce", {"app.kubernetes.io/name": "search-service"}, "data-server-trust",
+        ("search", "ecommerce", "search-service", {"app.kubernetes.io/name": "search-service"}, "data-server-trust",
          ("ES_PASSWORD", "elasticsearch-client", "password")),
-        ("connect", "data", {"batch.kubernetes.io/job-name": "kafka-connect-init"}, "kafka-connect-rest-client", None),
+        ("connect", "data", "kafka-connect-init", {}, "kafka-connect-rest-client", None),
     )
     suffix = uuid4().hex[:8]
     probes = []
-    for caller, namespace, labels, trust, credential in cases:
+    for caller, namespace, account, labels, trust, credential in cases:
         container = {"name": "probe", "image": "ecommerce-mesh-probe:local", "imagePullPolicy": "Never",
                      "command": ["sleep", "300"]}
-        spec = {"restartPolicy": "Never", "automountServiceAccountToken": False,
+        spec = {"restartPolicy": "Never", "serviceAccountName": account, "automountServiceAccountToken": False,
                 "nodeSelector": {"kubernetes.io/hostname": "ecommerce-mesh-worker"},
                 # Pods with allowed labels must never become endpoints of an application Service.
                 "readinessGates": [{"conditionType": "security.ecommerce/traffic-disabled"}],
@@ -250,7 +251,6 @@ def main():
                 return collect(caller, namespace, pod_name)
 
             futures = {caller: pool.submit(wait_and_collect, caller, pod["metadata"]) for caller, pod in probes}
-            futures["order"] = pool.submit(collect, "order", "ecommerce", "mesh-probe-order")
             results = {caller: future.result() for caller, future in futures.items()}
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

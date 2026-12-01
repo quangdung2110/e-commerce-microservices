@@ -148,20 +148,20 @@ def install():
         kube("apply", "-f", MESH / "generated" / name)
 
 
-def stack():
+def stack(image_project=None):
     guard()
+    topology = yaml.safe_load((MESH / "topology.yaml").read_text(encoding="utf-8"))
     run([sys.executable, ROOT / "deploy/k8s/data_credentials.py", "--context", CONTEXT, "--kubeconfig", CONFIG])
-    kube("apply", "-f", MESH / "checkout-redis-exporter-policy.yaml")
+    # Make the mesh grants effective before creating pods with their new identities.
+    for name in ("10-serviceaccounts.yaml", "40-authorizationpolicies-l4.yaml", "80-networkpolicies.yaml"):
+        kube("apply", "-f", MESH / "generated" / name)
     for layer in ("infra", "services", "observability"):
         print(f"Preparing {layer}", flush=True)
         rendered = kube("kustomize", "--load-restrictor", "LoadRestrictionsNone", ROOT / "deploy/k8s" / layer, capture=True)
         docs = [d for d in yaml.safe_load_all(rendered) if d]
-        if layer == "observability":
-            # Install only the exporter and its Redis alias; the full observability stack is optional.
-            docs = [d for d in docs if (d["kind"], d["metadata"]["name"]) in {
-                ("Service", "checkout-redis"), ("Service", "checkout-redis-exporter"),
-                ("Deployment", "checkout-redis-exporter"),
-            }]
+        legacy_data_policies = [d["metadata"]["name"] for d in docs
+                                if layer == "infra" and d["kind"] == "NetworkPolicy"]
+        docs = prepare_layer(layer, docs, topology, image_project)
         images = set()
         for doc in docs:
             pod = doc.get("spec", {}).get("template", {}).get("spec", {})
@@ -173,16 +173,6 @@ def stack():
                     raise RuntimeError(f"Build local image first: {image}")
                 if exists:
                     images.add(image)
-        if layer == "services":
-            # Mesh ingress policy replaces the non-mesh L4 caller matrix. Keep all application manifests.
-            docs = [d for d in docs if d["kind"] != "NetworkPolicy"]
-            # Preserve mesh enrollment while updating namespaces, rather than temporarily removing it.
-            for doc in docs:
-                if doc["kind"] == "Namespace" and doc["metadata"]["name"] in ("edge", "ecommerce", "observability"):
-                    labels = doc["metadata"].setdefault("labels", {})
-                    labels["istio.io/dataplane-mode"] = "ambient"
-                    if doc["metadata"]["name"] == "ecommerce":
-                        labels["istio.io/use-waypoint"] = "ecommerce-waypoint"
         for image in sorted(images):
             print(f"Loading {image} into kind", flush=True)
             load_image(image)
@@ -194,12 +184,49 @@ def stack():
             if local:
                 ids = [run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture=True).strip() for image in local]
                 pod["metadata"].setdefault("annotations", {})["mesh.ecommerce/local-image-ids"] = ",".join(ids)
-        if layer == "services":
-            kube("-n", "data", "delete", "job", "kafka-connect-init", "--ignore-not-found")
+        # Bootstrap jobs are idempotent and changing an existing Job's pod identity requires recreating it.
+        jobs = [d["metadata"]["name"] for d in docs if d["kind"] == "Job"
+                and d["metadata"].get("namespace") == "data" and d["metadata"]["name"] in topology["data_workloads"]]
+        if jobs:
+            kube("-n", "data", "delete", "job", *jobs, "--ignore-not-found")
+        if legacy_data_policies:
+            kube("-n", "data", "delete", "networkpolicy", *legacy_data_policies, "--ignore-not-found")
         apply(docs)
     # k8s namespaces/ServiceAccounts may have been updated by kustomize: retain ambient enrollment and token rules.
     for name in ("00-namespaces.yaml", "10-serviceaccounts.yaml", "80-networkpolicies.yaml"):
         kube("apply", "-f", MESH / "generated" / name)
+
+
+def prepare_layer(layer, docs, topology, image_project=None):
+    if layer in ("infra", "services"):
+        docs = [doc for doc in docs if doc["kind"] != "NetworkPolicy"]
+    if layer == "observability":
+        # Keep the data exporters and their aliases. The rest of the monitoring stack is optional.
+        names = {*topology["data_exporters"], "redis", "checkout-redis", "postgres", "kafka"}
+        docs = [doc for doc in docs if doc["kind"] in ("Service", "Deployment", "ConfigMap", "Secret")
+                and (doc["metadata"]["name"] in names
+                     or doc["metadata"]["name"].startswith("postgres-exporter-"))]
+    identities = {"data": topology["data_workloads"], "observability": topology["data_exporters"]}
+    for doc in docs:
+        metadata, kind = doc["metadata"], doc["kind"]
+        name, namespace = metadata["name"], metadata.get("namespace")
+        if kind == "Namespace" and name in topology["namespaces"]:
+            options = topology["namespaces"][name]
+            labels = metadata.setdefault("labels", {})
+            if options["dataplane"]:
+                labels["istio.io/dataplane-mode"] = options["dataplane"]
+            if options["waypoint"]:
+                labels["istio.io/use-waypoint"] = options["waypoint"]
+        if kind in ("Deployment", "StatefulSet", "Job") and name in identities.get(namespace, ()):
+            pod = doc["spec"]["template"]["spec"]
+            pod.update(serviceAccountName=name, automountServiceAccountToken=False)
+        if image_project and layer == "services" and kind in ("Deployment", "Job"):
+            pod = doc["spec"]["template"]["spec"]
+            for container in pod.get("containers", []) + pod.get("initContainers", []):
+                prefix = "e-commerce-microservices-"
+                if container["image"].startswith(prefix):
+                    container["image"] = f"{image_project}-{container['image'].removeprefix(prefix)}"
+    return docs
 
 
 def validate():
@@ -223,8 +250,14 @@ def validate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["bootstrap", "create", "install", "stack", "validate"])
+    parser.add_argument("--image-project", help="Docker Compose project that built the local application images")
     args = parser.parse_args()
-    globals()[args.action]()
+    if args.action == "stack":
+        stack(args.image_project)
+    elif args.image_project:
+        parser.error("--image-project applies to stack")
+    else:
+        globals()[args.action]()
 
 
 if __name__ == "__main__":

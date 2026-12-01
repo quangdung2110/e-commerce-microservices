@@ -195,3 +195,367 @@ spec:
     - operation:
         ports:
         - '3100'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  action: ALLOW
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-postgres
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: postgres
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/kafka-connect
+        - cluster.local/ns/data/sa/postgres-roles-init
+        - cluster.local/ns/data/sa/temporal
+        - cluster.local/ns/ecommerce/sa/auth-service
+        - cluster.local/ns/ecommerce/sa/inventory-service
+        - cluster.local/ns/ecommerce/sa/notification-service
+        - cluster.local/ns/ecommerce/sa/order-service
+        - cluster.local/ns/ecommerce/sa/payment-service
+        - cluster.local/ns/ecommerce/sa/product-service
+        - cluster.local/ns/ecommerce/sa/promotion-service
+        - cluster.local/ns/ecommerce/sa/review-service
+        - cluster.local/ns/ecommerce/sa/user-service
+        - cluster.local/ns/observability/sa/postgres-exporter
+    to:
+    - operation:
+        ports:
+        - '5432'
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9188'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-redis
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: redis
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/ecommerce/sa/auth-service
+        - cluster.local/ns/ecommerce/sa/cart-service
+        - cluster.local/ns/ecommerce/sa/notification-service
+        - cluster.local/ns/ecommerce/sa/order-service
+        - cluster.local/ns/ecommerce/sa/promotion-service
+        - cluster.local/ns/ecommerce/sa/user-service
+        - cluster.local/ns/edge/sa/gateway-auth
+        - cluster.local/ns/observability/sa/redis-exporter
+    to:
+    - operation:
+        ports:
+        - '6379'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-checkout-redis
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: checkout-redis
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/ecommerce/sa/checkout-service
+        - cluster.local/ns/observability/sa/checkout-redis-exporter
+    to:
+    - operation:
+        ports:
+        - '6379'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-kafka
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: kafka
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/kafka
+        - cluster.local/ns/data/sa/kafka-connect
+        - cluster.local/ns/data/sa/kafka-topics-init
+        - cluster.local/ns/ecommerce/sa/auth-service
+        - cluster.local/ns/ecommerce/sa/cart-service
+        - cluster.local/ns/ecommerce/sa/inventory-service
+        - cluster.local/ns/ecommerce/sa/notification-service
+        - cluster.local/ns/ecommerce/sa/order-service
+        - cluster.local/ns/ecommerce/sa/payment-service
+        - cluster.local/ns/ecommerce/sa/product-service
+        - cluster.local/ns/ecommerce/sa/promotion-service
+        - cluster.local/ns/ecommerce/sa/review-service
+        - cluster.local/ns/ecommerce/sa/search-service
+        - cluster.local/ns/ecommerce/sa/user-service
+        - cluster.local/ns/observability/sa/kafka-exporter
+    to:
+    - operation:
+        ports:
+        - '9092'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-kafka-connect
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: kafka-connect
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/kafka-connect-init
+    to:
+    - operation:
+        ports:
+        - '8443'
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9405'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-zookeeper
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: zookeeper
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/kafka
+    to:
+    - operation:
+        ports:
+        - '2181'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-elasticsearch
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: elasticsearch
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/ecommerce/sa/search-service
+    to:
+    - operation:
+        ports:
+        - '9200'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-minio
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: minio
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/minio-init
+        - cluster.local/ns/ecommerce/sa/review-service
+        - cluster.local/ns/edge/sa/traefik
+    to:
+    - operation:
+        ports:
+        - '9000'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-temporal
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: temporal
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/temporal
+        - cluster.local/ns/data/sa/temporal-ui
+        - cluster.local/ns/ecommerce/sa/order-service
+    to:
+    - operation:
+        ports:
+        - '7233'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-redis-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-exporter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9121'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-checkout-redis-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout-redis-exporter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9121'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-kafka-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-exporter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9308'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-postgres-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-exporter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/observability/sa/prometheus
+    to:
+    - operation:
+        ports:
+        - '9187'

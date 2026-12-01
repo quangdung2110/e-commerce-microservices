@@ -1,12 +1,55 @@
 # Facts about the cluster layout that the runtime contract does not state as tables (mesh ADR-001).
-# Ports are the container ports used by docker-compose today; the Kubernetes Service of each workload exposes the same numbers.
+# Policy ports are workload listener ports. A Kubernetes Service can map a different port to a listener.
 version: 1
 
 namespaces:
   edge:          {dataplane: ambient, waypoint: null}
   ecommerce:     {dataplane: ambient, waypoint: ecommerce-waypoint}
   observability: {dataplane: ambient, waypoint: null}
-  data:          {dataplane: null, waypoint: null}     # outside the mesh in the first wave
+  data:          {dataplane: ambient, waypoint: null}
+
+# TCP listeners in the self-hosted data namespace. Keys match the destination Pod's app label.
+# Identities are namespace/ServiceAccount. Keep backend credentials and protocol TLS independently.
+data_access:
+  postgres:
+    5432: [ecommerce/auth-service, ecommerce/user-service, ecommerce/notification-service, ecommerce/product-service,
+           ecommerce/inventory-service, ecommerce/order-service, ecommerce/payment-service, ecommerce/promotion-service,
+           ecommerce/review-service, data/temporal, data/kafka-connect, data/postgres-roles-init, observability/postgres-exporter]
+    9188: [observability/prometheus]
+  redis:
+    6379: [ecommerce/auth-service, ecommerce/user-service, ecommerce/cart-service, ecommerce/notification-service,
+           ecommerce/order-service, ecommerce/promotion-service, edge/gateway-auth, observability/redis-exporter]
+  checkout-redis:
+    6379: [ecommerce/checkout-service, observability/checkout-redis-exporter]
+  kafka:
+    9092: [ecommerce/auth-service, ecommerce/user-service, ecommerce/cart-service, ecommerce/notification-service,
+           ecommerce/order-service, ecommerce/payment-service, ecommerce/product-service, ecommerce/promotion-service,
+           ecommerce/review-service, ecommerce/search-service, ecommerce/inventory-service,
+           data/kafka, data/kafka-connect, data/kafka-topics-init, observability/kafka-exporter]
+  kafka-connect:
+    8443: [data/kafka-connect-init]
+    9405: [observability/prometheus]
+  zookeeper:
+    2181: [data/kafka]
+  elasticsearch:
+    9200: [ecommerce/search-service]
+  minio:
+    9000: [edge/traefik, ecommerce/review-service, data/minio-init]
+  temporal:
+    7233: [ecommerce/order-service, data/temporal-ui, data/temporal]
+
+data_probe_ports:
+  kafka: [9092]
+  kafka-connect: [8443]
+  minio: [9000]
+  temporal: [7233]
+  zookeeper: [2181]
+
+# The UI is reached by the local port-forward tool and calls Temporal with its own identity.
+data_workloads: [postgres, redis, checkout-redis, kafka, kafka-connect, kafka-connect-init,
+                 kafka-topics-init, zookeeper, elasticsearch, minio, minio-init, postgres-roles-init,
+                 temporal, temporal-ui]
+data_exporters: {redis-exporter: 9121, checkout-redis-exporter: 9121, kafka-exporter: 9308, postgres-exporter: 9187}
 
 waypoint:
   name: ecommerce-waypoint

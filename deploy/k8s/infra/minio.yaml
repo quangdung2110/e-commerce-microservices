@@ -92,7 +92,8 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: mc
-          image: minio/mc:RELEASE.2024-01-18T07-03-39Z
+          image: ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z
+          imagePullPolicy: IfNotPresent
           envFrom:
             - secretRef:
                 name: minio-credentials
