@@ -179,12 +179,12 @@ tại; kiểm chứng số đếm khớp giữa hai API.
    `scripted_upsert`, hoặc
    [`catalog_tombstone.painless`](./schema/scripts/catalog_tombstone.painless) cho
    event xóa (không upsert).
-6. Gửi `_bulk` tới `products_write` và đọc kết quả từng item. Với mỗi catalog upsert
-   đã tạo/giữ document, gọi idempotent `PUT .../search-projection-readiness/{sku_id}`
-   kèm `catalog_revision`; chỉ commit offset sau khi đăng ký thành công. Inventory
-   đã durably schedule snapshot availability hiện hành trước khi trả success, kể cả
-   khi không có mutation tồn kho mới. Với tombstone, gọi readiness `DELETE` sau khi
-   ghi tombstone; chỉ commit offset sau khi revoke thành công.
+6. Gửi `_bulk` tới `products_write` và đọc kết quả từng item. Gộp các đăng ký
+   readiness của tối đa 200 SKU khác nhau vào một request. Với item `noop`, xác minh
+   revision và trạng thái tombstone trong Elasticsearch trước khi gửi yêu cầu
+   readiness tương ứng. Chỉ commit offset sau khi Inventory xác nhận đã xử lý các
+   yêu cầu. Inventory lưu đăng ký và tác vụ phát trạng thái tồn kho hiện hành trong
+   cùng transaction. Với tombstone, gọi readiness `DELETE` sau khi ghi tombstone.
 
 Document mới không được Search tự gán availability. Trong cửa sổ ngắn trước snapshot
 Inventory đầu tiên, field absent được query/response diễn giải an toàn là `false`, nên

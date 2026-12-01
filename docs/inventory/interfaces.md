@@ -340,17 +340,20 @@ Inventory owns and exports only the Search-facing boolean
 copies this value; it does not receive warehouse or quantity state and must not use the
 boolean as checkout authority.
 
-1. After creating a Product-owned SKU document, Search calls
-   `PUT /exports/inventory/v1/search-projection-readiness/{sku_id}` with its
-   `catalog_revision`. Inventory cannot publish/export that SKU before registration and
+1. After creating Product-owned SKU documents, Search calls
+   `POST /exports/inventory/v1/search-projection-readiness:batch-register` with up to 200
+   distinct SKU IDs and their catalog revisions, or `PUT /exports/inventory/v1/search-projection-readiness/{sku_id}`
+   for one SKU. The batch commits readiness and any publication tasks together, and
+   lists registrations blocked by a revocation recorded before the first registration
+   in `conflicted_sku_ids`. Inventory cannot publish/export a SKU before registration and
    emits the current snapshot when registration succeeds. Only a new registration or a
    greater `catalog_revision` creates a publication task; an equal/lower revision returns the
    stored registration. After revocation only a greater revision re-registers. A SKU with no
    state is evaluated first from current stock (`false` when it has none), as revision 1,
    then published.
 2. After tombstone and before purge, Search calls `DELETE` on the same resource with the
-   tombstone `catalog_revision`; a revision lower than the stored one returns `409`, an
-   absent registration `204`.
+   tombstone `catalog_revision`. The call records the revision even if readiness has
+   never been registered. A revision lower than the stored one returns `409`.
 3. `POST /exports/inventory/v1/snapshot-sessions` returns a `snapshot_id`, fixed export
    watermark (the greatest assigned sequence at creation, never below the retention floor, so
    `changes?after_sequence=<watermark>` is always answerable), and 24-hour session expiry.

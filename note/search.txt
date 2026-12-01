@@ -126,3 +126,47 @@ Chặng 2: Search Service ghi dữ liệu đó vào cụm Elasticsearch
 
 Việc tạo một index mới (products_v{N+1}) thực chất chỉ mang lại sự cô lập về mặt logic (Logical Isolation), chứ không hề cô lập tài nguyên vật lý (Physical Resource Isolation)
 Dù ghi vào index khác, index đó vẫn nằm trên cùng các Node, cùng ổ đĩa (Disk), cùng CPU và cùng dung lượng RAM/JVM Heap của cụm Elasticsearch mà traffic tìm kiếm của khách hàng đang dùng
+
+
+
+
+
+
+6. Phân tích trách nhiệm
+- Product cung cấp thông tin SKU như tên, giá và trạng thái bán. Search dùng dữ liệu đó để tạo document.
+- Search báo cho Inventory: “Document của SKU này đã tồn tại, giờ có thể gửi trạng thái tồn kho.”
+- Inventory, nơi nắm số lượng thực tế, phát trạng thái is_in_stock. Ví dụ, kho còn 5 chiếc thì Search nhận is_in_stock=true và cập nhật document đã có.
+
+Vì thế, chúng ta phải đảm bảo lời báo cho Inventory không bị bỏ sót cho dù Kafka có thực hiện giao lại sự kiện 
+Ví dụ, ở lần đầu Search đã lưu SKU ở revision 7, nhưng lời báo cho Inventory thất bại. Khi Kafka giao lại:
+1. Elasticsearch vẫn trả noop vì document đã ở revision 7.
+2. Search đọc lại document. Nếu nó vẫn ở revision 7 và chưa bị xóa, Search gọi lại Inventory để đăng ký readiness.
+3. Nếu Inventory chấp nhận, Search mới đánh dấu sự kiện Kafka là đã xử lý xong. Nếu lời gọi vẫn lỗi, Kafka sẽ giao lại để thử tiếp.
+Sau khi readiness được đăng ký, Inventory phát trạng thái tồn kho hiện tại. Search nhận is_in_stock=true thì SKU có thể xuất hiện trong kết quả mặc định.
+
+noop là viết tắt của no operation. Ở đây, Elasticsearch đã xử lý yêu cầu cập nhật và quyết định giữ nguyên document.
+Ví dụ, document của SKU A đang ở revision 7. Kafka giao lại sự kiện cũng mang revision 7. Elasticsearch thấy revision đó đã có rồi nên trả noop.
+Trong hệ thống của bạn, Elasticsearch cũng trả noop nếu sự kiện mang revision cũ hơn hoặc cố cập nhật một SKU đã bị đánh dấu xóa. Vì vậy, khi nhận noop, Search đọc lại document để biết mình đang gặp trường hợp nào. Nếu đúng là cùng revision và SKU chưa bị xóa, Search mới thử lại bước đăng ký với Inventory.
+
+Trong trường hợp Kafka giao lại sự kiện và Elasticsearch trả noop. Khi đó Search đọc lại document để quyết định có cần gọi Inventory hay không:
+- Document vẫn cùng revision và chưa bị xóa: Search gọi lại Inventory để đăng ký readiness. Nếu lời gọi thất bại, Kafka sẽ giao lại sự kiện để thử tiếp.
+- Document đã có revision mới hơn hoặc đã bị xóa: Search bỏ qua yêu cầu đăng ký của sự kiện cũ.
+
+
+Phân biệt
+- Product → Kafka → Search: Gửi sự kiện tạo hoặc cập nhật SKU. Đây là sự kiện Kafka giao lại khi Search cần thử lại.
+- Search → Inventory qua HTTP PUT: Đăng ký readiness sau khi document SKU đã tồn tại trong Elasticsearch.
+- Inventory → Kafka → Search: Gửi trạng thái tồn kho, ví dụ is_in_stock=true
+Khi HTTP PUT sang Inventory thất bại, Search gọi nack để consumer chưa commit offset và quay lại đọc bản ghi cũ sau một khoảng chờ.
+Lần đọc lại dùng chính sự kiện Product đã lưu trong Kafka. Từ sự kiện đó, Search kiểm tra document và gửi lại HTTP PUT nếu SKU vẫn ở đúng revision và chưa bị xóa.
+
+
+Vì sao chúng ta không chủ động gửi lại HTTP khi Inventory bị lỗi mà phải sử dụng Kafka?
+Kafka là cách hệ thống hiện tại thử lại khi lời gọi HTTP cuối cùng vẫn thất bại. Giả sử Inventory lỗi trong hai phút và Search khởi động lại giữa chừng. Search giữ offset chưa commit, nên khi chạy lại, nó có thể đọc sự kiện còn lưu trong Kafka để biết SKU nào cần đăng ký.
+Có hai khả năng khi Search dừng giữa lúc gửi PUT:
+- Inventory chưa lưu đăng ký: Lần PUT tiếp theo sẽ tạo đăng ký và lên lịch phát trạng thái tồn kho.
+- Inventory đã lưu đăng ký: Lần PUT tiếp theo với cùng revision trả về đăng ký đã có, không tạo thêm tác vụ phát.
+    
+Khi Inventory lưu đăng ký từ lần PUT đầu tiên, nó cũng lưu luôn tác vụ phát trạng thái tồn kho. Có trường hợp:
++ Inventory đã phát sự kiện trong lúc Search dừng: Sự kiện nằm trong Kafka. Khi chạy lại, Search đọc sự kiện đó và cập nhật document nếu chưa xử lý.
+Còn lần PUT thứ hai chỉ giúp Search nhận xác nhận rằng readiness đã được đăng ký, để nó có thể commit offset của sự kiện Product. Document được cập nhật trạng thái tồn kho từ sự kiện Inventory trên Kafka.

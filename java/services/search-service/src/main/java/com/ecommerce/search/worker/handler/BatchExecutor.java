@@ -1,22 +1,31 @@
 package com.ecommerce.search.worker.handler;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
+import co.elastic.clients.elasticsearch.core.MgetRequest;
 import co.elastic.clients.elasticsearch.core.bulk.BulkResponseItem;
+import co.elastic.clients.elasticsearch.core.mget.MultiGetOperation;
 import com.ecommerce.search.common.SearchMetrics;
 import com.ecommerce.search.worker.client.InventoryReadinessClient;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Sends one batch of projection writes, classifies each item's outcome, and settles the
- * readiness calls the landed writes owe Inventory.
+ * Sends one batch of projection writes and settles the readiness calls for the catalog revisions
+ * that were applied, including revisions already applied on a previous delivery.
  *
  * <p>The classification is what replaces a dead-letter queue (ADR-005). A transient failure
  * leaves the offset uncommitted so Kafka redelivers; a non-recoverable data error is logged,
@@ -51,7 +60,8 @@ public class BatchExecutor {
         try {
             BulkResponse response = client.bulk(BulkRequest.of(builder -> builder.operations(batch.operations())));
             boolean commit = !batch.hasRetryableFailure();
-            List<EventBatch.ReadinessIntent> owed = new ArrayList<>();
+            List<ReadinessCandidate> candidates = new ArrayList<>();
+            Set<DocumentKey> lookups = new LinkedHashSet<>();
 
             List<BulkResponseItem> items = response.items();
             for (int i = 0; i < items.size(); i++) {
@@ -59,12 +69,33 @@ public class BatchExecutor {
                 EventBatch.Entry entry = batch.entryAt(i);
                 if (!classify(topic, batch, item, entry)) {
                     commit = false;
-                } else if (entry.readiness() != null && landed(item)) {
-                    owed.add(entry.readiness());
+                } else if (entry.readiness() != null && item.error() == null) {
+                    DocumentKey lookup = null;
+                    if ("noop".equals(item.result())) {
+                        lookup = new DocumentKey(item.index(), item.id());
+                        lookups.add(lookup);
+                    }
+                    candidates.add(new ReadinessCandidate(entry.readiness(), lookup));
                 }
             }
-            // Always settled, even when the batch is already going to be redelivered: the
-            // writes that did land have to be registered, and the calls are idempotent.
+            Map<DocumentKey, CatalogState> states = readCatalogStates(topic, lookups);
+            Set<EventBatch.ReadinessIntent> owed = new LinkedHashSet<>();
+            for (ReadinessCandidate candidate : candidates) {
+                if (candidate.lookup() == null) {
+                    owed.add(candidate.intent());
+                    continue;
+                }
+                CatalogState state = states.get(candidate.lookup());
+                boolean revoke = candidate.intent().operation() == EventBatch.ReadinessIntent.Operation.REVOKE;
+                if (state == null || (state.revision() < candidate.intent().catalogRevision()
+                        && (revoke || !state.deleted()))) {
+                    commit = false;
+                    metrics.indexing(topic, "batch", "readiness_lookup_retry");
+                } else if (state.revision() == candidate.intent().catalogRevision() && state.deleted() == revoke) {
+                    owed.add(candidate.intent());
+                }
+            }
+            // Calls already determined are safe to settle even if another item requires a replay.
             boolean readinessSettled = settleReadiness(owed);
             return commit && readinessSettled;
         } catch (IOException e) {
@@ -76,38 +107,87 @@ public class BatchExecutor {
         }
     }
 
-    /**
-     * A write only owes Inventory a readiness call when it actually changed the document.
-     * A {@code noop} means a guard blocked it: either the document is tombstoned, in which
-     * case registering would be wrong, or a newer revision already won and already carried
-     * its own readiness call.
-     */
-    private static boolean landed(BulkResponseItem item) {
-        return item.error() == null && !"noop".equals(item.result());
+    private Map<DocumentKey, CatalogState> readCatalogStates(String topic, Set<DocumentKey> lookups) {
+        if (lookups.isEmpty()) {
+            return Map.of();
+        }
+        List<MultiGetOperation> documents = lookups.stream()
+                .map(key -> MultiGetOperation.of(doc -> doc.index(key.index()).id(key.id())))
+                .toList();
+        MgetRequest request = MgetRequest.of(builder -> builder.realtime(true).docs(documents)
+                .sourceIncludes("catalog_revision", "is_deleted"));
+        Map<DocumentKey, CatalogState> states = new HashMap<>();
+        try {
+            for (var item : client.mget(request, JsonNode.class).docs()) {
+                if (item.isFailure()) {
+                    log.warn("readiness lookup for document {} on {} failed: {}",
+                            item.failure().id(), topic, item.failure().error().type());
+                    continue;
+                }
+                var result = item.result();
+                JsonNode source = result.source();
+                if (result.found() && source != null && source.path("catalog_revision").isIntegralNumber()
+                        && source.path("is_deleted").isBoolean()) {
+                    states.put(new DocumentKey(result.index(), result.id()), new CatalogState(
+                            source.path("catalog_revision").longValue(), source.path("is_deleted").booleanValue()));
+                } else {
+                    log.warn("readiness lookup for document {} on {} returned no catalog state", result.id(), topic);
+                }
+            }
+        } catch (IOException | ElasticsearchException e) {
+            log.warn("readiness lookup for {} failed; unresolved catalog offsets will be retried: {}",
+                    topic, e.getMessage());
+        }
+        return states;
     }
+
+    private record DocumentKey(String index, String id) { }
+
+    private record CatalogState(long revision, boolean deleted) { }
+
+    private record ReadinessCandidate(EventBatch.ReadinessIntent intent, DocumentKey lookup) { }
 
     private static boolean isDocumentMissing(BulkResponseItem item) {
         return item.error() != null && String.valueOf(item.error().type()).contains("document_missing");
     }
 
     /**
-     * Registers and revokes in order, stopping at the first failure so a redelivery replays
-     * the same sequence. A conflict is not a failure to retry — nothing about it changes on
-     * redelivery — so it is paged and acknowledged.
+     * Groups consecutive registrations of distinct SKUs. Flush before a revoke or another
+     * revision of the same SKU to preserve that SKU's readiness operation order.
      *
      * @return true when the offset may be committed
      */
-    private boolean settleReadiness(List<EventBatch.ReadinessIntent> owed) {
+    private boolean settleReadiness(Set<EventBatch.ReadinessIntent> owed) {
+        var registrations = new LinkedHashMap<String, Long>();
         for (EventBatch.ReadinessIntent intent : owed) {
-            InventoryReadinessClient.Outcome outcome = switch (intent.operation()) {
-                case REGISTER -> readiness.register(intent.skuId(), intent.catalogRevision());
-                case REVOKE -> readiness.revoke(intent.skuId(), intent.catalogRevision());
-            };
-            if (outcome == InventoryReadinessClient.Outcome.FAILED) {
-                return false;
+            boolean revoke = intent.operation() == EventBatch.ReadinessIntent.Operation.REVOKE;
+            if (revoke || registrations.size() == InventoryReadinessClient.MAX_BATCH_REGISTRATIONS
+                    || registrations.containsKey(intent.skuId())) {
+                if (!settleRegistrations(registrations)) {
+                    return false;
+                }
+                registrations = new LinkedHashMap<>();
+            }
+            if (revoke) {
+                if (readiness.revoke(intent.skuId(), intent.catalogRevision()) == InventoryReadinessClient.Outcome.FAILED) {
+                    return false;
+                }
+            } else {
+                registrations.put(intent.skuId(), intent.catalogRevision());
             }
         }
-        return true;
+        return settleRegistrations(registrations);
+    }
+
+    private boolean settleRegistrations(LinkedHashMap<String, Long> registrations) {
+        if (registrations.isEmpty()) {
+            return true;
+        }
+        var first = registrations.firstEntry();
+        var outcome = registrations.size() == 1
+                ? readiness.register(first.getKey(), first.getValue())
+                : readiness.registerBatch(registrations);
+        return outcome != InventoryReadinessClient.Outcome.FAILED;
     }
 
     /** @return false when the item must cause a redelivery */

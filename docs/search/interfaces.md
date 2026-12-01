@@ -305,9 +305,13 @@ gửi `X-Service-Identity: search-service` theo
 service này kiểm allowlist header như defense-in-depth và trả `401` khi thiếu
 ([Inventory ADR-027](../inventory/decisions/ADR-027-pre-implementation-contract-corrections.md)).
 
-Luồng thường gọi `PUT /exports/inventory/v1/search-projection-readiness/{sku_id}`
-sau khi catalog upsert thành công. Khi SKU tombstone, Search gọi `DELETE` readiness
-sau khi tombstone đã được ghi và bắt buộc hoàn tất trước physical purge.
+Sau khi catalog document đã tồn tại, Search gom tối đa 200 SKU khác nhau vào
+`POST /exports/inventory/v1/search-projection-readiness:batch-register`. Inventory trả
+kết quả sau khi đã lưu readiness và các tác vụ publish trong cùng transaction. Search dùng
+`PUT /exports/inventory/v1/search-projection-readiness/{sku_id}` cho một SKU hoặc khi
+Inventory phiên bản cũ trả `404`/`405` cho route batch. Lỗi readiness giữ offset để
+Kafka giao lại. Khi SKU tombstone, Search gọi `DELETE` readiness sau khi tombstone đã
+được ghi và bắt buộc hoàn tất trước physical purge.
 
 Full reindex đọc `GET /internal/v1/categories/export` trước, rồi
 `GET /internal/v1/products/export` của Product,

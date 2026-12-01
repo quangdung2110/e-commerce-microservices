@@ -82,8 +82,14 @@ public class SearchMetrics {
 
     /** {@code operation} is register or revoke; {@code status} is ok, conflict or fail. */
     public void readiness(String operation, String status) {
-        registry.counter("search_inventory_readiness_total", "operation", operation, "status", status)
-                .increment();
+        readiness(operation, status, 1);
+    }
+
+    public void readiness(String operation, String status, int count) {
+        if (count > 0) {
+            registry.counter("search_inventory_readiness_total", "operation", operation, "status", status)
+                    .increment(count);
+        }
     }
 
     public void payloadInvalid(String topic, String eventType) {

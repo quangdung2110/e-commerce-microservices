@@ -21,6 +21,9 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +35,7 @@ class AvailabilityExportIT extends AbstractIntegrationTest {
 
     private static final String READ = "/internal/inventory/v1/sku-availabilities:batch-get";
     private static final String EXPORT = "/exports/inventory/v1";
+    private static final String BATCH_REGISTER = EXPORT + "/search-projection-readiness:batch-register";
 
     @Autowired
     AvailabilityProjector projector;
@@ -165,6 +169,98 @@ class AvailabilityExportIT extends AbstractIntegrationTest {
         reserve("order-1", "l1", wh, "sku-a", "2");
         drain();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM published_event", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void revocationBeforeRegistrationFencesDelayedPuts() throws Exception {
+        String sku = "sku-revoked-before-registration";
+        String path = EXPORT + "/search-projection-readiness/" + sku;
+        String wh = createWarehouse("Main", 0);
+        receive(wh, sku, 2);
+        assertThat(service("search-service", HttpMethod.DELETE, path + "?catalog_revision=7", null, null)
+                .status()).isEqualTo(204);
+        assertThat(service("search-service", HttpMethod.PUT, path, Map.of("catalog_revision", 6), null)
+                .status()).isEqualTo(409);
+        assertThat(service("search-service", HttpMethod.PUT, path, Map.of("catalog_revision", 7), null)
+                .status()).isEqualTo(409);
+        drain();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM published_event", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task", Integer.class)).isZero();
+
+        assertThat(service("search-service", HttpMethod.PUT, path, Map.of("catalog_revision", 8), null)
+                .status()).isEqualTo(200);
+        assertThat(service("search-service", HttpMethod.DELETE, path + "?catalog_revision=7", null, null)
+                .status()).isEqualTo(409);
+        drain();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM published_event", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void batchRegistrationKeepsRevisionFencesAndEnqueuesEachAcceptedRevisionOnce() throws Exception {
+        String sku = "sku-with-fence";
+        assertThat(service("search-service", HttpMethod.DELETE,
+                EXPORT + "/search-projection-readiness/" + sku + "?catalog_revision=7", null, null)
+                .status()).isEqualTo(204);
+        var first = List.of(registration("sku-a", 2), registration("sku-b", 4), registration(sku, 7));
+        for (int replay = 0; replay < 2; replay++) {
+            var result = batchRegister(first);
+            assertThat(result.status()).isEqualTo(200);
+            assertThat(result.body().path("conflicted_sku_ids").get(0).asText()).isEqualTo(sku);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task", Integer.class)).isEqualTo(2);
+
+        var result = batchRegister(List.of(registration("sku-a", 1), registration("sku-b", 5), registration(sku, 8)));
+        assertThat(result.status()).isEqualTo(200);
+        assertThat(result.body().path("conflicted_sku_ids").isEmpty()).isTrue();
+        assertThat(jdbc.queryForList("SELECT catalog_revision FROM search_projection_readiness ORDER BY sku_id",
+                Long.class)).containsExactly(2L, 5L, 8L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void batchRegistrationRollsBackAllRowsIfPublicationCannotBeQueued() throws Exception {
+        var items = List.of(registration("sku-a", 2), registration("sku-b", 3));
+        jdbc.execute("ALTER TABLE readiness_publication_task ADD CONSTRAINT reject_sku_b CHECK (sku_id <> 'sku-b')");
+        try {
+            assertThat(batchRegister(items).status()).isEqualTo(503);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM search_projection_readiness", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task", Integer.class)).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE readiness_publication_task DROP CONSTRAINT reject_sku_b");
+        }
+        assertThat(batchRegister(items).status()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void overlappingBatchesWithOppositeInputOrderKeepTheHighestRevision() throws Exception {
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> batchRegister(List.of(registration("sku-a", 7), registration("sku-b", 7))));
+            var second = threads.submit(() -> batchRegister(List.of(registration("sku-b", 8), registration("sku-a", 8))));
+            assertThat(first.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+            assertThat(second.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+        }
+        assertThat(jdbc.queryForList("SELECT catalog_revision FROM search_projection_readiness ORDER BY sku_id",
+                Long.class)).containsExactly(8L, 8L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM readiness_publication_task WHERE catalog_revision=8",
+                Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsDuplicateSkusAndMoreThanTwoHundredRegistrationsBeforeWriting() throws Exception {
+        assertThat(batchRegister(List.of(registration("sku-a", 1), registration("sku-a", 2))).status())
+                .isEqualTo(400);
+        var twoHundredOne = IntStream.rangeClosed(1, 201).mapToObj(i -> registration("sku-" + i, 1)).toList();
+        assertThat(batchRegister(twoHundredOne).status()).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM search_projection_readiness", Integer.class)).isZero();
+    }
+
+    private Response batchRegister(List<Map<String, Object>> items) throws Exception {
+        return service("search-service", HttpMethod.POST, BATCH_REGISTER, Map.of("items", items), null);
+    }
+
+    private static Map<String, Object> registration(String skuId, long revision) {
+        return Map.of("sku_id", skuId, "catalog_revision", revision);
     }
 
     @Test

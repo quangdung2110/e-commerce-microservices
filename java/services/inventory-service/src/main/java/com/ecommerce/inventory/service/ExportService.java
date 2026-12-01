@@ -22,7 +22,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -60,38 +62,47 @@ public class ExportService {
     public ExportDtos.SearchProjectionReadinessState register(String skuId, long catalogRevision) {
         writeGuard.assertWritable();
         return inTransaction(() -> {
-            Instant now = now();
-            if (availability.insertReadiness(skuId, catalogRevision, now)) {
-                availability.createPublicationTask(skuId, catalogRevision, now);
-                return new ExportDtos.SearchProjectionReadinessState(skuId, catalogRevision, now);
-            }
-            AvailabilityStore.Readiness current = availability.lockReadiness(skuId).orElseThrow();
-            if (catalogRevision > current.catalogRevision()) {
-                availability.activateReadiness(skuId, catalogRevision, now);
-                availability.createPublicationTask(skuId, catalogRevision, now);
-                return new ExportDtos.SearchProjectionReadinessState(skuId, catalogRevision, now);
+            var current = availability.registerReadiness(Map.of(skuId, catalogRevision), now()).getFirst();
+            if (current.registeredAt() == null) {
+                throw new ApiException(ErrorCode.READINESS_REVISION_CONFLICT,
+                        "Readiness was revoked before registration at catalog revision " + current.catalogRevision());
             }
             return new ExportDtos.SearchProjectionReadinessState(skuId, current.catalogRevision(),
                     current.registeredAt());
         });
     }
 
+    /** Acknowledge the entire batch after its registrations and publication tasks are durable. */
+    public ExportDtos.ReadinessRegistrationBatchResult registerBatch(List<ExportDtos.ReadinessRegistration> items) {
+        writeGuard.assertWritable();
+        Map<String, Long> revisions = new LinkedHashMap<>();
+        for (var item : items) {
+            revisions.put(item.skuId(), item.catalogRevision());
+        }
+        return inTransaction(() -> new ExportDtos.ReadinessRegistrationBatchResult(
+                availability.registerReadiness(revisions, now()).stream()
+                        .filter(state -> state.registeredAt() == null)
+                        .map(AvailabilityStore.Readiness::skuId)
+                        .toList()));
+    }
+
     /**
-     * Revokes after tombstone and before purge. An absent registration is a no-op; a lower
-     * revision than the stored one cannot revoke a newer lifecycle.
+     * Records revocation even before the first registration, so a delayed PUT cannot open
+     * publication after a concurrent tombstone. A lower revision cannot revoke newer readiness.
      */
     public void revoke(String skuId, long catalogRevision) {
         writeGuard.assertWritable();
         inTransaction(() -> {
-            Optional<AvailabilityStore.Readiness> current = availability.lockReadiness(skuId);
-            if (current.isEmpty()) {
+            Instant now = now();
+            if (availability.insertReadinessRevocation(skuId, catalogRevision, now)) {
                 return null;
             }
-            if (catalogRevision < current.get().catalogRevision()) {
+            AvailabilityStore.Readiness current = availability.lockReadiness(skuId).orElseThrow();
+            if (catalogRevision < current.catalogRevision()) {
                 throw new ApiException(ErrorCode.READINESS_REVISION_CONFLICT,
-                        "Readiness is held at a newer catalog revision " + current.get().catalogRevision());
+                        "Readiness is held at a newer catalog revision " + current.catalogRevision());
             }
-            availability.revokeReadiness(skuId, catalogRevision, now());
+            availability.revokeReadiness(skuId, catalogRevision, now);
             return null;
         });
     }

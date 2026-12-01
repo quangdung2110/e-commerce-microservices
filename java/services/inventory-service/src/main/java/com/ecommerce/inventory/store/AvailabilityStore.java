@@ -3,14 +3,17 @@ package com.ecommerce.inventory.store;
 import com.ecommerce.inventory.command.CommandContext;
 import com.ecommerce.inventory.common.Ids;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Array;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -226,7 +229,7 @@ public class AvailabilityStore {
     }
 
     private static final RowMapper<Readiness> READINESS = (rs, i) -> new Readiness(rs.getString("sku_id"),
-            rs.getLong("catalog_revision"), rs.getTimestamp("registered_at").toInstant(),
+            rs.getLong("catalog_revision"), instant(rs.getTimestamp("registered_at")),
             instant(rs.getTimestamp("revoked_at")));
 
     public Optional<Readiness> findReadiness(String skuId) {
@@ -239,24 +242,68 @@ public class AvailabilityStore {
                 + "FROM search_projection_readiness WHERE sku_id = ? FOR UPDATE", READINESS, skuId).stream().findFirst();
     }
 
-    public boolean insertReadiness(String skuId, long catalogRevision, Instant now) {
-        return jdbc.update("INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at) "
-                + "VALUES (?, ?, ?) ON CONFLICT (sku_id) DO NOTHING", skuId, catalogRevision, Timestamp.from(now)) == 1;
+    /** Apply new revisions and enqueue their publication in the caller's transaction. */
+    public List<Readiness> registerReadiness(Map<String, Long> revisions, Instant now) {
+        return jdbc.execute((ConnectionCallback<List<Readiness>>) con -> {
+            Array skus = con.createArrayOf("varchar", revisions.keySet().toArray());
+            try {
+                Array versions = con.createArrayOf("bigint", revisions.values().toArray());
+                try (var apply = con.prepareStatement("""
+                        WITH applied AS (
+                            INSERT INTO search_projection_readiness AS readiness
+                                (sku_id, catalog_revision, registered_at)
+                            SELECT incoming.sku_id, incoming.catalog_revision, ?
+                            FROM unnest(?::varchar[], ?::bigint[]) AS incoming(sku_id, catalog_revision)
+                            ORDER BY incoming.sku_id
+                            ON CONFLICT (sku_id) DO UPDATE
+                            SET catalog_revision = EXCLUDED.catalog_revision,
+                                registered_at = EXCLUDED.registered_at,
+                                revoked_at = NULL
+                            WHERE readiness.catalog_revision < EXCLUDED.catalog_revision
+                            RETURNING sku_id, catalog_revision, registered_at
+                        )
+                        INSERT INTO readiness_publication_task (sku_id, catalog_revision, created_at)
+                        SELECT sku_id, catalog_revision, registered_at FROM applied
+                        ON CONFLICT (sku_id, catalog_revision) DO NOTHING
+                        """)) {
+                    apply.setTimestamp(1, Timestamp.from(now));
+                    apply.setArray(2, skus);
+                    apply.setArray(3, versions);
+                    apply.executeUpdate();
+                } finally {
+                    versions.free();
+                }
+
+                // UPSERT locks even an unchanged row. Separate SQL gives the read a fresh
+                // snapshot when a concurrent insert won the unique-key race.
+                try (var read = con.prepareStatement("""
+                        SELECT sku_id, catalog_revision, registered_at, revoked_at
+                        FROM search_projection_readiness WHERE sku_id = ANY(?)
+                        ORDER BY sku_id
+                        """)) {
+                    read.setArray(1, skus);
+                    try (var rows = read.executeQuery()) {
+                        List<Readiness> states = new ArrayList<>(revisions.size());
+                        while (rows.next()) {
+                            states.add(READINESS.mapRow(rows, states.size()));
+                        }
+                        return states;
+                    }
+                }
+            } finally {
+                skus.free();
+            }
+        });
     }
 
-    public void activateReadiness(String skuId, long catalogRevision, Instant now) {
-        jdbc.update("UPDATE search_projection_readiness SET catalog_revision = ?, registered_at = ?, revoked_at = NULL "
-                + "WHERE sku_id = ?", catalogRevision, Timestamp.from(now), skuId);
+    public boolean insertReadinessRevocation(String skuId, long catalogRevision, Instant now) {
+        return jdbc.update("INSERT INTO search_projection_readiness (sku_id, catalog_revision, revoked_at) "
+                + "VALUES (?, ?, ?) ON CONFLICT (sku_id) DO NOTHING", skuId, catalogRevision, Timestamp.from(now)) == 1;
     }
 
     public void revokeReadiness(String skuId, long catalogRevision, Instant now) {
         jdbc.update("UPDATE search_projection_readiness SET catalog_revision = ?, revoked_at = COALESCE(revoked_at, ?) "
                 + "WHERE sku_id = ?", catalogRevision, Timestamp.from(now), skuId);
-    }
-
-    public void createPublicationTask(String skuId, long catalogRevision, Instant now) {
-        jdbc.update("INSERT INTO readiness_publication_task (sku_id, catalog_revision, created_at) VALUES (?, ?, ?) "
-                + "ON CONFLICT (sku_id, catalog_revision) DO NOTHING", skuId, catalogRevision, Timestamp.from(now));
     }
 
     public record PublicationTask(String skuId, long catalogRevision) {
