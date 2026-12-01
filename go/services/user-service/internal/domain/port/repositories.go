@@ -76,6 +76,7 @@ type PreferencesRepository interface {
 	// replayed bootstrap does not reset an opt-out the owner made.
 	Insert(ctx context.Context, preferences *entity.Preferences) (bool, error)
 	GetByUser(ctx context.Context, userID uuid.UUID) (*entity.Preferences, error)
+	GetByUserForUpdate(ctx context.Context, userID uuid.UUID) (*entity.Preferences, error)
 	Update(ctx context.Context, preferences *entity.Preferences) error
 	// DisableMarketing switches marketing_enabled off in one atomic statement and
 	// returns the row it changed. It returns (nil, nil) when there was nothing to
@@ -120,6 +121,7 @@ type PreferencesSnapshot struct {
 	InAppEnabled     bool
 	MarketingEnabled bool
 	UpdatedAt        time.Time
+	Revision         int64
 }
 
 // ProjectionRepository serves the daily reconciliation sweep of ADR-007. It

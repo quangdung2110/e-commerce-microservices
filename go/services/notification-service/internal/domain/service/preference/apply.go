@@ -1,7 +1,7 @@
 // Package preference replicates t.user.events preferences-updated into the
 // local user_preference table (05-ordering.md §6): the event is state, not a
-// notification, so it is applied compare-and-set on version = updated_at in
-// epoch milliseconds and a late replay can never overwrite a newer row.
+// notification, so it is applied compare-and-set on the source revision.
+// Events without a revision use updated_at until a revision has been applied.
 // A user with a deleted-user tombstone is never re-created (09-data-model.md
 // §10): the check and the upsert share the per-user lock with user.deleted.
 package preference
@@ -27,6 +27,7 @@ type Update struct {
 	InAppEnabled     bool
 	MarketingEnabled bool
 	UpdatedAt        time.Time
+	SourceRevision   int64
 	// Timezone and Locale are not in the v1 contract; kept optional so a later
 	// contract version can fill them without touching the pipeline.
 	Timezone *string
@@ -63,6 +64,7 @@ func (s *Service) Apply(ctx context.Context, u Update) (applied bool, err error)
 		Timezone:         u.Timezone,
 		Locale:           u.Locale,
 		Version:          u.UpdatedAt.UnixMilli(),
+		SourceRevision:   u.SourceRevision,
 		SyncedAt:         s.clock.Now(),
 	}
 	var deleted bool
@@ -88,7 +90,8 @@ func (s *Service) Apply(ctx context.Context, u Update) (applied bool, err error)
 	}
 	if !applied {
 		s.logger.Info("stale preferences-updated ignored",
-			zap.String("user_id", u.UserID.String()), zap.Int64("version", p.Version))
+			zap.String("user_id", u.UserID.String()),
+			zap.Int64("source_revision", p.SourceRevision), zap.Int64("version", p.Version))
 	}
 	return applied, nil
 }

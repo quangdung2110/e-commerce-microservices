@@ -526,12 +526,20 @@ func TestOrderPaidCleanupDoesNotTouchActivity(t *testing.T) {
 		t.Fatalf("create B: %v", err)
 	}
 	deadlineBefore := h.client.ZScore(ctx, h.keys.Index(identity.Bucket), identity.UserToken).Val()
+	items, err := h.store.LoadItems(ctx, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisions := map[string]string{}
+	for _, item := range items {
+		revisions[item.SkuID] = item.CheckoutRevision
+	}
 
 	h.advance(time.Hour)
 	if _, err := h.store.Remove(ctx, port.RemoveCommand{
-		Identity:      identity,
-		SkuIDs:        []string{"SKU-A"},
-		TouchActivity: false,
+		Identity:          identity,
+		SkuIDs:            []string{"SKU-A"},
+		CheckoutRevisions: revisions,
 	}); err != nil {
 		t.Fatalf("order paid cleanup: %v", err)
 	}
@@ -548,30 +556,75 @@ func TestOrderPaidCleanupDoesNotTouchActivity(t *testing.T) {
 	}
 }
 
-// A redelivered ORDER_PAID must be harmless. HDEL per SKU is what makes that
-// true without an idempotency record.
 func TestOrderPaidCleanupIsIdempotentOnRedelivery(t *testing.T) {
 	h := newHarness(t)
+	ctx := context.Background()
 
 	if _, err := h.upsert("SKU-A", 1, h.snapshot(20), "idempotency-key-a00001"); err != nil {
 		t.Fatalf("create A: %v", err)
 	}
-	if _, err := h.upsert("SKU-B", 1, h.snapshot(20), "idempotency-key-b00001"); err != nil {
-		t.Fatalf("create B: %v", err)
+	items, err := h.store.LoadItems(ctx, h.identity())
+	if err != nil || len(items) != 1 || items[0].CheckoutRevision == "" {
+		t.Fatalf("read purchased line: %v, %v", items, err)
 	}
 
-	cmd := port.RemoveCommand{Identity: h.identity(), SkuIDs: []string{"SKU-A"}}
-	first, err := h.store.Remove(context.Background(), cmd)
+	cmd := port.RemoveCommand{Identity: h.identity(), SkuIDs: []string{"SKU-A"},
+		CheckoutRevisions: map[string]string{"SKU-A": items[0].CheckoutRevision}}
+	first, err := h.store.Remove(ctx, cmd)
 	if err != nil {
 		t.Fatalf("first delivery: %v", err)
 	}
-	second, err := h.store.Remove(context.Background(), cmd)
+	// Re-add the identical SKU and quantity at the same clock tick.
+	if _, err := h.upsert("SKU-A", 1, h.snapshot(20), "idempotency-key-a00002"); err != nil {
+		t.Fatalf("re-add A: %v", err)
+	}
+	second, err := h.store.Remove(ctx, cmd)
 	if err != nil {
 		t.Fatalf("redelivery: %v", err)
 	}
 
 	if first.DeletedCount != 1 || second.DeletedCount != 0 {
 		t.Fatalf("deleted counts = %d then %d, want 1 then 0", first.DeletedCount, second.DeletedCount)
+	}
+	if item := h.storedItem("SKU-A"); item.Quantity != 1 {
+		t.Fatalf("re-added quantity = %d, want 1", item.Quantity)
+	}
+}
+
+func TestOrderPaidCleanupWithLegacyCartLinesAndDelayedDelivery(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	key := h.keys.Items(h.identity())
+	legacy := h.snapshot()
+	legacy.Quantity = 1
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.client.HSet(ctx, key, "SKU-A", raw, "SKU-B", raw, "SKU-C", raw).Err(); err != nil {
+		t.Fatal(err)
+	}
+	items, err := h.store.LoadItems(ctx, h.identity())
+	if err != nil || len(items) != 3 {
+		t.Fatalf("read legacy cart: %v, %v", items, err)
+	}
+	revisions := map[string]string{}
+	for _, item := range items {
+		revisions[item.SkuID] = item.CheckoutRevision
+	}
+	if _, err := h.upsert("SKU-B", 1, h.snapshot(), "idempotency-key-b00002"); err != nil {
+		t.Fatalf("adjust B before first delivery: %v", err)
+	}
+	delete(revisions, "SKU-C") // Historical Order line with no snapshot revision.
+	result, err := h.store.Remove(ctx, port.RemoveCommand{
+		Identity: h.identity(), SkuIDs: []string{"SKU-A", "SKU-B", "SKU-C"}, CheckoutRevisions: revisions,
+	})
+	if err != nil || result.DeletedCount != 1 {
+		t.Fatalf("paid cleanup = %+v, %v; want exactly one deletion", result, err)
+	}
+	if h.client.HExists(ctx, key, "SKU-A").Val() || h.storedItem("SKU-B").Quantity != 2 ||
+		h.storedItem("SKU-C").Quantity != 1 {
+		t.Fatal("cleanup must delete only the unchanged line with a checkout revision")
 	}
 }
 

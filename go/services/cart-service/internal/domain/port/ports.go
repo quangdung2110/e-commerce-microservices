@@ -39,12 +39,13 @@ type UpsertResult struct {
 type RemoveCommand struct {
 	Identity domain.Identity
 	SkuIDs   []string
+	// CheckoutRevisions, when supplied, limits deletion to the exact purchased lines.
+	CheckoutRevisions map[string]string
 	// TouchActivity extends the cart lifetime and pushes the abandonment
 	// deadline. A user delete sets it; an ORDER_PAID cleanup does not
 	// (CART-BR-007, WF-CART-004).
 	TouchActivity bool
-	// Fingerprint and IdempotencyKey are only set on the HTTP path. ORDER_PAID
-	// needs no record: HDEL per SKU is already idempotent.
+	// Fingerprint and IdempotencyKey are only set on the HTTP path.
 	Fingerprint    string
 	IdempotencyKey string
 }

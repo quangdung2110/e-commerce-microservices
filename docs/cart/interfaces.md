@@ -56,7 +56,7 @@ Storage key không bao giờ ra khỏi Cart.
 
 `GET /internal/v1/carts/{user_id}/checkout-snapshot` chỉ dành cho principal
 `checkout-service`. Endpoint đọc cùng Redis source of truth nhưng chỉ trả
-`{product_id, sku_id, quantity}` sắp theo `sku_id`, không gọi Product, không refresh TTL và không
+`{product_id, sku_id, quantity, checkout_revision}` sắp theo `sku_id`, không gọi Product, không refresh TTL và không
 mutate lifecycle. Checkout không được đọc trực tiếp keyspace bucketed của Cart. Service kiểm
 `X-Service-Identity` theo allowlist `cart.internal_callers` (mặc định `checkout-service`) như phòng thủ
 bổ sung cho mesh: thiếu header `401`, service khác `403`; `user_id` không phải UUID `400`; Redis lỗi
@@ -182,9 +182,9 @@ entry outbox không bao giờ thành công (thiếu `cart_id` hoặc event type 
 
 Cart dispatch theo exact CloudEvents `type`, kiểm `specversion=1.0`,
 `source=/services/order`, `subject=orders/{order_id}` và canonical decimal-string
-`order_id`. Cart dùng `user_id`, unique `sku_ids[]` và dựng routing từ `user_id`, rồi gọi
-remove-items script với `touch_activity = 0`. SKU không có trong cart bị bỏ qua;
-`HDEL` là idempotent nên Kafka redelivery không cần Redis key riêng. Event không tạo
+`order_id`. Cart dựng routing từ `user_id` và chỉ xóa SKU có `cart_line_revisions` khớp
+với dòng hiện tại. Việc so revision và xóa diễn ra trong cùng Lua script với
+`touch_activity = 0`. Sự kiện lịch sử thiếu revision giữ nguyên các dòng tương ứng. Event không tạo
 Kafka message Cart. `ORDER_COMPLETED` cùng topic được ACK mà không tạo effect.
 
 ### 5.2 `com.ecommerce.auth.user-deleted.v1`

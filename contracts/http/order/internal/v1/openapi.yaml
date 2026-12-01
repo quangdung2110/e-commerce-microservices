@@ -328,6 +328,10 @@ components:
           description: Equal to sku_id in Checkout v1.
         product_id: { type: string, format: uuid }
         sku_id: { type: string, minLength: 1, maxLength: 64 }
+        cart_line_revision:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+          description: Exact Cart line revision observed at Checkout. Optional for existing requests.
         quantity: { type: integer, minimum: 1, maximum: 100 }
         unit_price: { $ref: '#/components/schemas/VndMoney' }
         category_ids:

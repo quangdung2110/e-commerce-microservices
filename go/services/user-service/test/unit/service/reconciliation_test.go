@@ -29,6 +29,7 @@ func TestReconcilePublishesTheCurrentSnapshotOfEveryActiveUser(t *testing.T) {
 			InAppEnabled:     false,
 			MarketingEnabled: false,
 			UpdatedAt:        preferencesUpdatedAt,
+			Revision:         4,
 		},
 	}}
 
@@ -52,6 +53,7 @@ func TestReconcilePublishesTheCurrentSnapshotOfEveryActiveUser(t *testing.T) {
 	preferencesData, ok := events[1].Data.(event.PreferencesUpdatedData)
 	require.True(t, ok)
 	require.Equal(t, event.FormatTime(preferencesUpdatedAt), preferencesData.UpdatedAt)
+	require.EqualValues(t, 4, preferencesData.Revision)
 
 	// It is a new statement of current state, not a redelivery, so it carries a
 	// fresh CloudEvent id.

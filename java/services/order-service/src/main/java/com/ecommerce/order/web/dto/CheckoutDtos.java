@@ -46,7 +46,8 @@ public final class CheckoutDtos {
             @NotBlank @Size(max = 255) String snapshotName,
             @Size(max = 2048) String snapshotImageUrl,
             @NotNull @Size(max = 50) Map<String, @Size(max = 255) String> snapshotAttributes,
-            @Size(max = 255) String variantName) {
+            @Size(max = 255) String variantName,
+            @Pattern(regexp = "[a-f0-9]{40}") String cartLineRevision) {
     }
 
     public record PricingSnapshot(

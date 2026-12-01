@@ -49,7 +49,7 @@ func TestProfileUpdatedMatchesTheContractEnvelope(t *testing.T) {
 func TestPreferencesUpdatedCarriesOnlyTheReplicatedFlags(t *testing.T) {
 	userID := uuid.New()
 
-	envelope := event.NewPreferencesUpdated(userID, true, true, false, testNow, event.Metadata{})
+	envelope := event.NewPreferencesUpdated(userID, true, true, false, testNow, 3, event.Metadata{})
 
 	payload, err := json.Marshal(envelope)
 	require.NoError(t, err)
@@ -61,9 +61,10 @@ func TestPreferencesUpdatedCarriesOnlyTheReplicatedFlags(t *testing.T) {
 	require.NoError(t, json.Unmarshal(payload, &decoded))
 	require.Equal(t, "com.ecommerce.user.preferences-updated.v1", decoded.Type)
 	require.Equal(t,
-		[]string{"email_enabled", "in_app_enabled", "marketing_enabled", "updated_at", "user_id"},
+		[]string{"email_enabled", "in_app_enabled", "marketing_enabled", "revision", "updated_at", "user_id"},
 		sortedKeys(decoded.Data),
 		"language and currency are fixed by the contract and are never published")
+	require.EqualValues(t, 3, decoded.Data["revision"])
 }
 
 func TestEnvelopeKeyIsTheUserID(t *testing.T) {

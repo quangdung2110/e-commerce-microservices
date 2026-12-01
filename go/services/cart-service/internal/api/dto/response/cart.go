@@ -43,11 +43,12 @@ type Cart struct {
 	CatalogFreshness string     `json:"catalog_freshness"`
 }
 
-// CheckoutCartItem is one line of the internal Checkout snapshot: identifiers and quantity only.
+// CheckoutCartItem is one line of the internal Checkout snapshot.
 type CheckoutCartItem struct {
-	ProductID string `json:"product_id"`
-	SkuID     string `json:"sku_id"`
-	Quantity  int    `json:"quantity"`
+	ProductID        string `json:"product_id"`
+	SkuID            string `json:"sku_id"`
+	Quantity         int    `json:"quantity"`
+	CheckoutRevision string `json:"checkout_revision,omitempty"`
 }
 
 // CheckoutCartSnapshot is the GET /internal/v1/carts/{user_id}/checkout-snapshot body.
@@ -59,7 +60,9 @@ type CheckoutCartSnapshot struct {
 func NewCheckoutCartSnapshot(items []domain.Item) CheckoutCartSnapshot {
 	lines := make([]CheckoutCartItem, 0, len(items))
 	for _, item := range items {
-		lines = append(lines, CheckoutCartItem{ProductID: item.ProductID, SkuID: item.SkuID, Quantity: item.Quantity})
+		lines = append(lines, CheckoutCartItem{
+			ProductID: item.ProductID, SkuID: item.SkuID, Quantity: item.Quantity, CheckoutRevision: item.CheckoutRevision,
+		})
 	}
 	return CheckoutCartSnapshot{Items: lines}
 }

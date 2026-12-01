@@ -17,6 +17,7 @@
             "email_enabled": { "type": "boolean" },
             "in_app_enabled": { "type": "boolean" },
             "marketing_enabled": { "type": "boolean", "description": "Opt-in: false cho tới khi owner đồng ý; User tắt cờ này khi Notification báo complaint-received." },
+            "revision": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "description": "Monotonically increasing per-user preference revision. Optional for historical events." },
             "updated_at": { "type": "string", "format": "date-time", "x-data-classification": "INTERNAL" }
           }
         }

@@ -136,5 +136,9 @@ Tên metric (`/metrics`, Prometheus): `cart_script_results_total`, `cart_product
 
 ## 6. Deployment và rollback
 
+Triển khai Cart consumer mới và Order hỗ trợ `cart_line_revision` trước Checkout mới.
+Checkout cũ và các đơn lịch sử vẫn thanh toán được. Cart chỉ dọn dòng có revision
+đã lưu trong đơn, nên các dòng từ đơn cũ có thể còn trong giỏ.
+
 Deploy script mới trước application gọi nó (script được nhúng vào image; `upsert_item.lua` nhận thêm
 `ARGV[13]` là TTL idempotency, và `purge_cart.lua` là script thứ tư). Namespace `v2` không tương thích key layout cũ; rollout cần migration/dual-read plan riêng nếu có dữ liệu `v1` thật. Rollback không được đổi số bucket hoặc xóa stream pending. Không còn database migration cho Cart.

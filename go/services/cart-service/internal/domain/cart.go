@@ -154,6 +154,7 @@ type StoredItem struct {
 type Item struct {
 	SkuID string
 	StoredItem
+	CheckoutRevision string
 }
 
 // CatalogFreshness reports whether a read was enriched with live Product data.

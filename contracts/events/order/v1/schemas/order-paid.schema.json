@@ -31,7 +31,15 @@
               "maxItems": 200,
               "uniqueItems": true,
               "items": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "description": "Unique purchased SKU identifiers Cart removes idempotently."
+              "description": "Unique purchased SKU identifiers."
+            },
+            "cart_line_revisions": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 200,
+              "propertyNames": { "minLength": 1, "maxLength": 128 },
+              "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+              "description": "Cart line revision per purchased SKU. Cart clears only matching lines. Historical orders can omit this field."
             }
           }
         }

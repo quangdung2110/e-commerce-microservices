@@ -24,11 +24,12 @@ type preferencesData struct {
 	InAppEnabled     bool      `json:"in_app_enabled"`
 	MarketingEnabled bool      `json:"marketing_enabled"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	Revision         *int64    `json:"revision"`
 	Timezone         *string   `json:"timezone"`
 	Locale           *string   `json:"locale"`
 }
 
-// Preferences applies preferences-updated compare-and-set on updated_at
+// Preferences applies preferences-updated compare-and-set on source revision
 // (05-ordering.md §6). Other user events are acknowledged.
 func Preferences(deps HandlerDeps) kafka.MessageHandler {
 	return func(ctx context.Context, msg *sarama.ConsumerMessage) error {
@@ -51,10 +52,17 @@ func Preferences(deps HandlerDeps) kafka.MessageHandler {
 		if data.UpdatedAt.IsZero() {
 			return apperr.NewPermanent(ReasonInvalidPayload, fmt.Errorf("preferences-updated: missing updated_at"))
 		}
+		var revision int64
+		if data.Revision != nil {
+			revision = *data.Revision
+			if revision <= 0 {
+				return apperr.NewPermanent(ReasonInvalidPayload, fmt.Errorf("preferences-updated: revision must be positive"))
+			}
+		}
 		applied, err := deps.Preferences.Apply(ctx, preference.Update{
 			UserID: userID, EmailEnabled: data.EmailEnabled, InAppEnabled: data.InAppEnabled,
 			MarketingEnabled: data.MarketingEnabled, UpdatedAt: data.UpdatedAt,
-			Timezone: data.Timezone, Locale: data.Locale,
+			SourceRevision: revision, Timezone: data.Timezone, Locale: data.Locale,
 		})
 		if err != nil {
 			return err

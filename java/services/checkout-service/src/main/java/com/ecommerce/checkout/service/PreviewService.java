@@ -184,7 +184,7 @@ public class PreviewService {
                 ProductClient.ProductSku sku = batch.active().get(line.skuId());
                 Snapshot.Item item = new Snapshot.Item(line.skuId(), sku.productId(), line.skuId(), line.quantity(),
                         sku.price(), sku.listPrice(), sku.categoryIds(), sku.productName(), sku.variantAttributes(),
-                        sku.imageStorageKey(), sku.catalogRevision());
+                        sku.imageStorageKey(), sku.catalogRevision(), line.checkoutRevision());
                 items.add(item);
                 total = Math.addExact(total, item.lineTotal());
             }

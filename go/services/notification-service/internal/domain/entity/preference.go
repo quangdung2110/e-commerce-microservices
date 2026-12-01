@@ -7,8 +7,8 @@ import (
 )
 
 // Preference is the local replica of t.user.events preferences-updated
-// (09-data-model.md §6). Version is the event updated_at in epoch ms and is
-// applied compare-and-set (05-ordering.md §6).
+// (09-data-model.md §6). SourceRevision orders source updates. Version holds
+// updated_at in epoch ms for legacy events and comparison with complaint time.
 type Preference struct {
 	UserID           uuid.UUID
 	EmailEnabled     bool
@@ -17,6 +17,7 @@ type Preference struct {
 	Timezone         *string // nil → default timezone
 	Locale           *string // nil → vi
 	Version          int64
+	SourceRevision   int64
 	SyncedAt         time.Time
 }
 

@@ -11,15 +11,17 @@ import reactor.core.publisher.Mono;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Cart checkout snapshot: {@code GET /internal/v1/carts/{user_id}/checkout-snapshot}. Identifiers
- * and quantities only; a Redis miss at Cart is an empty list, which is not an error here.
+ * Cart checkout snapshot: {@code GET /internal/v1/carts/{user_id}/checkout-snapshot}.
+ * A Redis miss at Cart is an empty list.
  */
 @Component
 public class CartClient {
 
     static final int MAX_LINES = 50;
+    private static final Pattern CHECKOUT_REVISION = Pattern.compile("[a-f0-9]{40}");
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
@@ -32,7 +34,7 @@ public class CartClient {
         objectMapper.readerFor(Snapshot.class); // Resolve the real DTO reader before serving the first request.
     }
 
-    public record Line(String productId, String skuId, int quantity) {
+    public record Line(String productId, String skuId, int quantity, String checkoutRevision) {
     }
 
     public record Snapshot(List<Line> items) {
@@ -50,6 +52,9 @@ public class CartClient {
                 }
                 if (line.quantity() < 1 || line.quantity() > 100) {
                     throw new ContractViolationException("cart snapshot: quantity out of range");
+                }
+                if (line.checkoutRevision() != null && !CHECKOUT_REVISION.matcher(line.checkoutRevision()).matches()) {
+                    throw new ContractViolationException("cart snapshot: invalid checkout revision");
                 }
                 if (!seen.add(line.skuId())) {
                     throw new ContractViolationException("cart snapshot: duplicate sku_id");

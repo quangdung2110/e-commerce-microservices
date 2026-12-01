@@ -51,7 +51,7 @@ public class OrderStore {
             long discountShareMinor, long netAmountMinor, FulfillmentStatus fulfillmentStatus,
             UUID dispatchEventId, Instant dispatchedAt, String deliveryReference, UUID deliveryConfirmedBy,
             Instant deliveredAt, String snapshotName, String snapshotVariantName, String snapshotImageUrl,
-            String snapshotAttributesJson, String snapshotCategoryIdsJson) {
+            String snapshotAttributesJson, String snapshotCategoryIdsJson, String cartLineRevision) {
     }
 
     public record PromotionRow(long id, long orderId, String promotionId, long discountAmountMinor,
@@ -68,7 +68,7 @@ public class OrderStore {
                           String skuId, String productId, int quantity, long unitPriceMinor,
                           long discountShareMinor, String snapshotName, String snapshotVariantName,
                           String snapshotImageUrl, String snapshotNameSearch, String snapshotAttributesJson,
-                          String snapshotCategoryIdsJson) {
+                          String snapshotCategoryIdsJson, String cartLineRevision) {
     }
 
     private static final RowMapper<OrderRow> ORDER = (rs, i) -> new OrderRow(
@@ -98,7 +98,8 @@ public class OrderStore {
             Db.uuid(rs, "dispatch_event_id"), Db.instant(rs, "dispatched_at"), rs.getString("delivery_reference"),
             Db.uuid(rs, "delivery_confirmed_by"), Db.instant(rs, "delivered_at"), rs.getString("snapshot_name"),
             rs.getString("snapshot_variant_name"), rs.getString("snapshot_image_url"),
-            rs.getString("snapshot_attributes"), rs.getString("snapshot_category_ids"));
+            rs.getString("snapshot_attributes"), rs.getString("snapshot_category_ids"),
+            rs.getString("cart_line_revision"));
 
     private static final RowMapper<PromotionRow> PROMOTION = (rs, i) -> new PromotionRow(rs.getLong("id"),
             rs.getLong("order_id"), rs.getString("promotion_id"), rs.getLong("discount_amount_minor"),
@@ -152,10 +153,10 @@ public class OrderStore {
                     allocation_plan_line_reference, allocated_warehouse_id, sku_id, product_id, quantity,
                     unit_price_minor, discount_share_minor, net_amount_minor, fulfillment_status, snapshot_name,
                     snapshot_variant_name, snapshot_image_url, snapshot_name_search, snapshot_attributes,
-                    snapshot_category_ids)
+                    snapshot_category_ids, cart_line_revision)
                 VALUES (:order, :item, :plan, :ref, :warehouse, :sku, :product, :quantity, :price, 0, :gross,
                     'PROCESSING', :name, :variant, :image, :search, CAST(:attributes AS jsonb),
-                    CAST(:categories AS jsonb))
+                    CAST(:categories AS jsonb), :cartRevision)
                 RETURNING id
                 """, new MapSqlParameterSource().addValue("order", orderId).addValue("item", line.orderItemId())
                 .addValue("plan", line.allocationPlanId()).addValue("ref", line.lineReference())
@@ -165,7 +166,8 @@ public class OrderStore {
                 .addValue("name", line.snapshotName()).addValue("variant", line.snapshotVariantName())
                 .addValue("image", line.snapshotImageUrl()).addValue("search", line.snapshotNameSearch())
                 .addValue("attributes", line.snapshotAttributesJson())
-                .addValue("categories", line.snapshotCategoryIdsJson()), Long.class);
+                .addValue("categories", line.snapshotCategoryIdsJson())
+                .addValue("cartRevision", line.cartLineRevision()), Long.class);
         return id == null ? 0 : id;
     }
 
