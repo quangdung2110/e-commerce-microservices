@@ -333,8 +333,13 @@ func (f *fakePreferencesRepo) Update(_ context.Context, preferences *entity.Pref
 		return apperr.ErrProfileNotFound
 	}
 	f.updates++
+	preferences.Revision++
 	f.preferences[preferences.UserID] = *preferences
 	return nil
+}
+
+func (f *fakePreferencesRepo) GetByUserForUpdate(ctx context.Context, userID uuid.UUID) (*entity.Preferences, error) {
+	return f.GetByUser(ctx, userID)
 }
 
 func (f *fakePreferencesRepo) DisableMarketing(_ context.Context, userID uuid.UUID) (*entity.Preferences, error) {
@@ -347,6 +352,7 @@ func (f *fakePreferencesRepo) DisableMarketing(_ context.Context, userID uuid.UU
 	}
 	f.updates++
 	preferences.MarketingEnabled = false
+	preferences.Revision++
 	preferences.UpdatedAt = preferences.UpdatedAt.Add(time.Second)
 	f.preferences[userID] = preferences
 	copied := preferences

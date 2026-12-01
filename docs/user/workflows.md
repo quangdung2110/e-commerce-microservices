@@ -194,15 +194,14 @@ mà không giải mã.
 **Luồng:** consumer validate envelope (`source=/services/notification`) và `user_id`; chạy
 một `UPDATE user_preferences SET marketing_enabled = FALSE WHERE user_id = $1 AND
 marketing_enabled RETURNING ...`; nếu có row đổi thì sau commit phát
-`USER_PREFERENCES_UPDATED` với `updated_at` do trigger ghi, giữ nguyên email/in-app; ack
+`USER_PREFERENCES_UPDATED` với `revision` và `updated_at` do trigger ghi, giữ nguyên email/in-app; ack
 sau khi commit.
 
 **Idempotency/concurrency:** cờ đã tắt, user chưa bootstrap, đã xóa hoặc đã purge → câu lệnh
 không đổi row nào, không phát event, vẫn ack (retry không bao giờ tạo ra preferences).
 Câu UPDATE đơn lẻ nên không ghi đè cờ email/in-app mà owner đổi cùng lúc. Notification đã
-tắt marketing ở bản local với version là thời điểm của provider event; `updated_at` User ghi
-sau đó nên thường lớn hơn và Notification áp dụng nó, còn nếu không thì bản local đã là
-`marketing_enabled=false` — hai bên hội tụ ở cùng giá trị. Nhờ đó, các snapshot cũ
+tắt marketing ở bản local và giữ thời điểm của provider event để chặn opt-in cũ.
+Notification áp dụng snapshot của User theo revision tăng dần. Nhờ đó, các snapshot cũ
 (reconciliation hằng ngày hoặc một lần đổi preference sau này) không còn bật lại marketing
 cho người đã báo spam. **Lỗi/phục hồi:** như WF-USER-001; message
 không hợp lệ vào `t.notification.outcomes.v1.dlq`, tách khỏi DLQ của Auth.

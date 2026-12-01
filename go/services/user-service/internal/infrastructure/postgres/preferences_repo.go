@@ -56,10 +56,22 @@ func (r *PreferencesRepository) Insert(ctx context.Context, preferences *entity.
 
 // GetByUser reads the preferences of one profile.
 func (r *PreferencesRepository) GetByUser(ctx context.Context, userID uuid.UUID) (*entity.Preferences, error) {
-	const query = `
-		SELECT user_id, language, currency, email_enabled, in_app_enabled, marketing_enabled, updated_at
+	return r.getByUser(ctx, userID, false)
+}
+
+// GetByUserForUpdate serializes a replacement and its no-op check with other preference writes.
+func (r *PreferencesRepository) GetByUserForUpdate(ctx context.Context, userID uuid.UUID) (*entity.Preferences, error) {
+	return r.getByUser(ctx, userID, true)
+}
+
+func (r *PreferencesRepository) getByUser(ctx context.Context, userID uuid.UUID, forUpdate bool) (*entity.Preferences, error) {
+	query := `
+		SELECT user_id, language, currency, email_enabled, in_app_enabled, marketing_enabled, updated_at, revision
 		FROM "user".user_preferences
 		WHERE user_id = $1`
+	if forUpdate {
+		query += " FOR UPDATE"
+	}
 
 	var (
 		preferences entity.Preferences
@@ -74,6 +86,7 @@ func (r *PreferencesRepository) GetByUser(ctx context.Context, userID uuid.UUID)
 		&preferences.InAppEnabled,
 		&preferences.MarketingEnabled,
 		&preferences.UpdatedAt,
+		&preferences.Revision,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -99,7 +112,7 @@ func (r *PreferencesRepository) Update(ctx context.Context, preferences *entity.
 		    in_app_enabled = $3,
 		    marketing_enabled = $4
 		WHERE user_id = $1
-		RETURNING updated_at`
+		RETURNING updated_at, revision`
 
 	var updatedAt time.Time
 	err := r.db(ctx).QueryRow(ctx, query,
@@ -107,7 +120,7 @@ func (r *PreferencesRepository) Update(ctx context.Context, preferences *entity.
 		preferences.EmailEnabled,
 		preferences.InAppEnabled,
 		preferences.MarketingEnabled,
-	).Scan(&updatedAt)
+	).Scan(&updatedAt, &preferences.Revision)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.ErrProfileNotFound
@@ -127,7 +140,7 @@ func (r *PreferencesRepository) DisableMarketing(ctx context.Context, userID uui
 		UPDATE "user".user_preferences
 		SET marketing_enabled = FALSE
 		WHERE user_id = $1 AND marketing_enabled
-		RETURNING user_id, language, currency, email_enabled, in_app_enabled, marketing_enabled, updated_at`
+		RETURNING user_id, language, currency, email_enabled, in_app_enabled, marketing_enabled, updated_at, revision`
 
 	var (
 		preferences entity.Preferences
@@ -142,6 +155,7 @@ func (r *PreferencesRepository) DisableMarketing(ctx context.Context, userID uui
 		&preferences.InAppEnabled,
 		&preferences.MarketingEnabled,
 		&preferences.UpdatedAt,
+		&preferences.Revision,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

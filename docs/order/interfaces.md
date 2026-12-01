@@ -301,7 +301,7 @@ Order chỉ phát event có consumer runtime và interaction đã đăng ký:
 
 | CloudEvents type | Trigger | Payload | Consumer/hành vi |
 |---|---|---|---|
-| `com.ecommerce.order.paid.v1` | Commit mốc tài chính `PENDING_PAYMENT/CANCELLING -> PAID` khi capture thắng race trước terminal non-capture | canonical `order_id`, UUID `user_id`, unique purchased `sku_ids[]` | Cart xóa đúng SKU đã mua, không đổi activity |
+| `com.ecommerce.order.paid.v1` | Commit mốc tài chính `PENDING_PAYMENT/CANCELLING -> PAID` khi capture thắng race trước terminal non-capture | canonical `order_id`, UUID `user_id`, unique purchased `sku_ids[]`, `cart_line_revisions` nếu đã lưu | Cart chỉ xóa dòng có revision khớp, không đổi activity |
 | `com.ecommerce.order.completed.v1` | Admin xác nhận giao line cuối (mọi line `DELIVERED`) và master CAS sang `COMPLETED` | `order_id`, `user_id`, `completed_at`, immutable product/SKU/variant/product-name/product-image/quantity items | Review cấp tối đa một entitlement cho mỗi `(order_id,product_id,sku_id)` |
 
 `com.ecommerce.order.paid.v1` không mang amount, payment transaction/provider hay recovery flag vì

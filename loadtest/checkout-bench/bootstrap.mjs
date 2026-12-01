@@ -10,6 +10,9 @@ for(const database of ['order_service','inventory_service','payment_service'])sq
 if(sql('user_service',"SELECT to_regclass('\"user\".user_profiles') IS NOT NULL")!=='t'){
   for(const name of ['0001_initial_user_schema.up.sql','0002_marketing_opt_in_default.up.sql'])sql('user_service',fs.readFileSync(path.join(repo,'go/services/user-service/migrations',name),'utf8'));
 }
+if (sql('user_service', "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='user' AND table_name='user_preferences' AND column_name='revision')") !== 't') {
+  sql('user_service', fs.readFileSync(path.join(repo, 'go/services/user-service/migrations/0003_preferences_revision.up.sql'), 'utf8'));
+}
 dc(['up','-d','product-service','inventory-service','promotion-service','payment-service','order-service','user-service','cart-service'],{stdio:'inherit'});
 for(const [service,port,route]of [['product-service',8081,'/actuator/health/readiness'],['inventory-service',8080,'/actuator/health/readiness'],['promotion-service',8085,'/actuator/health/readiness'],['payment-service',8080,'/actuator/health/readiness'],['order-service',8080,'/actuator/health/readiness'],['user-service',8082,'/health/ready'],['cart-service',8080,'/health/ready']]){
   await waitFor(async()=>{const r=await inside(`http://${service}:${port}${route}`);return r.status===200;},service,240);

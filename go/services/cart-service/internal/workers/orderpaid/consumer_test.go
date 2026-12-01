@@ -2,15 +2,21 @@ package orderpaid
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/IBM/sarama"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
 	"cart-service/internal/domain"
 	"cart-service/internal/domain/port"
+	"cart-service/internal/infrastructure/cartredis"
 	"cart-service/internal/infrastructure/observability"
 	"cart-service/internal/service"
 )
@@ -63,7 +69,7 @@ func (nopCatalog) GetBatchSkus(context.Context, []string) (map[string]domain.Pro
 
 func (nopCatalog) Ready(context.Context) error { return nil }
 
-func newTestHandler(store *recordingStore) *Handler {
+func newTestHandler(store port.CartStore) *Handler {
 	cartService := service.New(store, nopCatalog{}, service.Config{ProductValidationTTL: time.Minute})
 	return NewHandler(cartService, observability.NewMetrics(), zap.NewNop())
 }
@@ -86,7 +92,8 @@ const orderPaidEvent = `{
   "data": {
     "order_id": "10001",
     "user_id": "550e8400-e29b-41d4-a716-446655440000",
-    "sku_ids": ["sku-001", "sku-002"]
+    "sku_ids": ["sku-001", "sku-002"],
+    "cart_line_revisions": {"sku-001": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sku-002": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
   }
 }`
 
@@ -109,6 +116,9 @@ func TestHandlerClearsPurchasedSkus(t *testing.T) {
 	}
 	if cmd.IdempotencyKey != "" {
 		t.Fatalf("idempotency key = %q, want empty", cmd.IdempotencyKey)
+	}
+	if len(cmd.CheckoutRevisions) != 2 || cmd.CheckoutRevisions["sku-001"] != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatalf("unexpected checkout revisions: %v", cmd.CheckoutRevisions)
 	}
 
 	// Cart derives the cart from user_id; it never reads a cart_id from the
@@ -180,7 +190,7 @@ func TestHandlerReturnsAnErrorWhenTheStoreFails(t *testing.T) {
 
 func TestHandlerDeduplicatesSkuIDs(t *testing.T) {
 	store := &recordingStore{}
-	body := `{"specversion":"1.0","id":"123e4567-e89b-12d3-a456-426614174001","type":"com.ecommerce.order.paid.v1","source":"/services/order","subject":"orders/1","time":"2026-02-28T10:05:00Z","datacontenttype":"application/json","dataschema":"/contracts/events/order/v1/schemas/order-paid.schema.json","sequence":1,"data":{"order_id":"1","user_id":"550e8400-e29b-41d4-a716-446655440000","sku_ids":["a","a","","b"]}}`
+	body := `{"specversion":"1.0","id":"123e4567-e89b-12d3-a456-426614174001","type":"com.ecommerce.order.paid.v1","source":"/services/order","subject":"orders/1","time":"2026-02-28T10:05:00Z","datacontenttype":"application/json","dataschema":"/contracts/events/order/v1/schemas/order-paid.schema.json","sequence":1,"data":{"order_id":"1","user_id":"550e8400-e29b-41d4-a716-446655440000","sku_ids":["a","a","","b"],"cart_line_revisions":{"a":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","b":"invalid","unbought":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}`
 
 	if err := newTestHandler(store).Handle(context.Background(), message(body)); err != nil {
 		t.Fatalf("Handle: %v", err)
@@ -189,5 +199,105 @@ func TestHandlerDeduplicatesSkuIDs(t *testing.T) {
 	got := store.calls[0].SkuIDs
 	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
 		t.Fatalf("sku ids = %v, want [a b]", got)
+	}
+	if got := store.calls[0].CheckoutRevisions; len(got) != 1 || got["a"] == "" {
+		t.Fatalf("revisions must name a purchased SKU and be valid: %v", got)
+	}
+}
+
+func TestHandlerSkipsHistoricalEventWithNoCheckoutRevision(t *testing.T) {
+	store := &recordingStore{}
+	var event envelope
+	if err := json.Unmarshal([]byte(orderPaidEvent), &event); err != nil {
+		t.Fatal(err)
+	}
+	event.Data.CartLineRevisions = nil
+	body, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := newTestHandler(store).Handle(context.Background(), message(string(body))); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.calls) != 0 {
+		t.Fatal("historical payment must leave unverified cart lines intact")
+	}
+}
+
+func TestHandlerRedeliveryKeepsAReaddedLine(t *testing.T) {
+	ctx := context.Background()
+	addr := os.Getenv("CART_TEST_REDIS_ADDR")
+	if addr == "" {
+		addr = miniredis.RunT(t).Addr()
+	}
+	client := redis.NewClient(&redis.Options{Addr: addr, DB: 1})
+	t.Cleanup(func() { _ = client.Close() })
+	store := cartredis.NewStore(client, cartredis.Options{
+		AbandonedAfter: time.Hour, ActiveTTL: 2 * time.Hour, IdempotencyTTL: time.Hour,
+	})
+	handler := newTestHandler(store)
+
+	var event envelope
+	if err := json.Unmarshal([]byte(orderPaidEvent), &event); err != nil {
+		t.Fatal(err)
+	}
+	event.Data.UserID = uuid.NewString()
+	identity, err := domain.NewIdentity(event.Data.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := store.PurgeCart(ctx, identity); err != nil {
+			t.Error(err)
+		}
+	})
+	skuID := event.Data.SkuIDs[0]
+	now := time.Now()
+	item := (domain.ProductSnapshot{
+		SkuID: skuID, ProductID: "PRODUCT", ProductName: "Example",
+		Price: domain.Money{AmountMinor: 1000, Currency: "VND"}, IsAvailable: true,
+	}).ToStoredItem(domain.MillisOf(now), domain.MillisOf(now.Add(time.Hour)))
+	add := func(key string, quantity int) {
+		t.Helper()
+		result, err := store.Upsert(ctx, port.UpsertCommand{
+			Identity: identity, SkuID: skuID, Delta: quantity, Snapshot: &item, IdempotencyKey: key, Fingerprint: key,
+		})
+		if err != nil || result.Quantity != quantity {
+			t.Fatalf("add SKU: %+v, %v", result, err)
+		}
+	}
+	read := func() []domain.Item {
+		t.Helper()
+		items, err := store.LoadItems(ctx, identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+
+	add("initial-cart-add-001", 1)
+	items := read()
+	if len(items) != 1 || items[0].CheckoutRevision == "" {
+		t.Fatalf("expected the purchased line and its revision: %+v", items)
+	}
+	event.Data.CartLineRevisions = map[string]string{skuID: items[0].CheckoutRevision}
+	body, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := message(string(body))
+	if err := handler.Handle(ctx, msg); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); len(got) != 0 {
+		t.Fatalf("first delivery should clear the purchased line: %+v", got)
+	}
+
+	add("repeated-cart-add-01", 2)
+	if err := handler.Handle(ctx, msg); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); len(got) != 1 || got[0].Quantity != 2 {
+		t.Fatalf("redelivery must preserve the re-added line: %+v", got)
 	}
 }

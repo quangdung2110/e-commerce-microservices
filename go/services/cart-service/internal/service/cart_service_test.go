@@ -427,7 +427,7 @@ func TestRemovePurchasedDoesNotTouchActivityOrUseAnIdempotencyKey(t *testing.T) 
 	store := &fakeStore{removeResult: port.RemoveResult{DeletedCount: 1}}
 
 	if _, err := newService(store, &fakeCatalog{}).RemovePurchased(
-		context.Background(), testIdentity(t), []string{"SKU-A"},
+		context.Background(), testIdentity(t), []string{"SKU-A"}, map[string]string{"SKU-A": "revision"},
 	); err != nil {
 		t.Fatalf("RemovePurchased: %v", err)
 	}
@@ -440,6 +440,9 @@ func TestRemovePurchasedDoesNotTouchActivityOrUseAnIdempotencyKey(t *testing.T) 
 	// which is what keeps the invocation inside one cluster slot.
 	if cmd.IdempotencyKey != "" {
 		t.Fatalf("idempotency key = %q, want empty", cmd.IdempotencyKey)
+	}
+	if cmd.CheckoutRevisions["SKU-A"] != "revision" {
+		t.Fatalf("checkout revisions = %v", cmd.CheckoutRevisions)
 	}
 }
 

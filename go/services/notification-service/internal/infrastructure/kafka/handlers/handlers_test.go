@@ -221,6 +221,7 @@ func TestPreferencesAndLifecycle(t *testing.T) {
 	assert.True(t, u.EmailEnabled)
 	assert.False(t, u.MarketingEnabled)
 	assert.False(t, u.UpdatedAt.IsZero())
+	assert.Zero(t, u.SourceRevision)
 
 	require.NoError(t, handlers.UserLifecycle(f.deps)(context.Background(), f.example("auth-user-deleted.v1.json")))
 	require.Len(t, f.life.deleted, 1)
@@ -231,6 +232,32 @@ func TestPreferencesAndLifecycle(t *testing.T) {
 	require.NoError(t, handlers.UserLifecycle(f.deps)(context.Background(), f.local("user-preferences-updated.v1.json")))
 	assert.Len(t, f.life.deleted, before)
 	assert.Empty(t, f.ingest.inputs)
+}
+
+func TestPreferencesSourceRevision(t *testing.T) {
+	f := newFixtures(t)
+	handle := handlers.Preferences(f.deps)
+	msg := f.local("user-preferences-updated.v1.json")
+	var envelope map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(msg.Value, &envelope))
+	var data map[string]any
+	require.NoError(t, json.Unmarshal(envelope["data"], &data))
+	for _, revision := range []int64{5, 0, -1} {
+		data["revision"] = revision
+		raw, err := json.Marshal(data)
+		require.NoError(t, err)
+		envelope["data"] = raw
+		msg.Value, err = json.Marshal(envelope)
+		require.NoError(t, err)
+		err = handle(context.Background(), msg)
+		if revision > 0 {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, "revision must be positive")
+		}
+	}
+	require.Len(t, f.prefs.updates, 1)
+	require.EqualValues(t, 5, f.prefs.updates[0].SourceRevision)
 }
 
 // Every notification-* example in contracts must at least be a valid

@@ -266,6 +266,29 @@ class SubmitApiTest extends AbstractCheckoutTest {
     }
 
     @Test
+    void freezesTheCheckoutRevisionAndRejectsReplacedLinesWithTheSameQuantity() throws Exception {
+        String user = newUser();
+        var original = Fixtures.map("product_id", Fixtures.PRODUCT_1, "sku_id", "sku-1", "quantity", 2,
+                "checkout_revision", "a".repeat(40));
+        var replacement = Fixtures.map("product_id", Fixtures.PRODUCT_1, "sku_id", "sku-1", "quantity", 2,
+                "checkout_revision", "b".repeat(40));
+        var other = Fixtures.cartLine(Fixtures.PRODUCT_2, "sku-2", 1);
+        stubCart(Fixtures.cart(original, other));
+        String staleToken = previewOk(user).path("checkout_token").asText();
+        stubCart(Fixtures.cart(replacement, other));
+
+        JsonNode problem = bodyOf(submit(user, staleToken).expectStatus().isEqualTo(409));
+        assertThat(problem.path("code").asText()).isEqualTo("CART_CHANGED");
+        assertThat(orderPosts()).isZero();
+
+        String freshToken = previewOk(user).path("checkout_token").asText();
+        submit(user, freshToken).expectStatus().isCreated();
+        JsonNode items = JSON.readTree(posted(ORDER_PATH).get(0).getBodyAsString()).path("items");
+        assertThat(items.get(0).path("cart_line_revision").asText()).isEqualTo("b".repeat(40));
+        assertThat(items.get(1).has("cart_line_revision")).isFalse();
+    }
+
+    @Test
     @DisplayName("A SKU that became unsaleable is 409 SKU_UNAVAILABLE with sku_ids and AVAILABILITY")
     void skuUnavailable() {
         String user = newUser();

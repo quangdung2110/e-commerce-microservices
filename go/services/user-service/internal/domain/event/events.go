@@ -117,11 +117,12 @@ type PreferencesUpdatedData struct {
 	InAppEnabled     bool   `json:"in_app_enabled"`
 	MarketingEnabled bool   `json:"marketing_enabled"`
 	UpdatedAt        string `json:"updated_at"`
+	Revision         int64  `json:"revision,omitempty"`
 }
 
 // NewPreferencesUpdated reports a committed preference change to Notification
 // Service.
-func NewPreferencesUpdated(userID uuid.UUID, emailEnabled, inAppEnabled, marketingEnabled bool, updatedAt time.Time, meta Metadata) *Envelope {
+func NewPreferencesUpdated(userID uuid.UUID, emailEnabled, inAppEnabled, marketingEnabled bool, updatedAt time.Time, revision int64, meta Metadata) *Envelope {
 	return newEnvelope(TypeUserPreferencesUpdated, "user-preferences-updated.schema.json",
 		userID, updatedAt, meta, PreferencesUpdatedData{
 			UserID:           userID.String(),
@@ -129,5 +130,6 @@ func NewPreferencesUpdated(userID uuid.UUID, emailEnabled, inAppEnabled, marketi
 			InAppEnabled:     inAppEnabled,
 			MarketingEnabled: marketingEnabled,
 			UpdatedAt:        FormatTime(updatedAt),
+			Revision:         revision,
 		})
 }

@@ -22,8 +22,10 @@ is at-least-once. `id` is the stable outbox event UUID and must not change durin
 retry. `sequence` is monotonic over the integration events emitted for one order; gaps
 are valid and consumers must not interpret it as the Order FSM version.
 
-`ORDER_PAID` contains only `order_id`, `user_id` and the unique purchased `sku_ids[]`
-that Cart needs. It deliberately excludes amount, payment transaction/provider data and
+`ORDER_PAID` carries `order_id`, `user_id`, the unique purchased `sku_ids[]` and any
+`cart_line_revisions` captured at checkout. Cart only clears current lines with a matching
+revision. Historical payments still carry their original SKU list and leave unverified cart
+lines intact. The event excludes amount, payment transaction/provider data and
 recovery/anomaly metadata because no registered consumer needs them. A success after
 terminal non-capture opens reconciliation and never emits this fact. CloudEvents `time` is
 the durable PAID transition time.

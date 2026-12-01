@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,11 +85,18 @@ public class Revalidator {
         boolean cartChanged = !Hashes.itemsHash(cart.items().stream()
                 .map(line -> new Hashes.SkuQuantity(line.skuId(), line.quantity())).toList())
                 .equals(snapshot.itemsHash());
+        Map<String, CartClient.Line> cartLines = new HashMap<>();
+        cart.items().forEach(line -> cartLines.put(line.skuId(), line));
 
         TreeSet<String> unavailable = new TreeSet<>(Hashes.SKU_ORDER);
         unavailable.addAll(batch.unsaleable());
         boolean priceChanged = false;
         for (Snapshot.Item item : snapshot.items()) {
+            CartClient.Line currentLine = cartLines.get(item.skuId());
+            if (item.cartLineRevision() != null
+                    && (currentLine == null || !item.cartLineRevision().equals(currentLine.checkoutRevision()))) {
+                cartChanged = true;
+            }
             ProductClient.ProductSku sku = batch.active().get(item.skuId());
             if (sku == null) {
                 unavailable.add(item.skuId());

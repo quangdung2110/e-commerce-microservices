@@ -161,7 +161,7 @@ public class CheckoutSaga {
                     item.skuId(), item.productId(), item.quantity(), item.unitPrice().amountMinor(), 0,
                     item.snapshotName(), VariantSnapshot.name(item.variantName(), item.snapshotAttributes()), item.snapshotImageUrl(),
                     NameNormalizer.normalize(item.snapshotName()), json.write(item.snapshotAttributes()),
-                    json.write(item.categoryIds())));
+                    json.write(item.categoryIds()), item.cartLineRevision()));
             grossLines.add(new DiscountAllocator.Line(lineId, item.unitPrice().amountMinor() * item.quantity()));
         }
         DiscountAllocator.allocate(grossLines, request.pricing().totalDiscount().amountMinor())
@@ -400,8 +400,17 @@ public class CheckoutSaga {
             data.put("user_id", order.userId().toString());
             ArrayNode skus = data.putArray("sku_ids");
             Set<String> unique = new LinkedHashSet<>();
-            orders.lines(orderId).forEach(l -> unique.add(l.skuId()));
+            ObjectNode cartRevisions = json.object();
+            for (LineRow line : orders.lines(orderId)) {
+                unique.add(line.skuId());
+                if (line.cartLineRevision() != null) {
+                    cartRevisions.put(line.skuId(), line.cartLineRevision());
+                }
+            }
             unique.forEach(skus::add);
+            if (!cartRevisions.isEmpty()) {
+                data.set("cart_line_revisions", cartRevisions);
+            }
             outbox.appendFact(orderId, OutboxWriter.ORDER_PAID, data, now);
             notifications.orderConfirmed(orders.find(orderId).orElseThrow(), now);
             rejectOpen(orderId, OperationTypes.Type.BUYER_CANCELLATION, "Payment was captured before cancellation");

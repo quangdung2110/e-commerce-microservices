@@ -129,7 +129,7 @@ class CheckoutFlowIT extends AbstractIntegrationTest {
     void checkoutPaymentFulfilmentAndCompletion() throws Exception {
         String user = user();
         CheckoutOrderSubmissionRequest request = Fixtures.submission(UUID.randomUUID().toString(), user,
-                Fixtures.defaultLines(), 200_000, "promo-" + UUID.randomUUID());
+                Fixtures.defaultLines(), 200_000, "promo-" + UUID.randomUUID(), Map.of("SKU-A", "a".repeat(40)));
         Response created = submit(request);
         assertThat(created.status()).isEqualTo(201);
         assertThat(created.raw().getResponse().getHeader("Cache-Control")).isEqualTo("private, no-store");
@@ -177,6 +177,9 @@ class CheckoutFlowIT extends AbstractIntegrationTest {
         assertThat(paid).hasSize(1);
         assertThat(paid.get(0).path("sequence").asLong()).isEqualTo(1);
         assertThat(paid.get(0).path("data").path("sku_ids")).hasSize(3);
+        JsonNode cartRevisions = paid.get(0).path("data").path("cart_line_revisions");
+        assertThat(cartRevisions.size()).isEqualTo(1);
+        assertThat(cartRevisions.path("SKU-A").asText()).isEqualTo("a".repeat(40));
 
         dispatchAll(orderId);
         Response detail = buyerGet("/api/v1/orders/" + orderId, user);

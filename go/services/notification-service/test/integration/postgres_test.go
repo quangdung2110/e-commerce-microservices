@@ -820,6 +820,44 @@ func TestPostgresPreferenceCompareAndSet(t *testing.T) {
 	require.NoError(t, testStore.Preferences().Delete(ctx, fresh))
 }
 
+func TestPostgresPreferenceSourceRevisionOrdersSnapshotsAndPreservesComplaints(t *testing.T) {
+	ctx := context.Background()
+	prefs := testStore.Preferences()
+	userID := uuid.New()
+	apply := func(revision, updatedAt int64, email, inApp, marketing, wantApplied bool) {
+		t.Helper()
+		applied, err := prefs.Upsert(ctx, &entity.Preference{
+			UserID: userID, SourceRevision: revision, Version: updatedAt,
+			EmailEnabled: email, InAppEnabled: inApp, MarketingEnabled: marketing,
+		})
+		require.NoError(t, err)
+		require.Equal(t, wantApplied, applied)
+	}
+
+	apply(0, 300, false, true, true, true)
+	apply(1, 200, true, false, false, true) // An older timestamp can be authoritative at migration.
+	apply(0, 500, false, true, true, false)
+	apply(3, 400, false, true, true, true)
+	apply(2, 450, true, false, false, false) // A higher timestamp cannot supersede the source revision.
+	apply(3, 400, false, true, true, false)
+	apply(4, 400, true, false, true, true) // Distinct writes in the same millisecond.
+
+	require.NoError(t, prefs.DisableMarketing(ctx, userID, 500, time.Now().UTC()))
+	apply(5, 499, false, true, true, true) // Replicate other flags, but keep the complaint opt-out.
+	got, err := prefs.Get(ctx, userID)
+	require.NoError(t, err)
+	require.False(t, got.EmailEnabled)
+	require.True(t, got.InAppEnabled)
+	require.False(t, got.MarketingEnabled)
+	require.EqualValues(t, 5, got.SourceRevision)
+
+	apply(6, 501, true, false, true, true)
+	got, err = prefs.Get(ctx, userID)
+	require.NoError(t, err)
+	require.True(t, got.MarketingEnabled)
+	require.EqualValues(t, 6, got.SourceRevision)
+}
+
 func TestPostgresSuppressionAndProviderEvents(t *testing.T) {
 	ctx := context.Background()
 	userID := uuid.New()
@@ -1024,11 +1062,19 @@ func TestPostgresMigrateIsIdempotentAndReversible(t *testing.T) {
 		return exists
 	}
 	require.NoError(t, postgres.Migrate(ctx, testDB.DSN()), "second Up is a no-op")
+	require.NoError(t, postgres.MigrateDown(ctx, testDB.DSN()), "one step down (005 preference revisions)")
+	var sourceRevisionExists bool
+	checkColumn := `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'user_preference' AND column_name = 'source_revision')`
+	require.NoError(t, testPool.QueryRow(ctx, checkColumn).Scan(&sourceRevisionExists))
+	assert.False(t, sourceRevisionExists)
 	require.NoError(t, postgres.MigrateDown(ctx, testDB.DSN()), "one step down (004 ordering/privacy)")
 	for _, table := range []string{"notification_subject_sequence", "notification_ordering_lease", "deleted_user_tombstone"} {
 		assert.False(t, tableExists(table), table)
 	}
 	require.NoError(t, postgres.Migrate(ctx, testDB.DSN()))
+	require.NoError(t, testPool.QueryRow(ctx, checkColumn).Scan(&sourceRevisionExists))
+	assert.True(t, sourceRevisionExists)
 	for _, table := range []string{"notification_subject_sequence", "notification_ordering_lease", "deleted_user_tombstone"} {
 		assert.True(t, tableExists(table), table)
 	}

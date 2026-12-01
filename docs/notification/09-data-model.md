@@ -302,10 +302,12 @@ CREATE TABLE user_preference (
     marketing_enabled  boolean     NOT NULL,
     timezone           text,                                -- NULL → Asia/Ho_Chi_Minh lúc đọc
     locale             text,                                -- NULL → vi
-    version            bigint      NOT NULL,                -- epoch ms của updated_at trong event; compare-and-set
-    synced_at          timestamptz NOT NULL DEFAULT now()
+    version            bigint      NOT NULL,                -- epoch ms cho event lịch sử
+    synced_at          timestamptz NOT NULL DEFAULT now(),
+    source_revision    bigint      NOT NULL DEFAULT 0,
+    marketing_complaint_version bigint NOT NULL DEFAULT 0   -- epoch ms của complaint
 );
--- Áp dụng event: UPDATE ... WHERE user_id = ? AND version < ?  (05-ordering.md §6)
+-- Áp dụng event theo source_revision. Revision 0 dùng thứ tự timestamp (05-ordering.md §6).
 ```
 
 ```sql

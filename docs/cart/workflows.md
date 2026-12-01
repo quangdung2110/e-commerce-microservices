@@ -63,8 +63,8 @@ Không phát `CART_ITEM_DELETED` hoặc `CART_CLEARED` vì chưa có consumer.
 
 1. Consumer validate CloudEvents envelope, canonical string `order_id`, `user_id`,
    unique `sku_ids[]` và dựng bucket từ user.
-2. Gọi `remove_items.lua` với `touch_activity = 0`, không truyền HTTP idempotency key.
-3. Commit Kafka offset sau khi script thành công. Redelivery an toàn vì `HDEL` theo SKU không có Cart event và không gia hạn activity.
+2. Gọi `remove_items.lua` với `touch_activity = 0`. Script chỉ xóa các dòng đang mang revision Checkout đã chốt.
+3. Commit Kafka offset sau khi script thành công. Lần giao trễ hoặc giao lại giữ nguyên các dòng được chỉnh sửa hoặc thêm lại.
 
 Không phát `CART_CHECKED_OUT`. Nếu toàn bộ SKU biến mất, cart Redis bị xóa.
 

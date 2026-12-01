@@ -241,14 +241,59 @@ func TestPreferencesUpdateOnlyMovesUpdatedAtOnARealChange(t *testing.T) {
 	stored, err := preferences.GetByUser(ctx, userID)
 	require.NoError(t, err)
 	before := stored.UpdatedAt
+	require.EqualValues(t, 1, stored.Revision)
 
 	// Writing the same values must not move the timestamp a consumer compares.
 	require.NoError(t, preferences.Update(ctx, stored))
 	require.Equal(t, before, stored.UpdatedAt)
+	require.EqualValues(t, 1, stored.Revision)
 
 	stored.MarketingEnabled = true
 	require.NoError(t, preferences.Update(ctx, stored))
 	require.True(t, stored.UpdatedAt.After(before))
+	require.EqualValues(t, 2, stored.Revision)
+}
+
+func TestPreferencesRevisionsFollowWriteOrderWithOverlappingTransactions(t *testing.T) {
+	resetState(t)
+	ctx := context.Background()
+	userID, _ := seedProfile(t)
+	preferences := postgres.NewPreferencesRepository(testPool)
+	_, err := preferences.Insert(ctx, entity.NewDefaultPreferences(userID, testNow))
+	require.NoError(t, err)
+
+	tx := postgres.NewTxManager(testPool)
+	require.NoError(t, tx.WithinTx(ctx, func(earlier context.Context) error {
+		var firstRevision int64
+		require.NoError(t, tx.WithinTx(ctx, func(later context.Context) error {
+			current, err := preferences.GetByUserForUpdate(later, userID)
+			if err != nil {
+				return err
+			}
+			current.EmailEnabled = false
+			err = preferences.Update(later, current)
+			firstRevision = current.Revision
+			return err
+		}))
+		require.EqualValues(t, 2, firstRevision)
+
+		current, err := preferences.GetByUserForUpdate(earlier, userID)
+		require.NoError(t, err)
+		require.False(t, current.EmailEnabled)
+		current.EmailEnabled = true
+		current.InAppEnabled = false
+		require.NoError(t, preferences.Update(earlier, current))
+		require.EqualValues(t, 3, current.Revision)
+		return nil
+	}))
+
+	snapshots, err := postgres.NewProjectionRepository(testPool).ListActive(ctx, uuid.Nil, 10)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	snapshot := snapshots[0].Preferences
+	require.EqualValues(t, 3, snapshot.Revision)
+	require.True(t, snapshot.EmailEnabled)
+	require.False(t, snapshot.InAppEnabled)
 }
 
 func TestDisableMarketingIsAtomicAndIdempotent(t *testing.T) {
@@ -270,6 +315,7 @@ func TestDisableMarketingIsAtomicAndIdempotent(t *testing.T) {
 	require.False(t, changed.EmailEnabled, "only marketing_enabled is touched")
 	require.True(t, changed.InAppEnabled)
 	require.True(t, changed.UpdatedAt.After(testNow), "the schema trigger stamped the change")
+	require.EqualValues(t, 2, changed.Revision)
 
 	again, err := preferences.DisableMarketing(ctx, userID)
 	require.NoError(t, err)
@@ -278,6 +324,7 @@ func TestDisableMarketingIsAtomicAndIdempotent(t *testing.T) {
 	stored, err := preferences.GetByUser(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, changed.UpdatedAt, stored.UpdatedAt, "and does not move updated_at")
+	require.Equal(t, changed.Revision, stored.Revision)
 
 	missing, err := preferences.DisableMarketing(ctx, uuid.New())
 	require.NoError(t, err)

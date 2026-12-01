@@ -19,8 +19,8 @@ services:
       DB_PASSWORD: postgres
       REDIS_PASSWORD: ""
     depends_on:
-      postgres:
-        condition: service_healthy
+      user-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -46,10 +46,33 @@ services:
       - ./migrations/0001_initial_user_schema.up.sql:/docker-entrypoint-initdb.d/0001_initial_user_schema.sql:ro
       - ./migrations/0002_marketing_opt_in_default.up.sql:/docker-entrypoint-initdb.d/0002_marketing_opt_in_default.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - user-network
+
+  user-migrate:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        revision_applied="$$(psql -XAtqc "SELECT 1 FROM information_schema.columns
+          WHERE table_schema='user' AND table_name='user_preferences' AND column_name='revision'")"
+        if [ "$$revision_applied" != '1' ]; then
+          psql -Xv ON_ERROR_STOP=1 --single-transaction -f /migrations/preferences_revision.sql
+        fi
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: user_db
+      PGPASSWORD: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations/0003_preferences_revision.up.sql:/migrations/preferences_revision.sql:ro
     networks:
       - user-network
 

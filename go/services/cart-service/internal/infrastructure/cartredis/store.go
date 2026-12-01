@@ -2,6 +2,7 @@ package cartredis
 
 import (
 	"context"
+	"crypto/sha1"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
 	"cart-service/internal/domain"
@@ -62,7 +64,10 @@ func (s *Store) LoadItems(ctx context.Context, id domain.Identity) ([]domain.Ite
 			// it; that SKU simply does not render.
 			continue
 		}
-		items = append(items, domain.Item{SkuID: skuID, StoredItem: stored})
+		// Use the same fingerprint as Redis Lua, including for lines written before
+		// the mutation nonce existed. The nonce distinguishes identical rewrites.
+		revision := fmt.Sprintf("%x", sha1.Sum([]byte(value)))
+		items = append(items, domain.Item{SkuID: skuID, StoredItem: stored, CheckoutRevision: revision})
 	}
 	return items, nil
 }
@@ -98,6 +103,7 @@ func (s *Store) Upsert(ctx context.Context, cmd port.UpsertCommand) (port.Upsert
 		s.opts.AbandonedAfter.Milliseconds(),
 		cmd.Fingerprint,
 		int64(s.opts.IdempotencyTTL.Seconds()),
+		uuid.NewString(),
 	}
 
 	raw, err := s.runScript(ctx, upsertItemScript, keys, args, "upsert item")
@@ -134,10 +140,14 @@ func (s *Store) Remove(ctx context.Context, cmd port.RemoveCommand) (port.Remove
 		keys = append(keys, s.keys.Idempotency(cmd.Identity, "delete", cmd.IdempotencyKey))
 		idempotencyTTL = strconv.FormatInt(int64(s.opts.IdempotencyTTL.Seconds()), 10)
 	}
-	// The ORDER_PAID path passes three keys rather than an empty fourth one.
-	// An empty string hashes to its own Redis Cluster slot, so declaring it as
-	// a key would make every invocation CROSSSLOT. The script already guards
-	// KEYS[4] with a nil check.
+	revisionsJSON := ""
+	if cmd.CheckoutRevisions != nil {
+		encoded, err := json.Marshal(cmd.CheckoutRevisions)
+		if err != nil {
+			return port.RemoveResult{}, fmt.Errorf("encode checkout revisions: %w", err)
+		}
+		revisionsJSON = string(encoded)
+	}
 
 	args := []any{
 		string(skuIDsJSON),
@@ -148,6 +158,7 @@ func (s *Store) Remove(ctx context.Context, cmd port.RemoveCommand) (port.Remove
 		s.opts.AbandonedAfter.Milliseconds(),
 		cmd.Fingerprint,
 		idempotencyTTL,
+		revisionsJSON,
 	}
 
 	raw, err := s.runScript(ctx, removeItemsScript, keys, args, "remove items")

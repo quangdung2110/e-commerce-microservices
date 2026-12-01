@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -534,11 +535,11 @@ func checkoutCaller() map[string]string {
 	return map[string]string{middleware.HeaderServiceIdentity: "checkout-service"}
 }
 
-func TestCheckoutSnapshotReturnsIdentifiersAndQuantitiesOnly(t *testing.T) {
+func TestCheckoutSnapshotReturnsCheckoutFieldsOnly(t *testing.T) {
 	store := &stubStore{items: []domain.Item{
 		{SkuID: "SKU-B", StoredItem: domain.StoredItem{ProductID: "PRODUCT-B", Quantity: 1, ProductName: "B",
 			UnitPriceAtAdd: domain.Money{AmountMinor: 1, Currency: "VND"}, IsAvailable: true}},
-		{SkuID: "SKU-A", StoredItem: domain.StoredItem{ProductID: "PRODUCT-A", Quantity: 3, ProductName: "A",
+		{SkuID: "SKU-A", CheckoutRevision: strings.Repeat("a", 40), StoredItem: domain.StoredItem{ProductID: "PRODUCT-A", Quantity: 3, ProductName: "A",
 			UnitPriceAtAdd: domain.Money{AmountMinor: 2, Currency: "VND"}, IsAvailable: true}},
 	}}
 	engine := newSnapshotEngine(store)
@@ -556,13 +557,13 @@ func TestCheckoutSnapshotReturnsIdentifiersAndQuantitiesOnly(t *testing.T) {
 	if !ok || len(items) != 2 {
 		t.Fatalf("items = %v", body["items"])
 	}
-	// Ordered by SKU, and nothing but the three contract fields.
+	// Ordered by SKU and limited to checkout fields.
 	first := items[0].(map[string]any)
 	if first["sku_id"] != "SKU-A" || first["product_id"] != "PRODUCT-A" || first["quantity"] != float64(3) {
 		t.Fatalf("first line = %v", first)
 	}
-	if len(first) != 3 {
-		t.Fatalf("a snapshot line must carry only product_id, sku_id and quantity, got %v", first)
+	if len(first) != 4 || first["checkout_revision"] != strings.Repeat("a", 40) {
+		t.Fatalf("unexpected checkout line: %v", first)
 	}
 	if len(body) != 1 {
 		t.Fatalf("the snapshot carries only items, got %v", body)

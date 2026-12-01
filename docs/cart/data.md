@@ -146,8 +146,9 @@ hoặc hai operation khác nhau không thể xung đột. Cùng key trong đúng
 payload trả `409 IDEMPOTENCY_CONFLICT`. Record được ghi trong cùng Lua invocation với thay đổi
 cart nên không có trạng thái "đang xử lý": cùng key và cùng payload luôn nhận lại kết quả đã lưu
 (cùng status `200`/`201`).
-Order-paid event không cần record riêng: `HDEL` theo SKU, không phát Cart event và không
-gia hạn activity nên bản thân thao tác remove đã idempotent khi Kafka redeliver.
+Order-paid dùng revision của dòng Cart làm điều kiện xóa trong Redis. Mỗi lần ghi
+dòng có nonce mới để cả thao tác thêm lại cùng SKU và số lượng trong một mili giây
+cũng tạo revision khác. Các dòng Redis đã có vẫn tạo được revision từ nội dung đang lưu.
 
 ## 8. Lifecycle
 

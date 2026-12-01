@@ -26,7 +26,7 @@ type ReconciliationResult struct {
 //
 // Each snapshot gets a fresh CloudEvent id, because it is a new statement of
 // current state rather than a redelivery, and keeps the `updated_at` stored in
-// PostgreSQL so a consumer can drop it when it already holds something newer.
+// PostgreSQL. Preference snapshots also carry the stored per-user revision.
 // USER_DELETED is never republished: Auth owns that fact (ADR-006).
 type ReconciliationService struct {
 	projections port.ProjectionRepository
@@ -90,6 +90,7 @@ func (s *ReconciliationService) Reconcile(ctx context.Context, batchSize int, ba
 				snapshot.Preferences.InAppEnabled,
 				snapshot.Preferences.MarketingEnabled,
 				snapshot.Preferences.UpdatedAt,
+				snapshot.Preferences.Revision,
 				event.Metadata{},
 			)
 			if s.emitter.Emit(ctx, preferencesEvent) {

@@ -39,6 +39,12 @@ public final class Fixtures {
 
     public static CheckoutOrderSubmissionRequest submission(String token, String user, List<LineSpec> lines,
                                                             long discount, String promotionId) {
+        return submission(token, user, lines, discount, promotionId, Map.of());
+    }
+
+    public static CheckoutOrderSubmissionRequest submission(String token, String user, List<LineSpec> lines,
+                                                            long discount, String promotionId,
+                                                            Map<String, String> cartLineRevisions) {
         List<CheckoutItem> items = new ArrayList<>();
         List<AllocationPlanLine> plan = new ArrayList<>();
         long total = 0;
@@ -46,7 +52,7 @@ public final class Fixtures {
             items.add(new CheckoutItem(line.sku(), UUID.nameUUIDFromBytes(line.sku().getBytes()).toString(), line.sku(),
                     line.quantity(), vnd(line.unitPrice()), List.of("cat-root", "cat-" + line.sku().toLowerCase()),
                     line.name(), "https://cdn.example.test/" + line.sku() + ".jpg", Map.of("color", "red"),
-                    line.variant()));
+                    line.variant(), cartLineRevisions.get(line.sku())));
             plan.add(new AllocationPlanLine(line.sku(), line.sku(), line.warehouse(), line.quantity()));
             total += line.unitPrice() * line.quantity();
         }

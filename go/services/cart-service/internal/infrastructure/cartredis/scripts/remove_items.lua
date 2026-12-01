@@ -7,6 +7,7 @@
 -- ARGV[4] touch_activity ("1" for a user delete, "0" for ORDER_PAID);
 -- ARGV[5] active_ttl_seconds; ARGV[6] abandoned_after_ms;
 -- ARGV[7] request_fingerprint; ARGV[8] idempotency_ttl_seconds (only for HTTP)
+-- ARGV[9] checkout revisions by SKU, or empty for a user delete
 
 local items_key = KEYS[1]
 local meta_key = KEYS[2]
@@ -21,6 +22,7 @@ local active_ttl = tonumber(ARGV[5])
 local abandoned_after = tonumber(ARGV[6])
 local fingerprint = ARGV[7]
 local idemp_ttl = tonumber(ARGV[8])
+local checkout_revisions = ARGV[9] ~= '' and cjson.decode(ARGV[9]) or nil
 
 if idemp_key and idemp_key ~= '' then
     local existing_idemp = redis.call('GET', idemp_key)
@@ -35,7 +37,19 @@ end
 
 local deleted = 0
 for i = 1, #sku_ids do
-    deleted = deleted + redis.call('HDEL', items_key, sku_ids[i])
+    local sku_id = sku_ids[i]
+    if not checkout_revisions then
+        deleted = deleted + redis.call('HDEL', items_key, sku_id)
+    elseif checkout_revisions[sku_id] then
+        local current = redis.call('HGET', items_key, sku_id)
+        if current and redis.sha1hex(current) == checkout_revisions[sku_id] then
+            deleted = deleted + redis.call('HDEL', items_key, sku_id)
+        end
+    end
+end
+
+if checkout_revisions and deleted == 0 then
+    return cjson.encode({ deleted_count = 0 })
 end
 
 if redis.call('HLEN', items_key) == 0 then

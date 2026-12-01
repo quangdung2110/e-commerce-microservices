@@ -56,6 +56,8 @@ configMapGenerator:
   - 0001_initial_user_schema.up.sql=../../../go/services/user-service/migrations/0001_initial_user_schema.up.sql
   - 0002_marketing_opt_in_default.down.sql=../../../go/services/user-service/migrations/0002_marketing_opt_in_default.down.sql
   - 0002_marketing_opt_in_default.up.sql=../../../go/services/user-service/migrations/0002_marketing_opt_in_default.up.sql
+  - 0003_preferences_revision.down.sql=../../../go/services/user-service/migrations/0003_preferences_revision.down.sql
+  - 0003_preferences_revision.up.sql=../../../go/services/user-service/migrations/0003_preferences_revision.up.sql
 - name: notification-service-app-configs
   namespace: ecommerce
   files:

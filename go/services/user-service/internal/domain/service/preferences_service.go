@@ -79,6 +79,7 @@ func (s *PreferencesService) DisableMarketing(ctx context.Context, userID uuid.U
 		changed.InAppEnabled,
 		changed.MarketingEnabled,
 		changed.UpdatedAt,
+		changed.Revision,
 		reqctx.EventMetadata(ctx),
 	))
 	return MarketingOptOutResult{Disabled: true}, nil
@@ -95,7 +96,7 @@ func (s *PreferencesService) Replace(ctx context.Context, userID uuid.UUID, chan
 		changed     bool
 	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		current, err := s.preferences.GetByUser(txCtx, userID)
+		current, err := s.preferences.GetByUserForUpdate(txCtx, userID)
 		if err != nil {
 			return err
 		}
@@ -121,6 +122,7 @@ func (s *PreferencesService) Replace(ctx context.Context, userID uuid.UUID, chan
 			preferences.InAppEnabled,
 			preferences.MarketingEnabled,
 			preferences.UpdatedAt,
+			preferences.Revision,
 			reqctx.EventMetadata(ctx),
 		))
 	}

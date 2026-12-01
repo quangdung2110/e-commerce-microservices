@@ -40,7 +40,8 @@ func (r *ProjectionRepository) ListActive(ctx context.Context, afterUserID uuid.
 		       pref.email_enabled,
 		       pref.in_app_enabled,
 		       pref.marketing_enabled,
-		       pref.updated_at
+		       pref.updated_at,
+		       pref.revision
 		FROM "user".user_profiles p
 		LEFT JOIN "user".user_preferences pref ON pref.user_id = p.id
 		WHERE p.id > $1
@@ -67,6 +68,7 @@ func (r *ProjectionRepository) ListActive(ctx context.Context, afterUserID uuid.
 			inAppEnabled     *bool
 			marketingEnabled *bool
 			prefsUpdatedAt   *time.Time
+			prefsRevision    *int64
 		)
 		if err := rows.Scan(
 			&userID,
@@ -77,6 +79,7 @@ func (r *ProjectionRepository) ListActive(ctx context.Context, afterUserID uuid.
 			&inAppEnabled,
 			&marketingEnabled,
 			&prefsUpdatedAt,
+			&prefsRevision,
 		); err != nil {
 			return nil, mapError(err)
 		}
@@ -89,12 +92,13 @@ func (r *ProjectionRepository) ListActive(ctx context.Context, afterUserID uuid.
 			SenderName:       profile.DisplayName(),
 			ProfileUpdatedAt: profileUpdatedAt.UTC(),
 		}
-		if emailEnabled != nil && inAppEnabled != nil && marketingEnabled != nil && prefsUpdatedAt != nil {
+		if emailEnabled != nil && inAppEnabled != nil && marketingEnabled != nil && prefsUpdatedAt != nil && prefsRevision != nil {
 			snapshot.Preferences = &port.PreferencesSnapshot{
 				EmailEnabled:     *emailEnabled,
 				InAppEnabled:     *inAppEnabled,
 				MarketingEnabled: *marketingEnabled,
 				UpdatedAt:        prefsUpdatedAt.UTC(),
+				Revision:         *prefsRevision,
 			}
 		}
 		snapshots = append(snapshots, snapshot)

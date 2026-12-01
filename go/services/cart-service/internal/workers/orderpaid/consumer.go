@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/IBM/sarama"
@@ -18,6 +19,8 @@ import (
 
 // EventTypeOrderPaid is the only event type this consumer acts on.
 const EventTypeOrderPaid = "com.ecommerce.order.paid.v1"
+
+var checkoutRevisionPattern = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
 // envelope is the outer message Order Service publishes to t.order.events.
 type envelope struct {
@@ -38,9 +41,10 @@ type envelope struct {
 // Cart deliberately does not read a cart_id from the event: it derives the
 // cart from user_id itself, so the routing rule lives in one place.
 type payload struct {
-	OrderID string   `json:"order_id"`
-	UserID  string   `json:"user_id"`
-	SkuIDs  []string `json:"sku_ids"`
+	OrderID           string            `json:"order_id"`
+	UserID            string            `json:"user_id"`
+	SkuIDs            []string          `json:"sku_ids"`
+	CartLineRevisions map[string]string `json:"cart_line_revisions"`
 }
 
 // Handler applies ORDER_PAID events to carts.
@@ -57,10 +61,8 @@ func NewHandler(cartService *service.CartService, metrics *observability.Metrics
 
 // Handle processes one Kafka message.
 //
-// Redelivery is safe without an idempotency record: HDEL per SKU is a no-op
-// the second time, the path emits no Cart event, and it does not extend the
-// cart's activity. Returning an error leaves the offset uncommitted, so a
-// Redis outage replays rather than silently skips the cleanup.
+// Only the line revision captured at checkout can be deleted. Returning an
+// error leaves the offset uncommitted so cleanup can retry after a Redis outage.
 func (h *Handler) Handle(ctx context.Context, message *sarama.ConsumerMessage) error {
 	var event envelope
 	if err := json.Unmarshal(message.Value, &event); err != nil {
@@ -110,7 +112,17 @@ func (h *Handler) Handle(ctx context.Context, message *sarama.ConsumerMessage) e
 	}
 
 	skuIDs := dedupe(event.Data.SkuIDs)
-	result, err := h.service.RemovePurchased(ctx, identity, skuIDs)
+	revisions := make(map[string]string, len(skuIDs))
+	for _, skuID := range skuIDs {
+		if revision := event.Data.CartLineRevisions[skuID]; checkoutRevisionPattern.MatchString(revision) {
+			revisions[skuID] = revision
+		}
+	}
+	if len(revisions) == 0 {
+		h.metrics.OrderPaidSkipped("missing_checkout_revisions")
+		return nil
+	}
+	result, err := h.service.RemovePurchased(ctx, identity, skuIDs, revisions)
 	if err != nil {
 		h.metrics.OrderPaidError()
 		return fmt.Errorf("clear purchased skus for order %s: %w", event.Data.OrderID, err)

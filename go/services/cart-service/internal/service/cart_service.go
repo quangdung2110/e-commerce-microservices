@@ -165,19 +165,21 @@ func (s *CartService) DeleteItems(
 
 // RemovePurchased clears the SKUs an order paid for (WF-CART-004).
 //
-// It does not touch activity: paying for part of a cart is not the user
-// browsing, so it must not push the abandonment deadline out. It also carries
-// no idempotency record, because HDEL per SKU is already idempotent and this
-// path emits no event.
+// The Redis script compares checkout revisions and deletes matching lines
+// atomically. Cleanup does not extend the abandonment deadline.
 func (s *CartService) RemovePurchased(
 	ctx context.Context,
 	identity domain.Identity,
 	skuIDs []string,
+	checkoutRevisions map[string]string,
 ) (port.RemoveResult, error) {
+	if len(checkoutRevisions) == 0 {
+		return port.RemoveResult{}, nil
+	}
 	return s.store.Remove(ctx, port.RemoveCommand{
-		Identity:      identity,
-		SkuIDs:        skuIDs,
-		TouchActivity: false,
+		Identity:          identity,
+		SkuIDs:            skuIDs,
+		CheckoutRevisions: checkoutRevisions,
 	})
 }
 

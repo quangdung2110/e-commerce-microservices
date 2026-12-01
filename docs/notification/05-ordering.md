@@ -117,7 +117,10 @@ Preferences replicate từ `t.user.events` là trạng thái, không phải thô
 
 - Partition key `user_id` (contract đã có) → thứ tự trong partition đảm bảo.
 - Consumer preferences là consumer riêng, không đi qua ranh giới 2 (không có deliver worker nào song song hoá nó).
-- Áp dụng bằng compare-and-set trên version: `UPDATE user_preferences SET ... WHERE user_id = ? AND version < ?`. Event cũ đến muộn (sau replay) không ghi đè được trạng thái mới hơn.
+- Áp dụng bằng compare-and-set trên `source_revision` do User tăng khi ghi các cờ.
+  Notification dùng timestamp với event lịch sử cho tới khi nhận revision đầu tiên.
+- Thời điểm báo spam được giữ riêng để snapshot cũ không bật lại marketing.
+  Triển khai Notification hỗ trợ revision trước khi User bắt đầu phát revision.
 - Daily reconciliation của User Service (đã có trong contract) là lưới an toàn cuối.
 - User đã xoá: consumer kiểm tra `deleted_user_tombstone` dưới cùng advisory lock theo user với consumer `user.deleted`, nên `preferences-updated` đến muộn hay bị replay không tạo lại row ([09-data-model.md](./09-data-model.md) §10).
 

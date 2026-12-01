@@ -22,6 +22,7 @@
 -- ARGV[11] abandoned_after_ms
 -- ARGV[12] request_fingerprint
 -- ARGV[13] idempotency_ttl_seconds (CART_CART_IDEMPOTENCY_TTL)
+-- ARGV[14] mutation_nonce, unique even for writes in the same millisecond
 
 local items_key = KEYS[1]
 local meta_key = KEYS[2]
@@ -41,6 +42,7 @@ local active_ttl = tonumber(ARGV[10])
 local abandoned_after = tonumber(ARGV[11])
 local fingerprint = ARGV[12]
 local idemp_ttl = tonumber(ARGV[13])
+local mutation_nonce = ARGV[14]
 
 local existing_idemp = redis.call('GET', idemp_key)
 if existing_idemp then
@@ -91,6 +93,7 @@ if current_json then
     next_item.available_quantity_snapshot = nil
     next_item.quantity = quantity
     next_item.updated_at = tostring(now_ms)
+    next_item.mutation_nonce = mutation_nonce
     redis.call('HSET', items_key, sku_id, cjson.encode(next_item))
     result = cjson.encode({ sku_id = sku_id, quantity = quantity, updated_at = tostring(now_ms), created = false })
 else
@@ -114,6 +117,7 @@ else
     next_item.quantity = delta
     next_item.added_at = tostring(now_ms)
     next_item.updated_at = tostring(now_ms)
+    next_item.mutation_nonce = mutation_nonce
     redis.call('HSET', items_key, sku_id, cjson.encode(next_item))
     result = cjson.encode({ sku_id = sku_id, quantity = delta, updated_at = tostring(now_ms), created = true })
 end

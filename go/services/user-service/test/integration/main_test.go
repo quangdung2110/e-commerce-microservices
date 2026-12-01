@@ -77,7 +77,7 @@ func startPostgres(ctx context.Context) (testcontainers.Container, error) {
 	// The schema under test is the one the service ships, so a drift between
 	// the migration and the repositories fails the suite.
 	var schemas []string
-	for _, name := range []string{"0001_initial_user_schema.up.sql", "0002_marketing_opt_in_default.up.sql"} {
+	for _, name := range []string{"0001_initial_user_schema.up.sql", "0002_marketing_opt_in_default.up.sql", "0003_preferences_revision.up.sql"} {
 		schema, err := filepath.Abs(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
 			return nil, err

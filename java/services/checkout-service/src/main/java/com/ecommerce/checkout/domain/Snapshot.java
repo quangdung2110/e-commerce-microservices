@@ -52,7 +52,8 @@ public record Snapshot(
             String productName,
             Map<String, String> variantAttributes,
             String imageStorageKey,
-            long catalogRevision) {
+            long catalogRevision,
+            String cartLineRevision) {
 
         @JsonIgnore
         public long lineTotal() {

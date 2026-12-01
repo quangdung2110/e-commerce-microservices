@@ -54,6 +54,9 @@ public class OrderPayloadFactory {
             node.put("line_reference", item.lineReference());
             node.put("product_id", item.productId());
             node.put("sku_id", item.skuId());
+            if (item.cartLineRevision() != null) {
+                node.put("cart_line_revision", item.cartLineRevision());
+            }
             node.put("quantity", item.quantity());
             node.set("unit_price", money(item.unitPrice()));
             ArrayNode categories = node.putArray("category_ids");

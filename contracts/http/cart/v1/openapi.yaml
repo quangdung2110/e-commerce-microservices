@@ -333,6 +333,10 @@ components:
         product_id: { type: string, minLength: 1, maxLength: 64 }
         sku_id: { type: string, minLength: 1, maxLength: 64 }
         quantity: { type: integer, minimum: 1, maximum: 100 }
+        checkout_revision:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+          description: Opaque Cart line revision carried through checkout for payment cleanup.
 
   responses:
     BadRequest:

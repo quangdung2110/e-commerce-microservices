@@ -20,6 +20,7 @@ type Preferences struct {
 	InAppEnabled     bool
 	MarketingEnabled bool
 	UpdatedAt        time.Time
+	Revision         int64
 }
 
 // NewDefaultPreferences creates the defaults written at bootstrap
@@ -37,6 +38,7 @@ func NewDefaultPreferences(userID uuid.UUID, now time.Time) *Preferences {
 		InAppEnabled:     true,
 		MarketingEnabled: false,
 		UpdatedAt:        now.UTC(),
+		Revision:         1,
 	}
 }
 
