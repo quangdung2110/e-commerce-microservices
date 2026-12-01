@@ -34,6 +34,13 @@ public class ExportController {
         return exports.register(skuId, request.catalogRevision());
     }
 
+    @PostMapping("/search-projection-readiness:batch-register")
+    public ExportDtos.ReadinessRegistrationBatchResult registerBatch(
+            @Valid @RequestBody ExportDtos.ReadinessRegistrationBatch request) {
+        RequestRules.unique("items.sku_id", request.items(), ExportDtos.ReadinessRegistration::skuId);
+        return exports.registerBatch(request.items());
+    }
+
     @DeleteMapping("/search-projection-readiness/{sku_id}")
     public ResponseEntity<Void> revoke(@PathVariable("sku_id") String skuId,
                                        @RequestParam("catalog_revision") long catalogRevision) {

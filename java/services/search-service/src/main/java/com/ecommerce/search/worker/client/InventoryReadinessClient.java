@@ -2,6 +2,7 @@ package com.ecommerce.search.worker.client;
 
 import com.ecommerce.search.common.SearchMetrics;
 import com.ecommerce.search.config.SearchProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -12,6 +13,8 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,9 +35,11 @@ public class InventoryReadinessClient {
     /** {@code operation} label of {@code search_inventory_readiness_total}. */
     public static final String REGISTER = "register";
     public static final String REVOKE = "revoke";
+    public static final int MAX_BATCH_REGISTRATIONS = 200;
 
     private static final Logger log = LoggerFactory.getLogger(InventoryReadinessClient.class);
     private static final String PATH = "/exports/inventory/v1/search-projection-readiness/{sku_id}";
+    private static final String BATCH_PATH = "/exports/inventory/v1/search-projection-readiness:batch-register";
 
     private final RestClient http;
     private final SearchProperties properties;
@@ -62,11 +67,77 @@ public class InventoryReadinessClient {
             metrics.readiness(REGISTER, "ok");
             return Outcome.OK;
         } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 409) {
+                log.warn("inventory rejected readiness registration for sku {} at revision {} after revocation",
+                        skuId, catalogRevision);
+                metrics.readiness(REGISTER, "conflict");
+                return Outcome.CONFLICT;
+            }
             return failed(REGISTER, skuId, "status " + e.getStatusCode().value());
         } catch (RestClientException e) {
             return failed(REGISTER, skuId, e.getMessage());
         }
     }
+
+    /** Registers distinct SKUs in one Inventory transaction. Fenced SKUs are terminal per item. */
+    public Outcome registerBatch(Map<String, Long> revisions) {
+        var items = revisions.entrySet().stream()
+                .map(entry -> new Registration(entry.getKey(), entry.getValue()))
+                .toList();
+        try {
+            RegistrationBatchResult result = http.post()
+                    .uri(UriComponentsBuilder.fromUriString(properties.export().inventoryBaseUrl())
+                            .path(BATCH_PATH).build().toUri())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("items", items))
+                    .retrieve()
+                    .body(RegistrationBatchResult.class);
+            if (result == null || result.conflictedSkuIds() == null) {
+                return failedBatch(revisions.size(), "missing batch result");
+            }
+            var conflicts = new HashSet<>(result.conflictedSkuIds());
+            if (conflicts.contains(null) || conflicts.size() != result.conflictedSkuIds().size()
+                    || !revisions.keySet().containsAll(conflicts)) {
+                return failedBatch(revisions.size(), "invalid batch conflict results");
+            }
+            if (!conflicts.isEmpty()) {
+                log.warn("inventory rejected readiness registrations after revocation for SKUs {}", conflicts);
+            }
+            metrics.readiness(REGISTER, "ok", revisions.size() - conflicts.size());
+            metrics.readiness(REGISTER, "conflict", conflicts.size());
+            return Outcome.OK;
+        } catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            if (status == 404 || status == 405) {
+                // An older Inventory deployment still supports the same idempotent single-SKU contract.
+                return registerIndividually(revisions);
+            }
+            return failedBatch(revisions.size(), "status " + status);
+        } catch (RestClientException e) {
+            return failedBatch(revisions.size(), e.getMessage());
+        }
+    }
+
+    private Outcome registerIndividually(Map<String, Long> revisions) {
+        for (var entry : revisions.entrySet()) {
+            if (register(entry.getKey(), entry.getValue()) == Outcome.FAILED) {
+                return Outcome.FAILED;
+            }
+        }
+        return Outcome.OK;
+    }
+
+    private Outcome failedBatch(int size, String reason) {
+        log.warn("inventory readiness registration batch of {} failed; catalog offsets stay uncommitted: {}",
+                size, reason);
+        metrics.readiness(REGISTER, "fail", size);
+        return Outcome.FAILED;
+    }
+
+    private record Registration(@JsonProperty("sku_id") String skuId,
+                                @JsonProperty("catalog_revision") long catalogRevision) { }
+
+    private record RegistrationBatchResult(@JsonProperty("conflicted_sku_ids") List<String> conflictedSkuIds) { }
 
     /**
      * Stops future availability publication for a tombstoned SKU. Must succeed before the
