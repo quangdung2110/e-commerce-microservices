@@ -92,6 +92,11 @@ spec:
               containerPort: 29092
           # Không dùng kafka-topics: mỗi lần probe khởi động một JVM CLI, mất >10 giây khi node bận
           # (đo 2026-10-21 lúc các service Java cùng khởi động) và tự nó tốn CPU.
+          startupProbe:
+            tcpSocket:
+              port: 9092
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: 9092

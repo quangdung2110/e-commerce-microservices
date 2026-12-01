@@ -1,4 +1,4 @@
-# Hạ tầng dùng chung (namespace data, ngoài mesh — docs/mesh/design.md §Namespace và phạm vi).
+# Hạ tầng dùng chung trong namespace data. deploy/mesh/local.py áp dụng cấu hình ambient khi chạy mesh.
 # Build bằng deploy/k8s/apply.sh: configMapGenerator đọc file ngoài thư mục này (init-db.sh,
 # infra/minio) nên cần --load-restrictor LoadRestrictionsNone; như vậy file gốc vẫn là nguồn
 # duy nhất, không chép sang đây.

@@ -36,3 +36,4 @@ metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce-mesh
     app.kubernetes.io/managed-by: deploy-mesh-generate
+    istio.io/dataplane-mode: ambient

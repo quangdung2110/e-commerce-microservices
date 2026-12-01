@@ -222,7 +222,8 @@ def service_accounts(topology: dict) -> list[dict]:
     ids = [s["id"] for s in load_yaml(SERVICES)["services"] if s["id"] != "api-gateway"]
     plan = {"ecommerce": ids,
             "edge": list(topology["edge_workloads"]),
-            "observability": list(topology["observability_workloads"])}
+            "observability": [*topology["observability_workloads"], *topology["data_exporters"]],
+            "data": topology["data_workloads"]}
     docs = []
     for namespace, names in plan.items():
         for name in sorted(set(names)):
@@ -271,6 +272,21 @@ def waypoint(topology: dict) -> list[dict]:
 
 def authz(name: str, namespace: str, spec: dict) -> dict:
     return {"apiVersion": ISTIO_SECURITY, "kind": "AuthorizationPolicy", "metadata": meta(name, namespace), "spec": spec}
+
+
+def data_policies(topology: dict) -> list[dict]:
+    docs = [authz("deny-all", "data", {"action": "ALLOW"})]
+    for name, listeners in topology["data_access"].items():
+        rules = [{"from": [{"source": {"principals": sorted(principal(caller) for caller in callers)}}],
+                  "to": [{"operation": {"ports": [str(port)]}}]} for port, callers in listeners.items()]
+        docs.append(authz(f"allow-{name}", "data", {
+            "selector": {"matchLabels": {"app": name}}, "action": "ALLOW", "rules": rules}))
+    for name, port in topology["data_exporters"].items():
+        docs.append(authz(f"allow-{name}", "observability", {
+            "selector": {"matchLabels": {"app.kubernetes.io/name": name}}, "action": "ALLOW",
+            "rules": [{"from": [{"source": {"principals": [principal("observability/prometheus")]}}],
+                       "to": [{"operation": {"ports": [str(port)]}}]}]}))
+    return docs
 
 
 def ecommerce_policies(topology: dict, rules: list[Rule]) -> list[dict]:
@@ -496,17 +512,13 @@ def network_policies(topology: dict) -> list[dict]:
         to_pods("observability", app_label, "otel-collector", 4317, 4318),
         to_pods("edge", app_label, "traefik", 80),
         to_pods("edge", app_label, "frontend", 3000),
-        *[to_pods("data", "app", name, port) for name, port in {
-            "postgres": 5432, "redis": 6379, "checkout-redis": 6379, "kafka": 9092,
-            "elasticsearch": 9200, "minio": 9000, "temporal": 7233,
-        }.items()],
     ]
     public_https = {
         "to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": ["0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8",
                                                         "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"]}}],
         "ports": [{"protocol": "TCP", "port": 443}],
     }
-    return [
+    docs = [
         {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": meta("default-deny-ingress", "ecommerce"),
          "spec": {"podSelector": {}, "policyTypes": ["Ingress"]}},
         # Independent of the mesh (contract section 10): only the mesh namespaces and the namespace itself may open connections.
@@ -520,6 +532,26 @@ def network_policies(topology: dict) -> list[dict]:
                [to_pods("istio-system", "app", "istiod", 15012)]),
         egress("allow-egress-waypoint-https", {"matchLabels": {gateway_label: topology["egress_waypoint"]}}, [public_https]),
     ]
+    docs.append({"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": meta("mesh-data-deny-ingress", "data"),
+                 "spec": {"podSelector": {}, "policyTypes": ["Ingress"]}})
+    data_egress: dict[str, list[dict]] = {}
+    for name, listeners in topology["data_access"].items():
+        callers = {caller for sources in listeners.values() for caller in sources}
+        namespaces = sorted({caller.split("/")[0] for caller in callers})
+        ingress = [{"from": [selector(*namespaces)], "ports": [{"protocol": "TCP", "port": 15008}]}]
+        if probe_ports := topology["data_probe_ports"].get(name):
+            ingress.append({"from": [{"ipBlock": {"cidr": cidr}} for cidr in
+                                     ("169.254.7.127/32", "fd16:9254:7127:1337:ffff:ffff:ffff:ffff/128")],
+                            "ports": [{"protocol": "TCP", "port": port} for port in probe_ports]})
+        docs.append({"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": meta(f"mesh-data-{name}", "data"),
+                     "spec": {"podSelector": {"matchLabels": {"app": name}}, "policyTypes": ["Ingress"], "ingress": ingress}})
+        for caller in sorted(callers):
+            namespace, service = caller.split("/")
+            if namespace == "ecommerce":
+                data_egress.setdefault(service, []).append(to_pods("data", "app", name, 15008))
+    docs.extend(egress(f"allow-data-{service}", {"matchLabels": {app_label: service}}, rules)
+                for service, rules in sorted(data_egress.items()))
+    return docs
 
 
 # --------------------------------------------------------------------------- output
@@ -564,7 +596,7 @@ def build() -> dict[str, str]:
         "10-serviceaccounts.yaml": dump(service_accounts(topology)),
         "20-peerauthentication.yaml": dump(peer_authentication()),
         "30-waypoint.yaml": dump(waypoint(topology)),
-        "40-authorizationpolicies-l4.yaml": dump(l4_policies(topology, contract_text)),
+        "40-authorizationpolicies-l4.yaml": dump(l4_policies(topology, contract_text) + data_policies(topology)),
         "41-authorizationpolicies-ecommerce.yaml": dump(ecommerce_policies(topology, rules)),
         "50-virtualservices.yaml": dump(virtual_services(topology, policy)),
         "51-destinationrules.yaml": dump(destination_rules(topology)),

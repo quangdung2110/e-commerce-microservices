@@ -19,7 +19,7 @@ Internet
   ▼
 LoadBalancer ──► Traefik (namespace edge, ztunnel)
                    │  ForwardAuth (mTLS qua ztunnel)
-                   ├──────────────► gateway-auth (edge, ztunnel) ──► Redis (data, ngoài mesh)
+                   ├──────────────► gateway-auth (edge, ztunnel) ──HBONE──► Redis (data, ztunnel)
                    │
                    │ HBONE mTLS, principal = edge/traefik
                    ▼
@@ -32,9 +32,9 @@ LoadBalancer ──► Traefik (namespace edge, ztunnel)
    │ auth · user · cart (Go) · checkout · order · payment · ...    │
    │   service ──HBONE──► waypoint ──HBONE──► service              │
    └──────────────────────────────────────────────────────────────┘
-                   │ plaintext/app TLS (đợt 1)              │ OTLP + scrape (mTLS)
+                   │ HBONE mTLS (hạ tầng Kubernetes local)   │ OTLP + scrape (mTLS)
                    ▼                                          ▼
-   namespace data (ngoài mesh)                 namespace observability (ztunnel)
+   namespace data (ztunnel, L4)                namespace observability (ztunnel)
    Kafka · Kafka Connect · PostgreSQL           OTel Collector · Prometheus · Jaeger
    Redis · Elasticsearch · MinIO · Temporal     Loki · Grafana
 ```
@@ -57,7 +57,7 @@ Ba thành phần Istio:
 | `edge` | Có | Không | Traefik, `gateway-auth` |
 | `ecommerce` | Có | `ecommerce-waypoint` | Mọi service trong `contracts/catalog/services.yaml` trừ `api-gateway` |
 | `observability` | Có | Không | OTel Collector, Prometheus, Jaeger, Loki, Grafana |
-| `data` | Không (đợt 1) | Không | Kafka, ZooKeeper, Kafka Connect, PostgreSQL, Redis, Elasticsearch, MinIO, Temporal |
+| `data` | Có (Kubernetes local mesh) | Không | Kafka, ZooKeeper, Kafka Connect, PostgreSQL, Redis, Elasticsearch, MinIO, Temporal |
 | `istio-system` | — | — | istiod, ztunnel, `istio-cni` |
 
 Một namespace `ecommerce` cho mọi service là quyết định đợt 1 để có đúng một waypoint và một
@@ -121,8 +121,8 @@ NetworkPolicy Kubernetes L3/L4 vẫn được áp dụng làm lớp phòng thủ
 | L4 | ztunnel của pod đích | `selector` theo workload | Chỉ nhận từ principal waypoint (traffic có L7) hoặc principal cụ thể (traffic L4 thuần như `gateway-auth`, scrape metrics) |
 | L7 | `ecommerce-waypoint` | `targetRefs` tới Service đích | `from.source.principals` × `to.operation.paths/methods/ports` |
 
-Kafka không đi qua mesh ở đợt 1; consumer/producer authorization tiếp tục thuộc broker ACL theo
-từng tài liệu service.
+Trong Kubernetes local, ứng dụng đến Kafka qua ambient mTLS và policy TCP theo danh tính.
+Broker tiếp tục xác thực SCRAM và cấp quyền producer/consumer bằng ACL theo từng tài liệu service.
 
 ## Traffic policy east-west
 
@@ -190,7 +190,6 @@ chỉ dùng cho Compose.
 ## Các mục tiêu không thuộc phạm vi
 
 Không dùng Istio `RequestAuthentication` cho JWT người dùng (`gateway-auth` sở hữu, có
-revocation); không dùng Istio Ingress Gateway; không đưa tầng `data` vào mesh ở đợt 1; không
-multi-cluster; không egress gateway (egress kiểm soát bằng `ServiceEntry` +
+revocation); không dùng Istio Ingress Gateway; không multi-cluster; không egress gateway (egress kiểm soát bằng `ServiceEntry` +
 `outboundTrafficPolicy: REGISTRY_ONLY`); không dùng mesh để quản lý frame WebSocket sau
 handshake.

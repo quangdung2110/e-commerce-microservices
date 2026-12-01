@@ -29,12 +29,9 @@ spec:
         fsGroup: 1000
       containers:
         - name: elasticsearch
-          image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
-          # analysis-icu cài lúc khởi động như docker-compose (cần mạng ra ngoài).
-          command:
-            - bash
-            - -c
-            - bin/elasticsearch-plugin install --batch analysis-icu || true; exec /bin/tini -- /usr/local/bin/docker-entrypoint.sh eswrapper
+          # Cùng image với Compose. analysis-icu được cài lúc build.
+          image: ecommerce-elasticsearch:8.11.0-icu
+          imagePullPolicy: IfNotPresent
           env:
             - name: discovery.type
               value: single-node
