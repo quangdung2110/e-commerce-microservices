@@ -133,6 +133,8 @@ export interface components {
             product_id: string;
             sku_id: string;
             quantity: number;
+            /** @description Opaque Cart line revision carried through checkout for payment cleanup. */
+            checkout_revision?: string;
         };
         /**
          * Money
