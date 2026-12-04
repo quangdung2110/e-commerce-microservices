@@ -9,6 +9,8 @@ import subprocess
 import time
 import uuid
 
+from migration_compatibility import verify_compatibility
+
 ROOT = Path(__file__).resolve().parents[2]
 POSTGRES = "postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
 
@@ -21,7 +23,7 @@ def docker(*args, env=None, input_text=None, check=True):
     return result
 
 
-def verify(image, output=None, previous_image=None):
+def verify(image, output=None, previous_image=None, compatibility_only=False):
     prefix = "cd-migrations-" + uuid.uuid4().hex[:10]
     database = prefix + "-pg"
     password = secrets.token_hex(24)
@@ -40,7 +42,7 @@ def verify(image, output=None, previous_image=None):
         else:
             raise RuntimeError("Disposable PostgreSQL did not become ready")
         components = json.loads((ROOT / "deploy/gitops/catalog.json").read_text(encoding="utf-8"))["components"]
-        for name, component in components.items():
+        for name, component in (() if compatibility_only else components.items()):
             engine = component.get("migration")
             if not engine:
                 continue
@@ -48,7 +50,7 @@ def verify(image, output=None, previous_image=None):
             role = db + "_owner"
             sql = f"CREATE ROLE {role} LOGIN PASSWORD '{password}';\nCREATE DATABASE {db} OWNER {role};\n"
             docker("exec", "-i", database, "psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", input_text=sql)
-            migration_env = {**os.environ, "MIGRATION_SERVICE": name, "FLYWAY_URL": f"jdbc:postgresql://database:5432/{db}",
+            migration_env = {**os.environ, "MIGRATION_SERVICE": name, "FLYWAY_URL": f"jdbc:postgresql://database:5432/{db}?sslmode=disable",
                              "FLYWAY_USER": role, "FLYWAY_PASSWORD": password,
                              "MIGRATE_DATABASE_URL": f"postgres://{role}:{password}@database:5432/{db}?sslmode=disable"}
             flags = [item for key in ("MIGRATION_SERVICE", "FLYWAY_URL", "FLYWAY_USER", "FLYWAY_PASSWORD", "MIGRATE_DATABASE_URL") for item in ("-e", key)]
@@ -66,6 +68,7 @@ def verify(image, output=None, previous_image=None):
             reports.append({"service": name, "engine": engine, "first_run": "passed", "repeat_run": "passed", "history_rows": int(count),
                             "previous_engine_upgrade": "passed" if previous_image else "not-requested"})
             print(name + ": initial and repeat migration passed", flush=True)
+        compatibility = verify_compatibility(docker, database, prefix, image, password)
     finally:
         if pg_created:
             docker("rm", "-fv", database, check=False)
@@ -73,7 +76,7 @@ def verify(image, output=None, previous_image=None):
             docker("network", "rm", prefix, check=False)
     if output:
         Path(output).parent.mkdir(parents=True, exist_ok=True)
-        Path(output).write_text(json.dumps({"postgres_image": POSTGRES, "results": reports}, indent=2) + "\n", encoding="utf-8")
+        Path(output).write_text(json.dumps({"postgres_image": POSTGRES, "results": reports, "compatibility": compatibility}, indent=2) + "\n", encoding="utf-8")
     return reports
 
 
@@ -82,5 +85,6 @@ if __name__ == "__main__":
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--previous-image", help="Optional old runner: first populate its history, then upgrade and repeat with the new runner")
+    parser.add_argument("--compatibility-only", action="store_true", help="Run upgrade fixtures without the clean-install loops")
     args = parser.parse_args()
-    verify(args.image, args.output, args.previous_image)
+    verify(args.image, args.output, args.previous_image, args.compatibility_only)

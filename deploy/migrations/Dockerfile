@@ -3,6 +3,9 @@ FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aae
 # The deployment Job only migrates PostgreSQL. Build just that database driver.
 RUN CGO_ENABLED=0 GOBIN=/out go install -trimpath -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1
 
+WORKDIR /migration-tools
+COPY deploy/migrations/tools/ ./
+RUN CGO_ENABLED=0 go build -trimpath -o /out/migration-tools .
 
 FROM flyway/flyway:13.12.2-alpine@sha256:f5b9740a05ef38fc31356dcf2e7796dafc693ea289546e82c7699d37f83349af
 # Patch the shared libraries and remove plugins for engines this runner never uses.
@@ -14,7 +17,7 @@ RUN apk add --no-cache --upgrade 'libfontenc>=1.1.10-r0' 'libcrypto3>=3.5.9-r2' 
        /flyway/drivers/databricks-jdbc-3.4.2.jar /flyway/lib/flyway/flyway-database-databricks-13.12.2.jar \
        /flyway/lib/flyway/flyway-database-nc-couchbase-13.12.2.jar \
     && rm -rf /flyway/drivers/couchbase
-COPY --from=gomigrate /out/migrate /usr/local/bin/migrate
+COPY --from=gomigrate /out/migrate /out/migration-tools /usr/local/bin/
 COPY java/services/product-service/src/main/resources/db/migration/ /sql/java/product-service/
 COPY java/services/review-service/src/main/resources/db/migration/ /sql/java/review-service/
 COPY java/services/promotion-service/src/main/resources/db/migration/ /sql/java/promotion-service/
