@@ -16,3 +16,7 @@
 !deploy/
 !deploy/migrations/
 !deploy/migrations/run.sh
+!deploy/migrations/tools/
+!deploy/migrations/tools/*.go
+!deploy/migrations/tools/go.mod
+!deploy/migrations/tools/go.sum

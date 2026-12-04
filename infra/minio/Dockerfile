@@ -14,6 +14,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     && CGO_ENABLED=0 go build -mod=mod -trimpath -o /out/minio .
 
 FROM alpine:3.23
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r31' 'busybox-binsh>=1.37.0-r31' 'ssl_client>=1.37.0-r31' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 COPY --from=build /out/minio /usr/bin/minio
 EXPOSE 9000 9001
 ENTRYPOINT ["/usr/bin/minio"]

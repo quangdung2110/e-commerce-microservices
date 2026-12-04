@@ -26,7 +26,7 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: contracts/tools/package-lock.json
-      - name: Install redocly and asyncapi
+      - name: Install OpenAPI and AsyncAPI tooling
         working-directory: contracts/tools
         run: |
           npm ci
@@ -36,7 +36,7 @@ jobs:
         with:
           version: '1.47.2'
           github_token: ${{ secrets.GITHUB_TOKEN }}
-      # -StrictTools turns a missing buf, redocly or asyncapi into an error instead of a warning, so the
+      # -StrictTools turns a missing buf, redocly or AsyncAPI parser into an error instead of a warning, so the
       # semantic linters can no longer be skipped silently (contracts ADR-008).
       - name: Validate structure, examples and run every linter
         id: lint

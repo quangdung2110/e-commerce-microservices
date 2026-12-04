@@ -258,10 +258,19 @@ Invoke-OptionalTool -Name 'redocly' -Action {
         if ($LASTEXITCODE -ne 0) { throw "redocly failed for $(Get-RelativeDisplayPath $_.FullName)" }
     }
 }
-Invoke-OptionalTool -Name 'asyncapi' -Action {
-    Get-ChildItem (Join-Path $contractRoot 'events') -Recurse -File -Filter 'asyncapi.yaml' | Sort-Object FullName | ForEach-Object {
-        & asyncapi validate $_.FullName
-        if ($LASTEXITCODE -ne 0) { throw "asyncapi failed for $(Get-RelativeDisplayPath $_.FullName)" }
+$asyncApiFiles = @(Get-ChildItem (Join-Path $contractRoot 'events') -Recurse -File -Filter 'asyncapi.yaml' |
+    Sort-Object FullName | Select-Object -ExpandProperty FullName)
+if ($StrictTools -or (Test-Path (Join-Path $PSScriptRoot 'node_modules/@asyncapi/parser/package.json'))) {
+    Invoke-OptionalTool -Name 'node' -Action {
+        & node (Join-Path $PSScriptRoot 'asyncapi.cjs') validate @asyncApiFiles
+        if ($LASTEXITCODE -ne 0) { throw 'AsyncAPI validation failed' }
+    }
+} else {
+    Invoke-OptionalTool -Name 'asyncapi' -Action {
+        foreach ($file in $asyncApiFiles) {
+            & asyncapi validate $file
+            if ($LASTEXITCODE -ne 0) { throw "asyncapi failed for $(Get-RelativeDisplayPath $file)" }
+        }
     }
 }
 

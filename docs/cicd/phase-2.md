@@ -243,13 +243,15 @@ Phải full sync: selective sync không chạy hook, nên không tạo proof h�
 Thứ tự phase/wave và hành vi hook dựa trên [tài liệu Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/).
 ESO dùng [OnChange với version cố định](https://external-secrets.io/latest/api/externalsecret/).
 
-Migration runner dùng Flyway 13.10.0 và golang-migrate 4.20.1, khóa image theo digest.
+Migration runner dùng Flyway và golang-migrate, khóa image theo digest trong [Dockerfile](../../deploy/migrations/Dockerfile).
 Các version cũ kèm ứng dụng vẫn được giữ; Flyway startup đã tắt. Cần kiểm chứng migration history
 khi nâng engine bằng `test_migrations.py --previous-image <old-runner>` và trên bản sao dữ liệu thật.
 Migration image chứa SQL theo source SHA, chạy non-root, chỉ up,
 clean bị tắt và không chạy lại ở application startup. Thay đổi schema phải expand-contract;
 giữ API, event và Temporal workflow tương thích với code cũ đang chạy trong rolling update.
 Drop/rename cột hay thay đổi workflow không tương thích cần đợt riêng sau cửa sổ rollback.
+Xem [runbook nâng cấp dữ liệu PostgreSQL](./database-upgrades.md) để đối chiếu lịch sử cũ,
+xử lý migration cần dừng writer và kiểm tra backfill trước rollout.
 
 PostSync kiểm tra health của 16 workload và 15 probe provider đọc/preview thuần túy theo OpenAPI.
 Capture thiếu dữ liệu, probe bị skip, sai schema hoặc prerequisite lỗi đều làm thất bại.
