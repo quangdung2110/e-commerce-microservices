@@ -77,7 +77,10 @@ jobs:
         id: maven
         if: matrix.kind == 'java'
         working-directory: ${{ matrix.dir }}
-        run: mvn -B -ntp verify
+        run: >-
+          mvn -B -ntp verify
+          -Daether.connector.http.retryHandler.count=5
+          -Daether.connector.http.retryHandler.interval=10000
 
       - name: Verify Maven executed tests and report skips
         id: java_report
