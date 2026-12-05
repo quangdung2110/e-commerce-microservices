@@ -24,6 +24,8 @@ def docker(*args, env=None, input_text=None, check=True):
 
 
 def verify(image, output=None, previous_image=None, compatibility_only=False):
+    components = json.loads((ROOT / "deploy/gitops/catalog.json").read_text(encoding="utf-8"))["components"]
+    engines = {name: component["migration"] for name, component in components.items() if component.get("migration")}
     prefix = "cd-migrations-" + uuid.uuid4().hex[:10]
     database = prefix + "-pg"
     password = secrets.token_hex(24)
@@ -41,11 +43,7 @@ def verify(image, output=None, previous_image=None, compatibility_only=False):
             time.sleep(1)
         else:
             raise RuntimeError("Disposable PostgreSQL did not become ready")
-        components = json.loads((ROOT / "deploy/gitops/catalog.json").read_text(encoding="utf-8"))["components"]
-        for name, component in (() if compatibility_only else components.items()):
-            engine = component.get("migration")
-            if not engine:
-                continue
+        for name, engine in (() if compatibility_only else engines.items()):
             db = name.replace("-", "_")
             role = db + "_owner"
             sql = f"CREATE ROLE {role} LOGIN PASSWORD '{password}';\nCREATE DATABASE {db} OWNER {role};\n"
@@ -68,7 +66,7 @@ def verify(image, output=None, previous_image=None, compatibility_only=False):
             reports.append({"service": name, "engine": engine, "first_run": "passed", "repeat_run": "passed", "history_rows": int(count),
                             "previous_engine_upgrade": "passed" if previous_image else "not-requested"})
             print(name + ": initial and repeat migration passed", flush=True)
-        compatibility = verify_compatibility(docker, database, prefix, image, password)
+        compatibility, upgrades = verify_compatibility(docker, database, prefix, image, password, engines)
     finally:
         if pg_created:
             docker("rm", "-fv", database, check=False)
@@ -76,7 +74,9 @@ def verify(image, output=None, previous_image=None, compatibility_only=False):
             docker("network", "rm", prefix, check=False)
     if output:
         Path(output).parent.mkdir(parents=True, exist_ok=True)
-        Path(output).write_text(json.dumps({"postgres_image": POSTGRES, "results": reports, "compatibility": compatibility}, indent=2) + "\n", encoding="utf-8")
+        report = {"postgres_image": POSTGRES, "results": reports, "compatibility": compatibility,
+                  "upgrade_coverage": upgrades}
+        Path(output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return reports
 
 
