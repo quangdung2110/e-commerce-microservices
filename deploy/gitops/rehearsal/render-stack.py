@@ -32,7 +32,7 @@ def main():
         )
         docs = prepare_layer(layer, [doc for doc in yaml.safe_load_all(raw) if doc], topology, PROJECT)
         for doc in docs:
-            kind, _, _ = key(doc)
+            kind, namespace, name = key(doc)
             if key(doc) in platform:
                 continue
             if kind == "Service" and doc["spec"].get("type") == "LoadBalancer":
@@ -41,6 +41,10 @@ def main():
             if kind == "Job":
                 # Keep completed jobs so Argo CD self-heal does not recreate them after TTL.
                 doc["spec"].pop("ttlSecondsAfterFinished", None)
+            if (kind, namespace, name) == ("Deployment", "ecommerce", "checkout-service"):
+                # A cold start on one kind node shares CPU with all upstreams.
+                env = doc["spec"]["template"]["spec"]["containers"][0]["env"]
+                env.append({"name": "CHECKOUT_CLIENT_WARMUP_TIMEOUT", "value": "120s"})
             if kind == "Secret":
                 private.append(doc)
             else:

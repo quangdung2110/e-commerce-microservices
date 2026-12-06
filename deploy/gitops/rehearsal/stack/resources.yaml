@@ -4008,6 +4008,8 @@ spec:
           value: http://localhost:8088/media/placeholder/product.svg
         - name: CHECKOUT_MEDIA_REQUIRE_HTTPS
           value: 'false'
+        - name: CHECKOUT_CLIENT_WARMUP_TIMEOUT
+          value: 120s
         image: ecommerce-staging-local-checkout-service:latest
         imagePullPolicy: Never
         livenessProbe:
