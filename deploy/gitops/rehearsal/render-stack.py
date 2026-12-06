@@ -1,0 +1,53 @@
+"""Render the local Kubernetes stack for Argo CD and separate bootstrap Secrets."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "deploy/mesh"))
+from local import prepare_layer
+
+PROJECT = "ecommerce-staging-local"
+HERE = Path(__file__).resolve().parent
+PRIVATE = ROOT / ".tools/gitops-local"
+MESH = ROOT / "deploy/mesh"
+
+
+def key(doc):
+    return doc["kind"], doc["metadata"].get("namespace"), doc["metadata"]["name"]
+
+
+def main():
+    topology = yaml.safe_load((MESH / "topology.yaml").read_text(encoding="utf-8"))
+    platform = {key(doc) for path in (MESH / "generated").glob("*.yaml")
+                for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")) if doc}
+    public, private = [], []
+    for layer in ("infra", "services", "observability"):
+        raw = subprocess.check_output(
+            ["kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone", str(ROOT / "deploy/k8s" / layer)],
+            encoding="utf-8",
+        )
+        docs = prepare_layer(layer, [doc for doc in yaml.safe_load_all(raw) if doc], topology, PROJECT)
+        for doc in docs:
+            kind, _, _ = key(doc)
+            if key(doc) in platform:
+                continue
+            if kind == "Service" and doc["spec"].get("type") == "LoadBalancer":
+                doc["spec"]["type"] = "ClusterIP"
+                doc["spec"].pop("externalTrafficPolicy", None)
+            if kind == "Secret":
+                private.append(doc)
+            else:
+                public.append(doc)
+    (HERE / "stack").mkdir(exist_ok=True)
+    PRIVATE.mkdir(parents=True, exist_ok=True)
+    (HERE / "stack/resources.yaml").write_text(yaml.safe_dump_all(public, sort_keys=False), encoding="utf-8")
+    (PRIVATE / "stack-secrets.yaml").write_text(yaml.safe_dump_all(private, sort_keys=False), encoding="utf-8")
+    print(f"Rendered {len(public)} resources and separated {len(private)} local Secret manifests")
+
+
+if __name__ == "__main__":
+    main()
