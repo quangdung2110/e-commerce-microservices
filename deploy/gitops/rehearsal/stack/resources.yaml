@@ -4567,11 +4567,20 @@ spec:
         - name: KAFKA_SASL_PASSWORD
           value: payment-service-local-dev
         - name: PAYMENT_STRIPE_SECRET_KEY
-          value: sk_test_local_change_me
+          valueFrom:
+            secretKeyRef:
+              name: stripe-sandbox-local
+              key: PAYMENT_STRIPE_SECRET_KEY
         - name: PAYMENT_STRIPE_PUBLISHABLE_KEY
-          value: pk_test_local_change_me
+          valueFrom:
+            secretKeyRef:
+              name: stripe-sandbox-local
+              key: PAYMENT_STRIPE_PUBLISHABLE_KEY
         - name: PAYMENT_STRIPE_WEBHOOK_SECRETS
-          value: whsec_local_change_me
+          valueFrom:
+            secretKeyRef:
+              name: stripe-sandbox-local
+              key: PAYMENT_STRIPE_WEBHOOK_SECRETS
         - name: PAYMENT_STRIPE_API_VERSION
           value: 2026-08-26.dahlia
         - name: PAYMENT_CRYPTO_LOCAL_KEY

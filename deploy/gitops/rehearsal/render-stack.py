@@ -45,6 +45,12 @@ def main():
                 # A cold start on one kind node shares CPU with all upstreams.
                 env = doc["spec"]["template"]["spec"]["containers"][0]["env"]
                 env.append({"name": "CHECKOUT_CLIENT_WARMUP_TIMEOUT", "value": "120s"})
+            if (kind, namespace, name) == ("Deployment", "ecommerce", "payment-service"):
+                stripe = {"PAYMENT_STRIPE_SECRET_KEY", "PAYMENT_STRIPE_PUBLISHABLE_KEY", "PAYMENT_STRIPE_WEBHOOK_SECRETS"}
+                for entry in doc["spec"]["template"]["spec"]["containers"][0]["env"]:
+                    if entry["name"] in stripe:
+                        entry.pop("value", None)
+                        entry["valueFrom"] = {"secretKeyRef": {"name": "stripe-sandbox-local", "key": entry["name"]}}
             if kind == "Secret":
                 private.append(doc)
             else:
