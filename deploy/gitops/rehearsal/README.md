@@ -26,3 +26,16 @@ kubectl @cluster -n argocd port-forward svc/argocd-server 18080:443 --address 12
 Bài diễn tập kiểm chứng luồng Git đến Kubernetes local bằng workload thử. Tiêu chí
 nghiệm thu release và kết nối dữ liệu staging nằm ở
 [tài liệu CD](../../../docs/cicd/phase-2.md).
+
+## Stack ứng dụng trên staging local
+
+`stack-application.yaml` đồng bộ các tài nguyên ứng dụng, dữ liệu và exporter
+từ `stack/resources.yaml`. Chạy `python deploy/gitops/rehearsal/render-stack.py`
+khi thay đổi manifest gốc. Script tách Secret vào
+`.tools/gitops-local/stack-secrets.yaml`, nằm ngoài Git.
+
+Chuẩn bị Istio ambient và các manifest `deploy/mesh/generated` trên đúng cụm
+kind trước khi áp dụng Application. Nạp image build từ Compose project
+`ecommerce-staging-local` vào node kind, rồi nạp các Secret đã tách và chạy
+`deploy/k8s/data_credentials.py` với kubeconfig riêng của cụm. Các Service
+`LoadBalancer` của bản local được render thành `ClusterIP` để dùng qua port-forward.

@@ -38,6 +38,9 @@ def main():
             if kind == "Service" and doc["spec"].get("type") == "LoadBalancer":
                 doc["spec"]["type"] = "ClusterIP"
                 doc["spec"].pop("externalTrafficPolicy", None)
+            if kind == "Job":
+                # Keep completed jobs so Argo CD self-heal does not recreate them after TTL.
+                doc["spec"].pop("ttlSecondsAfterFinished", None)
             if kind == "Secret":
                 private.append(doc)
             else:

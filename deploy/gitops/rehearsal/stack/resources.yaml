@@ -1888,7 +1888,6 @@ spec:
         name: scripts
       serviceAccountName: kafka-topics-init
       automountServiceAccountToken: false
-  ttlSecondsAfterFinished: 3600
 ---
 apiVersion: batch/v1
 kind: Job
@@ -1953,7 +1952,6 @@ spec:
         name: seed
       serviceAccountName: minio-init
       automountServiceAccountToken: false
-  ttlSecondsAfterFinished: 3600
 ---
 apiVersion: batch/v1
 kind: Job
@@ -2011,7 +2009,6 @@ spec:
         name: scripts
       serviceAccountName: postgres-roles-init
       automountServiceAccountToken: false
-  ttlSecondsAfterFinished: 3600
 ---
 apiVersion: v1
 automountServiceAccountToken: false
@@ -5482,7 +5479,6 @@ spec:
         name: connectors
       serviceAccountName: kafka-connect-init
       automountServiceAccountToken: false
-  ttlSecondsAfterFinished: 3600
 ---
 apiVersion: v1
 data:
