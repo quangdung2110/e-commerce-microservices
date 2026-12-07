@@ -90,15 +90,22 @@ inventory:
   workers:
     enabled: ${WORKERS_ENABLED:true}
     instance-id: ${HOSTNAME:inventory-local}
+    db-pool-size: ${WORKER_DB_POOL_SIZE:8}
+    # Projection workers rebuild/publish from already-durable queues; local async commit avoids
+    # competing with synchronous command commits on WAL fsync without weakening command durability.
+    async-commit: ${INVENTORY_WORKERS_ASYNC_COMMIT:true}
     # Poll delay when no dirty work is claimable or the claim fails.
-    projector-interval: PT0.2S
-    projector-batch-size: ${INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE:16}
-    projector-parallelism: ${INVENTORY_WORKERS_PROJECTOR_PARALLELISM:1}
+    projector-interval: PT0.05S
+    projector-batch-size: ${INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE:64}
+    projector-commit-batch-size: ${INVENTORY_WORKERS_PROJECTOR_COMMIT_BATCH_SIZE:32}
+    projector-parallelism: ${INVENTORY_WORKERS_PROJECTOR_PARALLELISM:2}
     fanout-interval: PT0.5S
     fanout-batch-size: 500
-    readiness-interval: PT0.5S
-    readiness-batch-size: 200
-    sequencer-interval: PT0.2S
+    readiness-interval: PT0.2S
+    readiness-batch-size: ${INVENTORY_WORKERS_READINESS_BATCH_SIZE:200}
+    readiness-commit-batch-size: ${INVENTORY_WORKERS_READINESS_COMMIT_BATCH_SIZE:50}
+    readiness-parallelism: ${INVENTORY_WORKERS_READINESS_PARALLELISM:2}
+    sequencer-interval: PT0.05S
     sequencer-batch-size: 500
     sequencer-lease-ttl: 10s
     claim-ttl: 30s

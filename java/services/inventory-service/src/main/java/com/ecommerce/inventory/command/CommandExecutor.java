@@ -23,23 +23,27 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
  * Executes one command in one transaction, in the order of data.md §4:
  * <ol>
- *   <li>claim or read {@code CommandExecution}; a stored result is replayed;</li>
+ *   <li>acquire an advisory lock on {@code (caller_namespace, command_id)} and read
+ *       {@code CommandExecution}; a stored result is replayed immediately;</li>
  *   <li>check the fail-closed guards;</li>
  *   <li>run the body (locks, guards, state, movement/audit, operation identity, outbox,
- *       availability work) behind a savepoint;</li>
- *   <li>persist the terminal result: accepted, or a durable rejection after rolling back
- *       to the savepoint;</li>
+ *       availability work) without an outer savepoint on the happy path;</li>
+ *   <li>persist the terminal result with a single {@code INSERT} (zero dead tuples on
+ *       {@code command_execution});</li>
  *   <li>run the body's {@link Accepted#lastStep() last step}, if any: the guarded stock
  *       updates that lock hot rows (ADR-033), after the result is recorded so nothing else
- *       runs while those rows are held; a replacement outcome it returns is recorded instead,
- *       and a rejection it throws is handled as in step 4;</li>
+ *       runs while those rows are held; a replacement outcome it returns (after rolling back
+ *       to its internal savepoint) is inserted instead;</li>
  *   <li>commit once.</li>
  * </ol>
+ * On a {@link DomainRejection}, the entire attempted mutation rolls back cleanly and the durable
+ * rejection is persisted in a short follow-up transaction under the same command advisory lock.
  * Lock contention is retried at most twice and then answered {@code 503 INVENTORY_BUSY};
  * an unreachable store is {@code 503 INVENTORY_UNAVAILABLE}. Neither leaves a result.
  */
@@ -86,9 +90,12 @@ public class CommandExecutor {
         int attempt = 0;
         while (true) {
             try {
-                CommandResponse response = transactions.execute(status ->
-                        runOnce(request, operation, idempotencyKey, fingerprint, handler, status));
-                return response;
+                try {
+                    return transactions.execute(status ->
+                            runOnce(request, operation, idempotencyKey, fingerprint, handler));
+                } catch (DomainRejection rejection) {
+                    return recordRejection(request, operation, idempotencyKey, fingerprint, rejection);
+                }
             } catch (DataAccessException | TransactionException e) {
                 if (DatabaseFailures.isContention(e)) {
                     if (attempt < settings.internalRetries()) {
@@ -110,20 +117,12 @@ public class CommandExecutor {
     }
 
     private CommandResponse runOnce(RequestContext request, String operation, String commandId, String fingerprint,
-                                    Function<CommandContext, Accepted> handler,
-                                    org.springframework.transaction.TransactionStatus status) {
-        jdbc.execute("SET LOCAL lock_timeout = '" + settings.lockTimeout().toMillis() + "ms'");
+                                    Function<CommandContext, Accepted> handler) {
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-
-        if (!commands.claim(request.namespace(), commandId, operation, fingerprint, request.correlationId(), now)) {
-            CommandStore.StoredCommand stored = commands.find(request.namespace(), commandId)
-                    .orElseThrow(ApiException::busy);
-            if (!stored.fingerprint().equals(fingerprint) || !stored.operation().equals(operation)) {
-                throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
-                        "This Idempotency-Key was used with a different request");
-            }
-            meters.counter("inventory_commands_total", "operation", operation, "result", "replayed").increment();
-            return replay(stored);
+        commands.lock(request.namespace(), commandId);
+        Optional<CommandStore.StoredCommand> existing = commands.find(request.namespace(), commandId);
+        if (existing.isPresent()) {
+            return verifyAndReplay(existing.get(), operation, fingerprint);
         }
 
         writeGuard.assertWritable();
@@ -131,36 +130,53 @@ public class CommandExecutor {
         CommandContext context = new CommandContext(request.namespace(), commandId, operation,
                 request.correlationId(), request.causationId(), request.actorType(), request.actorId(),
                 request.actorRole(), request.sessionId(), now);
-        Object savepoint = status.createSavepoint();
-        try {
-            Accepted accepted = handler.apply(context);
-            JsonNode body = objectMapper.valueToTree(accepted.body());
-            commands.complete(request.namespace(), commandId, "ACCEPTED", 200, null, accepted.outcome(),
-                    accepted.resourceId(), body);
-            if (accepted.lastStep() != null) {
-                // ADR-033: the hot stock rows are locked here, after the result is already recorded.
-                Accepted replacement = accepted.lastStep().get();
-                if (replacement != null) {
-                    if (replacement.lastStep() != null) {
-                        throw new IllegalStateException("a replacement outcome cannot have a last step");
-                    }
-                    accepted = replacement;
-                    body = objectMapper.valueToTree(accepted.body());
-                    commands.complete(request.namespace(), commandId, "ACCEPTED", 200, null, accepted.outcome(),
-                            accepted.resourceId(), body);
+
+        Accepted accepted = handler.apply(context);
+        JsonNode body = objectMapper.valueToTree(accepted.body());
+        commands.insertCompleted(request.namespace(), commandId, operation, fingerprint, request.correlationId(),
+                now, "ACCEPTED", 200, null, accepted.outcome(), accepted.resourceId(), body);
+        if (accepted.lastStep() != null) {
+            // ADR-033/034: hot stock rows are locked here, after the result is already recorded.
+            Accepted replacement = accepted.lastStep().get();
+            if (replacement != null) {
+                if (replacement.lastStep() != null) {
+                    throw new IllegalStateException("a replacement outcome cannot have a last step");
                 }
+                accepted = replacement;
+                body = objectMapper.valueToTree(accepted.body());
+                commands.insertCompleted(request.namespace(), commandId, operation, fingerprint,
+                        request.correlationId(), now, "ACCEPTED", 200, null, accepted.outcome(),
+                        accepted.resourceId(), body);
             }
-            status.releaseSavepoint(savepoint);
-            meters.counter("inventory_commands_total", "operation", operation, "result", "accepted").increment();
-            return new CommandResponse(200, body, false);
-        } catch (DomainRejection rejection) {
-            status.rollbackToSavepoint(savepoint);
+        }
+        meters.counter("inventory_commands_total", "operation", operation, "result", "accepted").increment();
+        return new CommandResponse(200, body, false);
+    }
+
+    private CommandResponse recordRejection(RequestContext request, String operation, String commandId,
+                                            String fingerprint, DomainRejection rejection) {
+        return transactions.execute(status -> {
+            Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+            commands.lock(request.namespace(), commandId);
+            Optional<CommandStore.StoredCommand> existing = commands.find(request.namespace(), commandId);
+            if (existing.isPresent()) {
+                return verifyAndReplay(existing.get(), operation, fingerprint);
+            }
             ObjectNode problem = problems.body(rejection.code(), rejection.getMessage(), List.of(), commandId);
-            commands.complete(request.namespace(), commandId, "REJECTED", rejection.code().status(),
-                    rejection.code().name(), "REJECTED", null, problem);
+            commands.insertCompleted(request.namespace(), commandId, operation, fingerprint, request.correlationId(),
+                    now, "REJECTED", rejection.code().status(), rejection.code().name(), "REJECTED", null, problem);
             meters.counter("inventory_commands_total", "operation", operation, "result", "rejected").increment();
             return new CommandResponse(rejection.code().status(), problem, true);
+        });
+    }
+
+    private CommandResponse verifyAndReplay(CommandStore.StoredCommand stored, String operation, String fingerprint) {
+        if (!stored.fingerprint().equals(fingerprint) || !stored.operation().equals(operation)) {
+            throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "This Idempotency-Key was used with a different request");
         }
+        meters.counter("inventory_commands_total", "operation", operation, "result", "replayed").increment();
+        return replay(stored);
     }
 
     private CommandResponse replay(CommandStore.StoredCommand stored) {

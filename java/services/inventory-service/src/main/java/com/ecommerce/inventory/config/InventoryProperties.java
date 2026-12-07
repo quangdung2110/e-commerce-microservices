@@ -53,13 +53,18 @@ public record InventoryProperties(
     public record Workers(
             boolean enabled,
             String instanceId,
+            int dbPoolSize,
+            boolean asyncCommit,
             Duration projectorInterval,
             int projectorBatchSize,
+            int projectorCommitBatchSize,
             int projectorParallelism,
             Duration fanoutInterval,
             int fanoutBatchSize,
             Duration readinessInterval,
             int readinessBatchSize,
+            int readinessCommitBatchSize,
+            int readinessParallelism,
             Duration sequencerInterval,
             int sequencerBatchSize,
             Duration sequencerLeaseTtl,
@@ -72,11 +77,23 @@ public record InventoryProperties(
             String ledgerReplayCron,
             Duration retentionInterval) {
         public Workers {
-            if (projectorParallelism < 1 || projectorParallelism > 2) {
-                throw new IllegalArgumentException("projector-parallelism must be 1 or 2");
+            if (dbPoolSize < 2 || dbPoolSize > 32) {
+                throw new IllegalArgumentException("worker db-pool-size must be between 2 and 32");
+            }
+            if (projectorParallelism < 1 || projectorParallelism > 8) {
+                throw new IllegalArgumentException("projector-parallelism must be between 1 and 8");
             }
             if (projectorBatchSize < 1 || projectorInterval == null || !projectorInterval.isPositive()) {
                 throw new IllegalArgumentException("projector batch size and idle interval must be positive");
+            }
+            if (readinessParallelism < 1 || readinessParallelism > 4) {
+                throw new IllegalArgumentException("readiness-parallelism must be between 1 and 4");
+            }
+            if (readinessCommitBatchSize < 1 || readinessCommitBatchSize > 200) {
+                throw new IllegalArgumentException("readiness commit batch size must be between 1 and 200");
+            }
+            if (projectorCommitBatchSize < 1 || projectorCommitBatchSize > 128) {
+                throw new IllegalArgumentException("projector commit batch size must be between 1 and 128");
             }
         }
     }

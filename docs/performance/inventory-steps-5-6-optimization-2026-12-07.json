@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-07",
+  "timezone": "Asia/Bangkok",
+  "branch": "codex/inventory-readiness-queue",
+  "base_commit": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+  "inventory_jar_sha256": "cc97ba9205f3e1d19909580ab4955cf7d4e52b29afb0afdb4619ab7b11554f35",
+  "maven_verify": {
+    "tests_run": 113,
+    "passed": 112,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1,
+    "skipped_note": "OutboxVerifierKafkaIT (opt-in)"
+  },
+  "step5_readiness_and_reserve": {
+    "fixture": "unchanged .tools/inventory-readiness-queue/compose.yaml",
+    "catalog_events": 25000,
+    "catalog_target_rate": 2500,
+    "actual_acked_rate": 2497,
+    "search_concurrency": 3,
+    "readiness_parallelism": 2,
+    "readiness_commit_batch_size": 50,
+    "first_catalog_full_seconds": 40.004,
+    "first_search_95_seconds": 75.255,
+    "tasks_completed_at_40s": 25000,
+    "tasks_completed_at_180s": 25000,
+    "tasks_pending_at_180s": 0,
+    "broker_stock_events": 25000,
+    "search_in_stock_at_180s": 24585,
+    "create_to_claim_ms": { "p50": 324.85, "p95": 884.48, "p99": 1150.48 },
+    "claim_to_complete_ms": { "p50": 49.51, "p95": 167.19, "p99": 220.23 },
+    "task_to_sequenced_commit_ms": { "p50": 109.61, "p95": 197.50, "p99": 255.95 },
+    "sequenced_commit_to_broker_ms": { "p50": 510.74, "p95": 1719.98, "p99": 2050.82 },
+    "reserve": {
+      "requests": 1500,
+      "http_200": 1500,
+      "http_ms": { "p50": 50.34, "p95": 181.66, "p99": 413.29 },
+      "gate_200_500_ms_pass": true
+    }
+  },
+  "step6_stock_adjustment": {
+    "seed_sku_count": 40000,
+    "driver": "native Windows Java 21 System.nanoTime",
+    "postgres_settings": {
+      "fsync": "on",
+      "synchronous_commit": "on",
+      "full_page_writes": "on",
+      "wal_sync_method": "fdatasync",
+      "wal_compression": "lz4",
+      "track_wal_io_timing": "on",
+      "shared_buffers": "512MB",
+      "checkpoint_timeout": "15min",
+      "checkpoint_completion_target": "0.9",
+      "max_wal_size": "4GB",
+      "wal_buffers": "16MB"
+    },
+    "inventory_env": {
+      "DB_POOL_SIZE": 20,
+      "WORKER_DB_POOL_SIZE": 8,
+      "INVENTORY_WORKERS_PROJECTOR_PARALLELISM": 2,
+      "INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE": 64,
+      "INVENTORY_WORKERS_PROJECTOR_COMMIT_BATCH_SIZE": 32,
+      "INVENTORY_WORKERS_ASYNC_COMMIT": true
+    },
+    "sustained_125_15m": {
+      "seconds": 900,
+      "warmup_seconds": 60,
+      "planned": 120000,
+      "attempted": 119695,
+      "accepted": 119695,
+      "steady_missed_driver_late_skips": 305,
+      "http_503": 0,
+      "connection_timeouts": 0,
+      "steady_action_eps": 124.66,
+      "steady_kafka_eps": 124.671,
+      "drain_ms": 636,
+      "http_response_ms": { "p50": 11, "p95": 24, "p99": 277, "max": 2249 },
+      "es_realtime_ms": { "p50": 417, "p95": 598, "p99": 1471, "max": 3330 },
+      "stages_ms": {
+        "source_to_projector": { "p50": 24, "p95": 56, "p99": 90, "max": 2022 },
+        "projector_to_sequencer": { "p50": 37, "p95": 61, "p99": 71, "max": 1367 },
+        "sequencer_to_kafka": { "p50": 211, "p95": 349, "p99": 392, "max": 1958 },
+        "kafka_to_elasticsearch": { "p50": 128, "p95": 238, "p99": 510, "max": 2325 }
+      },
+      "dirty_queue": { "p50": 3, "p95": 8, "p99": 10, "max": 25 },
+      "dirty_oldest_seconds": { "p50": 0.025, "p95": 0.06, "p99": 0.081, "max": 1.019 },
+      "hikari_pending": { "p50": 0, "p95": 0, "p99": 0, "max": 123 },
+      "wal": {
+        "wal_sync": 104587,
+        "wal_bytes": 829899196,
+        "wal_fpi": 6412,
+        "wal_records": 4673021,
+        "wal_sync_time_ms": 209561
+      },
+      "projector_metrics": {
+        "claimed_skus": 112182,
+        "recomputed_skus": 112175,
+        "group_transactions_attempted": 25340,
+        "group_fallbacks": 0,
+        "stale_claims": 0
+      },
+      "tables_after_run": [
+        { "table": "outbox_event", "live": 0, "dead": 0, "size_mb": 0.98 },
+        { "table": "command_execution", "live": 141185, "dead": 0, "size_mb": 90.84 },
+        { "table": "sku_availability_dirty", "live": 72, "dead": 0, "size_mb": 1.05 },
+        { "table": "published_event", "live": 140802, "dead": 0, "size_mb": 155.1 }
+      ],
+      "reconciliation_pass": true,
+      "checks": {
+        "latency": true,
+        "accounting": true,
+        "kafkaThroughput": true,
+        "reconcile": true,
+        "drain": true,
+        "monitor": true,
+        "health": true,
+        "workload": false,
+        "backlog": false
+      }
+    },
+    "high_load_probes": [
+      {
+        "rate": 500,
+        "seconds": 40,
+        "attempted": 21988,
+        "accepted": 21984,
+        "http_503": 4,
+        "steady_action_eps": 403.075,
+        "steady_kafka_eps": 414.95,
+        "drain_ms": 2701,
+        "es_p99_ms": 4955,
+        "reconciliation_pass": true
+      },
+      {
+        "rate": 1200,
+        "seconds": 20,
+        "attempted": 11363,
+        "accepted": 11011,
+        "errors": 352,
+        "http_503": 8,
+        "steady_action_eps": 291.6,
+        "steady_kafka_eps": 390.5,
+        "drain_ms": 5191,
+        "es_p99_ms": 7321,
+        "reconciliation_pass": true
+      }
+    ]
+  }
+}
