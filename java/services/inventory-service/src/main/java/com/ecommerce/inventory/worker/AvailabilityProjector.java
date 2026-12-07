@@ -2,8 +2,11 @@ package com.ecommerce.inventory.worker;
 
 import com.ecommerce.inventory.common.Ids;
 import com.ecommerce.inventory.config.InventoryProperties;
+import com.ecommerce.inventory.config.PoolContext;
 import com.ecommerce.inventory.service.AvailabilityProjection;
+import com.ecommerce.inventory.service.EventFactory;
 import com.ecommerce.inventory.store.AvailabilityStore;
+import com.ecommerce.inventory.store.AvailabilityStore.BatchEvaluationItem;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -16,13 +19,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Claims durable dirty SKUs and recomputes each in its own short transaction, outside any
- * command transaction (ADR-016). Leases make a crashed worker's claims reclaimable.
+ * Claims durable dirty SKUs and recomputes them outside any command transaction (ADR-016).
+ * Leases make a crashed worker's claims reclaimable.
  */
 @Component
 public class AvailabilityProjector {
@@ -38,6 +42,8 @@ public class AvailabilityProjector {
     private final Timer beforeClaimWait;
     private final Timer afterClaimWait;
     private final Timer recomputeDuration;
+    private final Timer commitBatchDuration;
+    private final Counter batchFallbacks;
     private final Counter staleClaims;
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger peakActive = new AtomicInteger();
@@ -55,6 +61,8 @@ public class AvailabilityProjector {
         beforeClaimWait = waitTimer(meters, "before.claim");
         afterClaimWait = waitTimer(meters, "after.claim");
         recomputeDuration = meters.timer("inventory.projector.recompute.duration");
+        commitBatchDuration = meters.timer("inventory.projector.commit.batch.duration");
+        batchFallbacks = meters.counter("inventory.projector.commit.batch.fallbacks");
         staleClaims = meters.counter("inventory.projector.stale.claims");
         meters.gauge("inventory.projector.active", active);
         meters.gauge("inventory.projector.active.peak", peakActive);
@@ -66,19 +74,22 @@ public class AvailabilityProjector {
         List<AvailabilityStore.DirtyClaim> claims = claimBatch();
         long queuedAt = System.nanoTime();
         int done = 0;
-        for (AvailabilityStore.DirtyClaim claim : claims) {
-            if (recompute(claim, queuedAt)) {
-                done++;
-            }
+        int batchSize = settings.projectorCommitBatchSize();
+        for (int start = 0; start < claims.size(); start += batchSize) {
+            done += recomputeBatch(claims.subList(start, Math.min(start + batchSize, claims.size())), queuedAt);
         }
         return done;
     }
 
     List<AvailabilityStore.DirtyClaim> claimBatch() {
-        List<AvailabilityStore.DirtyClaim> claims = claimDuration.record(() -> transactions.execute(status -> {
-            Instant startedAt = now();
-            return store.claimDirty(settings.projectorBatchSize(), startedAt, startedAt.plus(settings.claimTtl()));
-        }));
+        List<AvailabilityStore.DirtyClaim> claims = claimDuration.record(() -> PoolContext.useWorker(() ->
+                transactions.execute(status -> {
+                    if (settings.asyncCommit()) {
+                        store.enableLocalAsyncCommit();
+                    }
+                    Instant startedAt = now();
+                    return store.claimDirty(settings.projectorBatchSize(), startedAt, startedAt.plus(settings.claimTtl()));
+                })));
         largestBatch.accumulateAndGet(claims.size(), Math::max);
         Instant committedAt = clock.instant();
         for (AvailabilityStore.DirtyClaim claim : claims) {
@@ -93,15 +104,17 @@ public class AvailabilityProjector {
         afterClaimWait.record(startedAt - queuedAt, TimeUnit.NANOSECONDS);
         peakActive.accumulateAndGet(active.incrementAndGet(), Math::max);
         try {
-            boolean finished = Boolean.TRUE.equals(transactions.execute(status -> {
-                projection.evaluate(claim.skuId(), false, traceId(claim.correlationId()),
-                        traceId(claim.causationId()), now());
+            boolean finished = Boolean.TRUE.equals(PoolContext.useWorker(() -> transactions.execute(status -> {
+                if (settings.asyncCommit()) {
+                    store.enableLocalAsyncCommit();
+                }
+                evaluate(claim);
                 boolean owned = store.finishDirty(claim);
                 if (!owned) {
                     status.setRollbackOnly();
                 }
                 return owned;
-            }));
+            })));
             if (!finished) {
                 staleClaims.increment();
             }
@@ -114,6 +127,72 @@ public class AvailabilityProjector {
             active.decrementAndGet();
             recomputeDuration.record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
         }
+    }
+
+    int recomputeBatch(List<AvailabilityStore.DirtyClaim> claims, long queuedAt) {
+        if (claims.size() > 1) {
+            List<AvailabilityStore.DirtyClaim> sorted = claims.stream()
+                    .sorted(Comparator.comparing(AvailabilityStore.DirtyClaim::skuId)).toList();
+            if (commitBatch(sorted, queuedAt)) {
+                return claims.size();
+            }
+            batchFallbacks.increment();
+        }
+        int completed = 0;
+        for (AvailabilityStore.DirtyClaim claim : claims) {
+            if (recompute(claim, queuedAt)) {
+                completed++;
+            }
+        }
+        return completed;
+    }
+
+    private boolean commitBatch(List<AvailabilityStore.DirtyClaim> claims, long queuedAt) {
+        long startedAt = System.nanoTime();
+        List<String> sortedSkus = claims.stream().map(AvailabilityStore.DirtyClaim::skuId).toList();
+        List<BatchEvaluationItem> items = claims.stream()
+                .map(c -> new BatchEvaluationItem(c.skuId(), Ids.uuid(),
+                        traceId(c.correlationId()), traceId(c.causationId())))
+                .toList();
+        peakActive.accumulateAndGet(active.incrementAndGet(), Math::max);
+        try {
+            boolean committed = Boolean.TRUE.equals(PoolContext.useWorker(() -> transactions.execute(status -> {
+                if (settings.asyncCommit()) {
+                    store.enableLocalAsyncCommit();
+                }
+                store.limitProjectorBatchLockWait();
+                store.lockSkus(sortedSkus);
+                store.evaluateAndPublishBatch(items, false, EventFactory.STOCK_TOPIC,
+                        EventFactory.SKU_AVAILABILITY_CHANGED, now());
+                // Take dirty-row locks after all evaluations, in ascending SKU order.
+                if (store.finishDirtyBatch(claims) != claims.size()) {
+                    status.setRollbackOnly();
+                    return false;
+                }
+                return true;
+            })));
+            if (committed) {
+                long completedAt = System.nanoTime();
+                long waitNanos = startedAt - queuedAt;
+                long durNanos = completedAt - startedAt;
+                for (int i = 0; i < claims.size(); i++) {
+                    afterClaimWait.record(waitNanos, TimeUnit.NANOSECONDS);
+                    recomputeDuration.record(durNanos, TimeUnit.NANOSECONDS);
+                }
+            }
+            return committed;
+        } catch (RuntimeException e) {
+            log.debug("Availability batch failed, retrying its leases individually", e);
+            return false;
+        } finally {
+            active.decrementAndGet();
+            commitBatchDuration.record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private void evaluate(AvailabilityStore.DirtyClaim claim) {
+        projection.evaluate(claim.skuId(), false, traceId(claim.correlationId()),
+                traceId(claim.causationId()), now());
     }
 
     private static Timer waitTimer(MeterRegistry meters, String stage) {

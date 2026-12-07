@@ -81,14 +81,16 @@ class AvailabilityProjectorRunner implements SmartLifecycle {
     private void processBatch(ThreadPoolExecutor executor, List<DirtyClaim> claims) throws InterruptedException {
         long queuedAt = System.nanoTime();
         AtomicInteger next = new AtomicInteger();
+        int workersInBatch = Math.min(settings.projectorParallelism(), claims.size());
+        int commitBatchSize = Math.min(settings.projectorCommitBatchSize(), Math.ceilDiv(claims.size(), workersInBatch));
         Callable<Void> drain = () -> {
             int index;
-            while (!Thread.currentThread().isInterrupted() && (index = next.getAndIncrement()) < claims.size()) {
-                projector.recompute(claims.get(index), queuedAt);
+            while (!Thread.currentThread().isInterrupted() && (index = next.getAndAdd(commitBatchSize)) < claims.size()) {
+                projector.recomputeBatch(claims.subList(index, Math.min(index + commitBatchSize, claims.size())), queuedAt);
             }
             return null;
         };
-        List<Callable<Void>> tasks = Collections.nCopies(Math.min(settings.projectorParallelism(), claims.size()), drain);
+        List<Callable<Void>> tasks = Collections.nCopies(workersInBatch, drain);
         for (var task : executor.invokeAll(tasks)) {
             try {
                 task.get();

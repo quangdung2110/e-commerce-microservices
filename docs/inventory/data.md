@@ -191,10 +191,14 @@ success only after both are durable. Only a new registration or a greater
 again. A SKU with no state is evaluated from current stock (`false` when it has none) as revision 1 before publication. Search
 revokes it after tombstone and before purge; an older revision cannot revoke a newer
 lifecycle ([ADR-027](decisions/ADR-027-pre-implementation-contract-corrections.md)).
+Readiness publication tasks have a claim timestamp, lease expiry and claim token.
+Task completion and the availability projection commit in the same transaction.
+A worker with an expired or replaced claim rolls back its projection. Another
+worker can claim the open task after the lease expires.
 
 ## 6. Outbox, consumers, and retention
 
-The outbox is written in the command transaction and relayed at least once. Each event has immutable `event_id`, schema version, aggregate revision and correlation/causation IDs. The writing transaction assigns no export sequence: a single fenced sequencer later takes committed unsequenced `OutboxEvent` rows in `outbox_id` order and, in one short transaction per batch, assigns the next export sequence values and inserts the finalized CloudEvent into `PublishedEvent`. Because sequencer transactions are serialized and see only committed rows, sequence follows commit order and a reader past `N` never later sees a new fact `<= N` ([ADR-022](decisions/ADR-022-commit-ordered-export-sequence.md)). Debezium relays `PublishedEvent` to Kafka with bounded retries and exponential backoff/jitter (maximum interval five minutes); the change feed reads the same table. Neither path reruns business movement to recreate an event.
+The outbox is written in the command transaction and relayed at least once. Each event has immutable `event_id`, schema version, aggregate revision and correlation/causation IDs. The writing transaction assigns no export sequence: a single fenced sequencer later atomically moves committed unsequenced `OutboxEvent` rows in `outbox_id` order (`DELETE ... RETURNING` into `PublishedEvent`) in one short transaction per batch, assigning the next export sequence values and finalizing the CloudEvent in `PublishedEvent`. Keeping `OutboxEvent` as a staging table prevents update-driven dead-tuple bloat while preserving atomicity. Because sequencer transactions are serialized and see only committed rows, sequence follows commit order and a reader past `N` never later sees a new fact `<= N` ([ADR-022](decisions/ADR-022-commit-ordered-export-sequence.md)). Debezium relays `PublishedEvent` to Kafka with bounded retries and exponential backoff/jitter (maximum interval five minutes); the change feed reads the same table. Neither path reruns business movement to recreate an event.
 
 Consumers can receive duplicates and events from unrelated aggregates in arbitrary
 order. Order keeps its inbox/dedupe record atomically with its effect and owns a DLQ.

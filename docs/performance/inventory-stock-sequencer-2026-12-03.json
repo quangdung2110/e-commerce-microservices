@@ -1,0 +1,5631 @@
+{
+  "base": "e795b26f",
+  "jarSha256": {
+    "inventory-batched.jar": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6",
+    "inventory-before.jar": "9aaa2d240df8df602e7b73b29e75f85708cdb05d982d9bce40feb0e1799e5c02",
+    "inventory-combined.jar": "679fef8c7a83d9979fa75b3a8095835669a4bca95b10a872b7b0be2798b4712a",
+    "search-step4.jar": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6"
+  },
+  "runs": [
+    {
+      "summary": {
+        "name": "stock6-after-1200-r1",
+        "rate": 1200,
+        "seconds": 20,
+        "warmup": 5,
+        "planned": 30000,
+        "attempted": 13420,
+        "accepted": 13419,
+        "missed": 16580,
+        "steadyMissed": 13529,
+        "errors": 1,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-af",
+        "httpStatusCounts": {
+          "200": 13419.0,
+          "503": 1.0
+        },
+        "steadyStartedAt": "2026-12-03T17:10:07.878Z",
+        "steadyEndedAt": "2026-12-03T17:10:27.878Z",
+        "steadyActionEps": 472.5,
+        "maxInFlight": 1024,
+        "inflightSkips": 12719,
+        "skuBusySkips": 0,
+        "lateSkips": 495,
+        "physicalKafkaRecords": 13419,
+        "uniqueKafkaEvents": 13419,
+        "steadyKafkaEps": 8.6,
+        "steadyUniqueKafkaEps": 8.6,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 8955615,
+        "startOffset": 40743,
+        "endOffset": 54162,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 63857,
+        "schedulerLatenessMs": {
+          "count": 10471,
+          "p50": 1,
+          "p95": 5,
+          "p99": 78,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 10471,
+          "p50": 1869,
+          "p95": 2503,
+          "p99": 2914,
+          "max": 4162
+        },
+        "actionToKafkaReadMs": {
+          "count": 10471,
+          "p50": 49095,
+          "p95": 62425,
+          "p99": 63783,
+          "max": 64764
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 10471,
+          "p50": 303,
+          "p95": 484,
+          "p99": 832,
+          "max": 1118
+        },
+        "es": {
+          "completedProbes": 214,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 174,
+            "p50": 47495,
+            "p95": 61772,
+            "p99": 62991,
+            "max": 63297
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:09:49.801Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1017,
+            "tail": 1019.1666666666666,
+            "max": 1024,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3017,
+            "tail": 10460,
+            "max": 11825,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0.5,
+            "tail": 0,
+            "max": 15,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 13419,
+          "movements": 13419,
+          "published": 13419,
+          "publishedMd5": "fb2663ed7cd5ea8c5e9bea2793baefb4",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "fb2663ed7cd5ea8c5e9bea2793baefb4",
+        "kafkaIds": 13419,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 13419,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 174,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 45298,
+          "p95Ms": 59380,
+          "p99Ms": 60715
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 174,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 112,
+          "p95Ms": 207,
+          "p99Ms": 215
+        },
+        "sequencerCommitToKafka": {
+          "samples": 174,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 189,
+          "p95Ms": 328,
+          "p99Ms": 913
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 174,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 572,
+          "p95Ms": 993,
+          "p99Ms": 1035
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 174,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 78,
+          "p95Ms": 229,
+          "p99Ms": 250
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 13419.0,
+          "p95BucketUpperMs": 62992.854,
+          "p99BucketUpperMs": 62992.854
+        },
+        "afterClaim": {
+          "samples": 13419.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 626.349
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 378,
+          "execMs": 988.8316790000022,
+          "rows": 13419
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 11524,
+        "dirtyOldestSeconds": 58.48904,
+        "unsequenced": 27,
+        "unsequencedOldestSeconds": 0.655229,
+        "lockWaits": 0,
+        "retainedWalBytes": 148442336,
+        "unconfirmedWalBytes": 97000048
+      },
+      "peakSampledSubmissionsPerSecond": 700.43
+    },
+    {
+      "summary": {
+        "name": "stock6-after-125-r1",
+        "rate": 125,
+        "seconds": 120,
+        "warmup": 30,
+        "planned": 18750,
+        "attempted": 18740,
+        "accepted": 18620,
+        "missed": 10,
+        "steadyMissed": 2,
+        "errors": 120,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-af",
+        "httpStatusCounts": {
+          "200": 18620.0,
+          "503": 120.0
+        },
+        "steadyStartedAt": "2026-12-03T17:04:53.501Z",
+        "steadyEndedAt": "2026-12-03T17:06:53.501Z",
+        "steadyActionEps": 124.975,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 2,
+        "physicalKafkaRecords": 18620,
+        "uniqueKafkaEvents": 18620,
+        "steadyKafkaEps": 153.55,
+        "steadyUniqueKafkaEps": 153.55,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 12367924,
+        "startOffset": 0,
+        "endOffset": 18620,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 607,
+        "schedulerLatenessMs": {
+          "count": 14998,
+          "p50": 1,
+          "p95": 1,
+          "p99": 2,
+          "max": 97
+        },
+        "httpResponseMs": {
+          "count": 14998,
+          "p50": 13,
+          "p95": 42,
+          "p99": 81,
+          "max": 312
+        },
+        "actionToKafkaReadMs": {
+          "count": 14998,
+          "p50": 15573,
+          "p95": 30322,
+          "p99": 30799,
+          "max": 31075
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 14998,
+          "p50": 361,
+          "p95": 508,
+          "p99": 555,
+          "max": 610
+        },
+        "es": {
+          "completedProbes": 3108,
+          "steadyCompletedProbes": 2490,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 2499,
+            "p50": 15630,
+            "p95": 30422,
+            "p99": 30876,
+            "max": 31151
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:04:06.619Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": true,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": false,
+          "health": true,
+          "backlog": true,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 3.033333333333333,
+            "tail": 1.2,
+            "max": 10,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3765.5666666666666,
+            "tail": 380.9,
+            "max": 3863,
+            "pass": true
+          },
+          "committedLag": {
+            "head": 7.533333333333333,
+            "tail": 9.466666666666667,
+            "max": 54,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 18620,
+          "movements": 18620,
+          "published": 18620,
+          "publishedMd5": "65502e998396613b7fc3e36c3f9891e3",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "65502e998396613b7fc3e36c3f9891e3",
+        "kafkaIds": 18620,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 18620,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 2499,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 15212,
+          "p95Ms": 29949,
+          "p99Ms": 30372
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 2499,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 113,
+          "p95Ms": 207,
+          "p99Ms": 219
+        },
+        "sequencerCommitToKafka": {
+          "samples": 2499,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 248,
+          "p95Ms": 353,
+          "p99Ms": 389
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 2499,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 539,
+          "p95Ms": 1009,
+          "p99Ms": 1054
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 2499,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 81,
+          "p95Ms": 246,
+          "p99Ms": 284
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 18620.0,
+          "p95BucketUpperMs": 34359.738,
+          "p99BucketUpperMs": 34359.738
+        },
+        "afterClaim": {
+          "samples": 18620.0,
+          "p95BucketUpperMs": 111.848,
+          "p99BucketUpperMs": 223.696
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 670,
+          "execMs": 1782.6988279999998,
+          "rows": 18620
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 3761,
+        "dirtyOldestSeconds": 29.940171,
+        "unsequenced": 30,
+        "unsequencedOldestSeconds": 1.266505,
+        "lockWaits": 0,
+        "retainedWalBytes": 133374776,
+        "unconfirmedWalBytes": 69625168
+      },
+      "peakSampledSubmissionsPerSecond": 125.35
+    },
+    {
+      "summary": {
+        "name": "stock6-after-125-warm",
+        "rate": 125,
+        "seconds": 120,
+        "warmup": 45,
+        "planned": 20625,
+        "attempted": 20597,
+        "accepted": 20597,
+        "missed": 28,
+        "steadyMissed": 0,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 20597.0
+        },
+        "steadyStartedAt": "2026-12-03T17:15:41.566Z",
+        "steadyEndedAt": "2026-12-03T17:17:41.566Z",
+        "steadyActionEps": 124.99166666666666,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 0,
+        "physicalKafkaRecords": 20597,
+        "uniqueKafkaEvents": 20597,
+        "steadyKafkaEps": 125.00833333333334,
+        "steadyUniqueKafkaEps": 125.00833333333334,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 13787909,
+        "startOffset": 70589,
+        "endOffset": 91186,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 603,
+        "schedulerLatenessMs": {
+          "count": 15000,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 7
+        },
+        "httpResponseMs": {
+          "count": 15000,
+          "p50": 10,
+          "p95": 16,
+          "p99": 21,
+          "max": 97
+        },
+        "actionToKafkaReadMs": {
+          "count": 15000,
+          "p50": 436,
+          "p95": 632,
+          "p99": 696,
+          "max": 783
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 15000,
+          "p50": 346,
+          "p95": 502,
+          "p99": 546,
+          "max": 601
+        },
+        "es": {
+          "completedProbes": 3434,
+          "steadyCompletedProbes": 2493,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 2500,
+            "p50": 506,
+            "p95": 704,
+            "p99": 764,
+            "max": 852
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:14:43.248Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6"
+        }
+      },
+      "gate": {
+        "pass": true,
+        "checks": {
+          "workload": true,
+          "kafkaThroughput": true,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": true,
+          "latency": true
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1.6,
+            "tail": 1.1666666666666667,
+            "max": 5,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 50.6,
+            "tail": 50.86666666666667,
+            "max": 88,
+            "pass": true
+          },
+          "committedLag": {
+            "head": 7.3,
+            "tail": 4.4,
+            "max": 44,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 20597,
+          "movements": 20597,
+          "published": 20597,
+          "publishedMd5": "7ecbd285ee8334281418249ffdf0a560",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "7ecbd285ee8334281418249ffdf0a560",
+        "kafkaIds": 20597,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 20597,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 66,
+          "p95Ms": 198,
+          "p99Ms": 211
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 110,
+          "p95Ms": 203,
+          "p99Ms": 212
+        },
+        "sequencerCommitToKafka": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 240,
+          "p95Ms": 349,
+          "p99Ms": 382
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 532,
+          "p95Ms": 983,
+          "p99Ms": 1027
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 64,
+          "p95Ms": 211,
+          "p99Ms": 246
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 20597.0,
+          "p95BucketUpperMs": 178.957,
+          "p99BucketUpperMs": 223.696
+        },
+        "afterClaim": {
+          "samples": 20597.0,
+          "p95BucketUpperMs": 67.109,
+          "p99BucketUpperMs": 89.478
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 852,
+          "execMs": 1607.9515440000014,
+          "rows": 20597
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 9,
+        "dirtyOldestSeconds": 0.07787,
+        "unsequenced": 26,
+        "unsequencedOldestSeconds": 0.200627,
+        "lockWaits": 0,
+        "retainedWalBytes": 142598408,
+        "unconfirmedWalBytes": 60188736
+      },
+      "peakSampledSubmissionsPerSecond": 125.13
+    },
+    {
+      "summary": {
+        "name": "stock6-after-1500-r1",
+        "rate": 1500,
+        "seconds": 20,
+        "warmup": 5,
+        "planned": 37500,
+        "attempted": 15303,
+        "accepted": 15303,
+        "missed": 22197,
+        "steadyMissed": 18153,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 15303.0
+        },
+        "steadyStartedAt": "2026-12-03T17:11:55.769Z",
+        "steadyEndedAt": "2026-12-03T17:12:15.769Z",
+        "steadyActionEps": 541.95,
+        "maxInFlight": 1024,
+        "inflightSkips": 17233,
+        "skuBusySkips": 0,
+        "lateSkips": 920,
+        "physicalKafkaRecords": 15303,
+        "uniqueKafkaEvents": 15303,
+        "steadyKafkaEps": 12.05,
+        "steadyUniqueKafkaEps": 12.05,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 10218683,
+        "startOffset": 54162,
+        "endOffset": 69465,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 71259,
+        "schedulerLatenessMs": {
+          "count": 11847,
+          "p50": 1,
+          "p95": 4,
+          "p99": 61,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 11847,
+          "p50": 1705,
+          "p95": 2181,
+          "p99": 2509,
+          "max": 3589
+        },
+        "actionToKafkaReadMs": {
+          "count": 11847,
+          "p50": 54064,
+          "p95": 69218,
+          "p99": 70729,
+          "max": 71751
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 11847,
+          "p50": 268,
+          "p95": 415,
+          "p99": 450,
+          "max": 491
+        },
+        "es": {
+          "completedProbes": 203,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 152,
+            "p50": 54086,
+            "p95": 69412,
+            "p99": 70926,
+            "max": 71630
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:11:38.002Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1018,
+            "tail": 1013.5,
+            "max": 1024,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3774.1666666666665,
+            "tail": 11999.5,
+            "max": 13413,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 0,
+            "max": 0,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 15303,
+          "movements": 15303,
+          "published": 15303,
+          "publishedMd5": "7b8cb9d67fcbe61f011bfe91087b7656",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "7b8cb9d67fcbe61f011bfe91087b7656",
+        "kafkaIds": 15303,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 15303,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 152,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 51893,
+          "p95Ms": 67124,
+          "p99Ms": 68850
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 152,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 109,
+          "p95Ms": 207,
+          "p99Ms": 216
+        },
+        "sequencerCommitToKafka": {
+          "samples": 152,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 147,
+          "p95Ms": 258,
+          "p99Ms": 282
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 152,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 559,
+          "p95Ms": 994,
+          "p99Ms": 1022
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 152,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 83,
+          "p95Ms": 225,
+          "p99Ms": 241
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 15303.0,
+          "p95BucketUpperMs": 68719.477,
+          "p99BucketUpperMs": 68719.477
+        },
+        "afterClaim": {
+          "samples": 15303.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 447.392
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 429,
+          "execMs": 1081.849967,
+          "rows": 15303
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 13050,
+        "dirtyOldestSeconds": 60.979228,
+        "unsequenced": 42,
+        "unsequencedOldestSeconds": 0.213801,
+        "lockWaits": 0,
+        "retainedWalBytes": 152278352,
+        "unconfirmedWalBytes": 83638936
+      },
+      "peakSampledSubmissionsPerSecond": 782.62
+    },
+    {
+      "summary": {
+        "name": "stock6-after-500-r1",
+        "rate": 500,
+        "seconds": 40,
+        "warmup": 5,
+        "planned": 22500,
+        "attempted": 22125,
+        "accepted": 22123,
+        "missed": 375,
+        "steadyMissed": 282,
+        "errors": 2,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-af",
+        "httpStatusCounts": {
+          "200": 22123.0,
+          "503": 2.0
+        },
+        "steadyStartedAt": "2026-12-03T17:07:20.815Z",
+        "steadyEndedAt": "2026-12-03T17:08:00.815Z",
+        "steadyActionEps": 492.775,
+        "maxInFlight": 1024,
+        "inflightSkips": 126,
+        "skuBusySkips": 0,
+        "lateSkips": 156,
+        "physicalKafkaRecords": 22123,
+        "uniqueKafkaEvents": 22123,
+        "steadyKafkaEps": 30.325,
+        "steadyUniqueKafkaEps": 30.325,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 14730427,
+        "startOffset": 18620,
+        "endOffset": 40743,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 102503,
+        "schedulerLatenessMs": {
+          "count": 19718,
+          "p50": 1,
+          "p95": 3,
+          "p99": 57,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 19716,
+          "p50": 1121,
+          "p95": 2210,
+          "p99": 2635,
+          "max": 4019
+        },
+        "actionToKafkaReadMs": {
+          "count": 19716,
+          "p50": 76167,
+          "p95": 99838,
+          "p99": 101683,
+          "max": 102328
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 19716,
+          "p50": 245,
+          "p95": 408,
+          "p99": 507,
+          "max": 618
+        },
+        "es": {
+          "completedProbes": 886,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 790,
+            "p50": 76595,
+            "p95": 99869,
+            "p99": 101668,
+            "max": 102177
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:07:00.982Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "b31d23329ce2c3ac311587dea59ab00ce72efb274a8a135e8882ef86d4612ef6"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 717,
+            "tail": 48.30769230769231,
+            "max": 1005,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 4599.384615384615,
+            "tail": 17933,
+            "max": 20477,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 5.769230769230769,
+            "max": 30,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 22123,
+          "movements": 22123,
+          "published": 22123,
+          "publishedMd5": "f3f389b38ca3b1a35e8c81e12bde8230",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "f3f389b38ca3b1a35e8c81e12bde8230",
+        "kafkaIds": 22123,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 22123,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 790,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 74205,
+          "p95Ms": 99511,
+          "p99Ms": 101490
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 790,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 105,
+          "p95Ms": 201,
+          "p99Ms": 213
+        },
+        "sequencerCommitToKafka": {
+          "samples": 790,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 119,
+          "p95Ms": 240,
+          "p99Ms": 366
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 790,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 553,
+          "p95Ms": 990,
+          "p99Ms": 1043
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 790,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 94,
+          "p95Ms": 244,
+          "p99Ms": 316
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 22123.0,
+          "p95BucketUpperMs": 114532.461,
+          "p99BucketUpperMs": 114532.461
+        },
+        "afterClaim": {
+          "samples": 22123.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 447.392
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 628,
+          "execMs": 1669.360633000002,
+          "rows": 22123
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 19682,
+        "dirtyOldestSeconds": 98.917229,
+        "unsequenced": 38,
+        "unsequencedOldestSeconds": 0.529105,
+        "lockWaits": 0,
+        "retainedWalBytes": 170892064,
+        "unconfirmedWalBytes": 83673440
+      },
+      "peakSampledSubmissionsPerSecond": 555.24
+    },
+    {
+      "summary": {
+        "name": "stock6-before-1200-r1",
+        "rate": 1200,
+        "seconds": 20,
+        "warmup": 5,
+        "planned": 30000,
+        "attempted": 15985,
+        "accepted": 15985,
+        "missed": 14015,
+        "steadyMissed": 11283,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 15985.0
+        },
+        "steadyStartedAt": "2026-12-03T16:54:35.736Z",
+        "steadyEndedAt": "2026-12-03T16:54:55.736Z",
+        "steadyActionEps": 585.4,
+        "maxInFlight": 1024,
+        "inflightSkips": 10906,
+        "skuBusySkips": 0,
+        "lateSkips": 377,
+        "physicalKafkaRecords": 15985,
+        "uniqueKafkaEvents": 15985,
+        "steadyKafkaEps": 13.8,
+        "steadyUniqueKafkaEps": 13.8,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 10700097,
+        "startOffset": 41021,
+        "endOffset": 57006,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 73664,
+        "schedulerLatenessMs": {
+          "count": 12717,
+          "p50": 1,
+          "p95": 4,
+          "p99": 59,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 12717,
+          "p50": 1516,
+          "p95": 2343,
+          "p99": 2673,
+          "max": 3803
+        },
+        "actionToKafkaReadMs": {
+          "count": 12717,
+          "p50": 55305,
+          "p95": 72009,
+          "p99": 73173,
+          "max": 74635
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 12717,
+          "p50": 419,
+          "p95": 624,
+          "p99": 1065,
+          "max": 1588
+        },
+        "es": {
+          "completedProbes": 295,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 233,
+            "p50": 54318,
+            "p95": 71978,
+            "p99": 73590,
+            "max": 73793
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T16:54:18.117Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "9aaa2d240df8df602e7b73b29e75f85708cdb05d982d9bce40feb0e1799e5c02"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1023.3333333333334,
+            "tail": 1014.6666666666666,
+            "max": 1024,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3654.6666666666665,
+            "tail": 12488.833333333334,
+            "max": 14053,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 0,
+            "max": 0,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 15985,
+          "movements": 15985,
+          "published": 15985,
+          "publishedMd5": "72f135ddd0f23b9a271068fa71597338",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "72f135ddd0f23b9a271068fa71597338",
+        "kafkaIds": 15985,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 15985,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 233,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 52109,
+          "p95Ms": 69096,
+          "p99Ms": 70824
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 233,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 202,
+          "p95Ms": 329,
+          "p99Ms": 355
+        },
+        "sequencerCommitToKafka": {
+          "samples": 233,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 215,
+          "p95Ms": 355,
+          "p99Ms": 376
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 233,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 537,
+          "p95Ms": 996,
+          "p99Ms": 1040
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 233,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 86,
+          "p95Ms": 232,
+          "p99Ms": 268
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 15985.0,
+          "p95BucketUpperMs": 91625.969,
+          "p99BucketUpperMs": 91625.969
+        },
+        "afterClaim": {
+          "samples": 15985.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 536.871
+        }
+      },
+      "sequencerSql": {
+        "source_update": {
+          "calls": 15985,
+          "execMs": 1615.2871480000167,
+          "rows": 15985
+        },
+        "sequence": {
+          "calls": 15985,
+          "execMs": 144.6445729999976,
+          "rows": 15985
+        },
+        "insert": {
+          "calls": 15985,
+          "execMs": 1276.1778430000004,
+          "rows": 15985
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 13724,
+        "dirtyOldestSeconds": 62.186673,
+        "unsequenced": 63,
+        "unsequencedOldestSeconds": 0.497846,
+        "lockWaits": 0,
+        "retainedWalBytes": 149795896,
+        "unconfirmedWalBytes": 68447056
+      },
+      "peakSampledSubmissionsPerSecond": 775.04
+    },
+    {
+      "summary": {
+        "name": "stock6-before-125-r1",
+        "rate": 125,
+        "seconds": 120,
+        "warmup": 30,
+        "planned": 18750,
+        "attempted": 18743,
+        "accepted": 18573,
+        "missed": 7,
+        "steadyMissed": 0,
+        "errors": 170,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-be",
+        "httpStatusCounts": {
+          "200": 18573.0,
+          "503": 170.0
+        },
+        "steadyStartedAt": "2026-12-03T16:49:41.630Z",
+        "steadyEndedAt": "2026-12-03T16:51:41.630Z",
+        "steadyActionEps": 125.0,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 0,
+        "physicalKafkaRecords": 18573,
+        "uniqueKafkaEvents": 18573,
+        "steadyKafkaEps": 152.71666666666667,
+        "steadyUniqueKafkaEps": 152.71666666666667,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 12373974,
+        "startOffset": 0,
+        "endOffset": 18573,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 804,
+        "schedulerLatenessMs": {
+          "count": 15000,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 51
+        },
+        "httpResponseMs": {
+          "count": 15000,
+          "p50": 11,
+          "p95": 31,
+          "p99": 826,
+          "max": 1653
+        },
+        "actionToKafkaReadMs": {
+          "count": 15000,
+          "p50": 6313,
+          "p95": 24404,
+          "p99": 26263,
+          "max": 27222
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 15000,
+          "p50": 405,
+          "p95": 596,
+          "p99": 663,
+          "max": 756
+        },
+        "es": {
+          "completedProbes": 3086,
+          "steadyCompletedProbes": 2490,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 2500,
+            "p50": 6483,
+            "p95": 24561,
+            "p99": 26397,
+            "max": 26973
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T16:48:54.630Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "9aaa2d240df8df602e7b73b29e75f85708cdb05d982d9bce40feb0e1799e5c02"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": true,
+          "kafkaThroughput": true,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": true,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 11.633333333333333,
+            "tail": 1.3,
+            "max": 127,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3614.4666666666667,
+            "tail": 57.8,
+            "max": 3883,
+            "pass": true
+          },
+          "committedLag": {
+            "head": 5.633333333333334,
+            "tail": 5.6,
+            "max": 56,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 18573,
+          "movements": 18573,
+          "published": 18573,
+          "publishedMd5": "858b30f8ec885e25cc977610046bb46a",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "858b30f8ec885e25cc977610046bb46a",
+        "kafkaIds": 18573,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 18573,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 5831,
+          "p95Ms": 24025,
+          "p99Ms": 25139
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 187,
+          "p95Ms": 319,
+          "p99Ms": 348
+        },
+        "sequencerCommitToKafka": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 213,
+          "p95Ms": 354,
+          "p99Ms": 399
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 578,
+          "p95Ms": 988,
+          "p99Ms": 1040
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 84,
+          "p95Ms": 249,
+          "p99Ms": 283
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 18573.0,
+          "p95BucketUpperMs": 28633.115,
+          "p99BucketUpperMs": 28633.115
+        },
+        "afterClaim": {
+          "samples": 18573.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 178.957
+        }
+      },
+      "sequencerSql": {
+        "source_update": {
+          "calls": 18573,
+          "execMs": 2176.30734300001,
+          "rows": 18573
+        },
+        "sequence": {
+          "calls": 18573,
+          "execMs": 210.43445499999984,
+          "rows": 18573
+        },
+        "insert": {
+          "calls": 18573,
+          "execMs": 1722.3957940000003,
+          "rows": 18573
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 3807,
+        "dirtyOldestSeconds": 27.140831,
+        "unsequenced": 59,
+        "unsequencedOldestSeconds": 1.242999,
+        "lockWaits": 0,
+        "retainedWalBytes": 144426776,
+        "unconfirmedWalBytes": 80658992
+      },
+      "peakSampledSubmissionsPerSecond": 125.21
+    },
+    {
+      "summary": {
+        "name": "stock6-before-1500-r1",
+        "rate": 1500,
+        "seconds": 20,
+        "warmup": 5,
+        "planned": 37500,
+        "attempted": 16551,
+        "accepted": 16551,
+        "missed": 20949,
+        "steadyMissed": 17202,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 16551.0
+        },
+        "steadyStartedAt": "2026-12-03T16:56:32.715Z",
+        "steadyEndedAt": "2026-12-03T16:56:52.715Z",
+        "steadyActionEps": 589.2,
+        "maxInFlight": 1024,
+        "inflightSkips": 16557,
+        "skuBusySkips": 0,
+        "lateSkips": 645,
+        "physicalKafkaRecords": 16551,
+        "uniqueKafkaEvents": 16551,
+        "steadyKafkaEps": 11.7,
+        "steadyUniqueKafkaEps": 11.7,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 11085316,
+        "startOffset": 57006,
+        "endOffset": 73557,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 69449,
+        "schedulerLatenessMs": {
+          "count": 12798,
+          "p50": 1,
+          "p95": 6,
+          "p99": 77,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 12798,
+          "p50": 1554,
+          "p95": 2181,
+          "p99": 2525,
+          "max": 3594
+        },
+        "actionToKafkaReadMs": {
+          "count": 12798,
+          "p50": 52875,
+          "p95": 67997,
+          "p99": 69130,
+          "max": 69863
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 12798,
+          "p50": 423,
+          "p95": 623,
+          "p99": 692,
+          "max": 870
+        },
+        "es": {
+          "completedProbes": 219,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 163,
+            "p50": 52384,
+            "p95": 68120,
+            "p99": 69231,
+            "max": 69429
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T16:56:14.963Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "9aaa2d240df8df602e7b73b29e75f85708cdb05d982d9bce40feb0e1799e5c02"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1021.6666666666666,
+            "tail": 1020.6666666666666,
+            "max": 1024,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 4066,
+            "tail": 13247.833333333334,
+            "max": 14643,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 2.3333333333333335,
+            "max": 14,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 16551,
+          "movements": 16551,
+          "published": 16551,
+          "publishedMd5": "d3cf445d7c47f681cd2e0e5552d4f071",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "d3cf445d7c47f681cd2e0e5552d4f071",
+        "kafkaIds": 16551,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 16551,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 163,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 50361,
+          "p95Ms": 65963,
+          "p99Ms": 67030
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 163,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 205,
+          "p95Ms": 333,
+          "p99Ms": 362
+        },
+        "sequencerCommitToKafka": {
+          "samples": 163,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 210,
+          "p95Ms": 359,
+          "p99Ms": 397
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 163,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 558,
+          "p95Ms": 990,
+          "p99Ms": 1029
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 163,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 79,
+          "p95Ms": 237,
+          "p99Ms": 242
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 16551.0,
+          "p95BucketUpperMs": 68719.477,
+          "p99BucketUpperMs": 68719.477
+        },
+        "afterClaim": {
+          "samples": 16551.0,
+          "p95BucketUpperMs": 67.109,
+          "p99BucketUpperMs": 536.871
+        }
+      },
+      "sequencerSql": {
+        "source_update": {
+          "calls": 16551,
+          "execMs": 1576.8476570000412,
+          "rows": 16551
+        },
+        "sequence": {
+          "calls": 16551,
+          "execMs": 135.89574900000116,
+          "rows": 16551
+        },
+        "insert": {
+          "calls": 16551,
+          "execMs": 1209.3506769999522,
+          "rows": 16551
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 14668,
+        "dirtyOldestSeconds": 60.894122,
+        "unsequenced": 64,
+        "unsequencedOldestSeconds": 0.345051,
+        "lockWaits": 0,
+        "retainedWalBytes": 163176192,
+        "unconfirmedWalBytes": 74103032
+      },
+      "peakSampledSubmissionsPerSecond": 908.29
+    },
+    {
+      "summary": {
+        "name": "stock6-before-500-r1",
+        "rate": 500,
+        "seconds": 40,
+        "warmup": 5,
+        "planned": 22500,
+        "attempted": 22449,
+        "accepted": 22448,
+        "missed": 51,
+        "steadyMissed": 13,
+        "errors": 1,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-be",
+        "httpStatusCounts": {
+          "200": 22448.0,
+          "503": 1.0
+        },
+        "steadyStartedAt": "2026-12-03T16:52:06.352Z",
+        "steadyEndedAt": "2026-12-03T16:52:46.352Z",
+        "steadyActionEps": 499.525,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 13,
+        "physicalKafkaRecords": 22448,
+        "uniqueKafkaEvents": 22448,
+        "steadyKafkaEps": 84.9,
+        "steadyUniqueKafkaEps": 84.9,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 14991723,
+        "startOffset": 18573,
+        "endOffset": 41021,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 85866,
+        "schedulerLatenessMs": {
+          "count": 19987,
+          "p50": 1,
+          "p95": 1,
+          "p99": 16,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 19986,
+          "p50": 47,
+          "p95": 1046,
+          "p99": 1429,
+          "max": 2555
+        },
+        "actionToKafkaReadMs": {
+          "count": 19986,
+          "p50": 60312,
+          "p95": 83286,
+          "p99": 84965,
+          "max": 85474
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 19986,
+          "p50": 416,
+          "p95": 602,
+          "p99": 663,
+          "max": 746
+        },
+        "es": {
+          "completedProbes": 899,
+          "steadyCompletedProbes": 39,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 800,
+            "p50": 60540,
+            "p95": 83224,
+            "p99": 85112,
+            "max": 85574
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T16:51:48.647Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "9aaa2d240df8df602e7b73b29e75f85708cdb05d982d9bce40feb0e1799e5c02"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 347.2307692307692,
+            "tail": 6.538461538461538,
+            "max": 411,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 5031.615384615385,
+            "tail": 16823.30769230769,
+            "max": 18664,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 11.538461538461538,
+            "max": 46,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 22448,
+          "movements": 22448,
+          "published": 22448,
+          "publishedMd5": "853487a1091be84a6fcf5930287e9603",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "853487a1091be84a6fcf5930287e9603",
+        "kafkaIds": 22448,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 22448,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 800,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 59758,
+          "p95Ms": 82762,
+          "p99Ms": 84441
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 800,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 206,
+          "p95Ms": 326,
+          "p99Ms": 351
+        },
+        "sequencerCommitToKafka": {
+          "samples": 800,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 207,
+          "p95Ms": 333,
+          "p99Ms": 384
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 800,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 542,
+          "p95Ms": 1019,
+          "p99Ms": 1294
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 800,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 117,
+          "p95Ms": 261,
+          "p99Ms": 932
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 22448.0,
+          "p95BucketUpperMs": 91625.969,
+          "p99BucketUpperMs": 91625.969
+        },
+        "afterClaim": {
+          "samples": 22448.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 357.914
+        }
+      },
+      "sequencerSql": {
+        "source_update": {
+          "calls": 22448,
+          "execMs": 2221.4584040000423,
+          "rows": 22448
+        },
+        "sequence": {
+          "calls": 22448,
+          "execMs": 208.1041740000001,
+          "rows": 22448
+        },
+        "insert": {
+          "calls": 22448,
+          "execMs": 1788.6449870000122,
+          "rows": 22448
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 17072,
+        "dirtyOldestSeconds": 84.217986,
+        "unsequenced": 66,
+        "unsequencedOldestSeconds": 0.291587,
+        "lockWaits": 0,
+        "retainedWalBytes": 195810648,
+        "unconfirmedWalBytes": 98233848
+      },
+      "peakSampledSubmissionsPerSecond": 503.98
+    },
+    {
+      "summary": {
+        "name": "stock6-combined-1200-pulse",
+        "rate": 1200,
+        "seconds": 8,
+        "warmup": 0,
+        "planned": 9600,
+        "attempted": 6305,
+        "accepted": 6304,
+        "missed": 3295,
+        "steadyMissed": 3295,
+        "errors": 1,
+        "firstError": "HTTP 503 {\"type\":\"https://contracts.ecommerce.local/problems/inventory-unavailable\",\"title\":\"Inventory unavailable\",\"status\":503,\"detail\":\"The authoritative store is unavailable\",\"instance\":\"/api/v1/admin/inventory/stock-adjustments\",\"code\":\"INVENTORY_UNAVAILABLE\",\"retryable\":true,\"correlation_id\":\"stock6-co",
+        "httpStatusCounts": {
+          "200": 6304.0,
+          "503": 1.0
+        },
+        "steadyStartedAt": "2026-12-03T17:41:15.598Z",
+        "steadyEndedAt": "2026-12-03T17:41:23.598Z",
+        "steadyActionEps": 311.875,
+        "maxInFlight": 4096,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 3181,
+        "physicalKafkaRecords": 6304,
+        "uniqueKafkaEvents": 6304,
+        "steadyKafkaEps": 6.5,
+        "steadyUniqueKafkaEps": 6.5,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 4293114,
+        "startOffset": 247965,
+        "endOffset": 254269,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 40164,
+        "schedulerLatenessMs": {
+          "count": 6305,
+          "p50": 47,
+          "p95": 100,
+          "p99": 100,
+          "max": 134
+        },
+        "httpResponseMs": {
+          "count": 6304,
+          "p50": 4527,
+          "p95": 8215,
+          "p99": 8744,
+          "max": 9755
+        },
+        "actionToKafkaReadMs": {
+          "count": 6304,
+          "p50": 25901,
+          "p95": 38968,
+          "p99": 40278,
+          "max": 41500
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 6304,
+          "p50": 320,
+          "p95": 507,
+          "p99": 661,
+          "max": 2346
+        },
+        "es": {
+          "completedProbes": 95,
+          "steadyCompletedProbes": 1,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 95,
+            "p50": 26454,
+            "p95": 38962,
+            "p99": 40442,
+            "max": 40442
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:40:59.674Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "679fef8c7a83d9979fa75b3a8095835669a4bca95b10a872b7b0be2798b4712a"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 74.5,
+            "tail": 2709,
+            "max": 3078,
+            "pass": false
+          },
+          "awaitingKafka": {
+            "head": 17.5,
+            "tail": 1967,
+            "max": 2144,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 0,
+            "max": 0,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 6304,
+          "movements": 6304,
+          "published": 6304,
+          "publishedMd5": "3242fc32290e6fbab1c572c48f5cd3dc",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "3242fc32290e6fbab1c572c48f5cd3dc",
+        "kafkaIds": 6304,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 6304,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 95,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 21421,
+          "p95Ms": 30303,
+          "p99Ms": 31535
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 95,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 111,
+          "p95Ms": 211,
+          "p99Ms": 1900
+        },
+        "sequencerCommitToKafka": {
+          "samples": 95,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 224,
+          "p95Ms": 355,
+          "p99Ms": 395
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 95,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 599,
+          "p95Ms": 992,
+          "p99Ms": 1029
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 95,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 85,
+          "p95Ms": 245,
+          "p99Ms": 1028
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 6304.0,
+          "p95BucketUpperMs": 34359.738,
+          "p99BucketUpperMs": 34359.738
+        },
+        "afterClaim": {
+          "samples": 6304.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 894.785
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 245,
+          "execMs": 746.4166309999928,
+          "rows": 6304
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 5343,
+        "dirtyOldestSeconds": 23.48821,
+        "unsequenced": 15,
+        "unsequencedOldestSeconds": 0.134189,
+        "lockWaits": 0,
+        "retainedWalBytes": 83376152,
+        "unconfirmedWalBytes": 53033040
+      },
+      "peakSampledSubmissionsPerSecond": 1225.87
+    },
+    {
+      "summary": {
+        "name": "stock6-combined-125-long",
+        "rate": 125,
+        "seconds": 900,
+        "warmup": 60,
+        "planned": 120000,
+        "attempted": 119989,
+        "accepted": 119989,
+        "missed": 11,
+        "steadyMissed": 0,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 119989.0
+        },
+        "steadyStartedAt": "2026-12-03T17:23:37.104Z",
+        "steadyEndedAt": "2026-12-03T17:38:37.104Z",
+        "steadyActionEps": 124.99888888888889,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 0,
+        "physicalKafkaRecords": 119989,
+        "uniqueKafkaEvents": 119989,
+        "steadyKafkaEps": 125.02444444444444,
+        "steadyUniqueKafkaEps": 125.02444444444444,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 81317736,
+        "startOffset": 112925,
+        "endOffset": 232914,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 804,
+        "schedulerLatenessMs": {
+          "count": 112500,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 39
+        },
+        "httpResponseMs": {
+          "count": 112500,
+          "p50": 10,
+          "p95": 28,
+          "p99": 167,
+          "max": 1088
+        },
+        "actionToKafkaReadMs": {
+          "count": 112500,
+          "p50": 430,
+          "p95": 3004,
+          "p99": 7166,
+          "max": 10003
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 112500,
+          "p50": 310,
+          "p95": 487,
+          "p99": 560,
+          "max": 1615
+        },
+        "es": {
+          "completedProbes": 19999,
+          "steadyCompletedProbes": 18741,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 18750,
+            "p50": 509,
+            "p95": 3104,
+            "p99": 7285,
+            "max": 10180
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:22:25.809Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "679fef8c7a83d9979fa75b3a8095835669a4bca95b10a872b7b0be2798b4712a"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": true,
+          "kafkaThroughput": true,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1.3666666666666667,
+            "tail": 2.7666666666666666,
+            "max": 79,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 52.4,
+            "tail": 328.56666666666666,
+            "max": 1181,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 7.9,
+            "tail": 6.033333333333333,
+            "max": 122,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 119989,
+          "movements": 119989,
+          "published": 119989,
+          "publishedMd5": "3ae228925fa0f1381b0a78642c470d10",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "3ae228925fa0f1381b0a78642c470d10",
+        "kafkaIds": 119989,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 40000,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 18750,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 101,
+          "p95Ms": 2605,
+          "p99Ms": 6721
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 18750,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 113,
+          "p95Ms": 207,
+          "p99Ms": 222
+        },
+        "sequencerCommitToKafka": {
+          "samples": 18750,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 201,
+          "p95Ms": 337,
+          "p99Ms": 384
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 18750,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 542,
+          "p95Ms": 996,
+          "p99Ms": 1040
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 18750,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 70,
+          "p95Ms": 236,
+          "p99Ms": 275
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 119989.0,
+          "p95BucketUpperMs": 2505.398,
+          "p99BucketUpperMs": 7158.279
+        },
+        "afterClaim": {
+          "samples": 119989.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 134.218
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 4547,
+          "execMs": 11234.846425999971,
+          "rows": 119989
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 1002,
+        "dirtyOldestSeconds": 8.636409,
+        "unsequenced": 42,
+        "unsequencedOldestSeconds": 0.185515,
+        "lockWaits": 0,
+        "retainedWalBytes": 184296104,
+        "unconfirmedWalBytes": 89728528
+      },
+      "peakSampledSubmissionsPerSecond": 126.01
+    },
+    {
+      "summary": {
+        "name": "stock6-combined-125-warm",
+        "rate": 125,
+        "seconds": 120,
+        "warmup": 45,
+        "planned": 20625,
+        "attempted": 20616,
+        "accepted": 20616,
+        "missed": 9,
+        "steadyMissed": 0,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 20616.0
+        },
+        "steadyStartedAt": "2026-12-03T17:20:18.680Z",
+        "steadyEndedAt": "2026-12-03T17:22:18.680Z",
+        "steadyActionEps": 124.99166666666666,
+        "maxInFlight": 1024,
+        "inflightSkips": 0,
+        "skuBusySkips": 0,
+        "lateSkips": 0,
+        "physicalKafkaRecords": 20616,
+        "uniqueKafkaEvents": 20616,
+        "steadyKafkaEps": 124.89166666666667,
+        "steadyUniqueKafkaEps": 124.89166666666667,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 13937511,
+        "startOffset": 92309,
+        "endOffset": 112925,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 1004,
+        "schedulerLatenessMs": {
+          "count": 15000,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 11
+        },
+        "httpResponseMs": {
+          "count": 15000,
+          "p50": 9,
+          "p95": 21,
+          "p99": 27,
+          "max": 113
+        },
+        "actionToKafkaReadMs": {
+          "count": 15000,
+          "p50": 408,
+          "p95": 661,
+          "p99": 931,
+          "max": 1472
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 15000,
+          "p50": 296,
+          "p95": 489,
+          "p99": 560,
+          "max": 1250
+        },
+        "es": {
+          "completedProbes": 3437,
+          "steadyCompletedProbes": 2489,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 2500,
+            "p50": 487,
+            "p95": 773,
+            "p99": 1155,
+            "max": 1543
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:19:20.873Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "679fef8c7a83d9979fa75b3a8095835669a4bca95b10a872b7b0be2798b4712a"
+        }
+      },
+      "gate": {
+        "pass": true,
+        "checks": {
+          "workload": true,
+          "kafkaThroughput": true,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": true,
+          "latency": true
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1.6333333333333333,
+            "tail": 1.1666666666666667,
+            "max": 3,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 42.166666666666664,
+            "tail": 49.03333333333333,
+            "max": 173,
+            "pass": true
+          },
+          "committedLag": {
+            "head": 6.433333333333334,
+            "tail": 6.066666666666666,
+            "max": 47,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 20616,
+          "movements": 20616,
+          "published": 20616,
+          "publishedMd5": "73b3185aefcb1b9db61f63b4600fac2a",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "73b3185aefcb1b9db61f63b4600fac2a",
+        "kafkaIds": 20616,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 20616,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 90,
+          "p95Ms": 255,
+          "p99Ms": 464
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 111,
+          "p95Ms": 203,
+          "p99Ms": 212
+        },
+        "sequencerCommitToKafka": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 182,
+          "p95Ms": 341,
+          "p99Ms": 400
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 548,
+          "p95Ms": 994,
+          "p99Ms": 1034
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 2500,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 55,
+          "p95Ms": 240,
+          "p99Ms": 289
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 20616.0,
+          "p95BucketUpperMs": 223.696,
+          "p99BucketUpperMs": 447.392
+        },
+        "afterClaim": {
+          "samples": 20616.0,
+          "p95BucketUpperMs": 89.478,
+          "p99BucketUpperMs": 134.218
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 848,
+          "execMs": 1782.864969000013,
+          "rows": 20616
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 25,
+        "dirtyOldestSeconds": 0.210385,
+        "unsequenced": 31,
+        "unsequencedOldestSeconds": 0.160758,
+        "lockWaits": 0,
+        "retainedWalBytes": 171846672,
+        "unconfirmedWalBytes": 94054248
+      },
+      "peakSampledSubmissionsPerSecond": 125.06
+    },
+    {
+      "summary": {
+        "name": "stock6-combined-1500-r1",
+        "rate": 1500,
+        "seconds": 20,
+        "warmup": 5,
+        "planned": 37500,
+        "attempted": 15051,
+        "accepted": 15051,
+        "missed": 22449,
+        "steadyMissed": 18351,
+        "errors": 0,
+        "firstError": null,
+        "httpStatusCounts": {
+          "200": 15051.0
+        },
+        "steadyStartedAt": "2026-12-03T17:39:09.784Z",
+        "steadyEndedAt": "2026-12-03T17:39:29.784Z",
+        "steadyActionEps": 531.25,
+        "maxInFlight": 1024,
+        "inflightSkips": 17794,
+        "skuBusySkips": 0,
+        "lateSkips": 557,
+        "physicalKafkaRecords": 15051,
+        "uniqueKafkaEvents": 15051,
+        "steadyKafkaEps": 9.95,
+        "steadyUniqueKafkaEps": 9.95,
+        "kafkaRateClock": "observer-read",
+        "kafkaPayloadBytes": 10169199,
+        "startOffset": 232914,
+        "endOffset": 247965,
+        "invalidKafkaRecords": 0,
+        "duplicateKafkaRecords": 0,
+        "consumerError": null,
+        "connectorFailed": false,
+        "drained": true,
+        "drainMs": 81085,
+        "schedulerLatenessMs": {
+          "count": 11649,
+          "p50": 1,
+          "p95": 6,
+          "p99": 66,
+          "max": 100
+        },
+        "httpResponseMs": {
+          "count": 11649,
+          "p50": 1701,
+          "p95": 2272,
+          "p99": 2604,
+          "max": 3311
+        },
+        "actionToKafkaReadMs": {
+          "count": 11649,
+          "p50": 51283,
+          "p95": 76815,
+          "p99": 80400,
+          "max": 81693
+        },
+        "eventTimeToKafkaRecordTimeMs": {
+          "count": 11649,
+          "p50": 305,
+          "p95": 465,
+          "p99": 525,
+          "max": 628
+        },
+        "es": {
+          "completedProbes": 202,
+          "steadyCompletedProbes": 0,
+          "supersededProbes": 0,
+          "errors": 0,
+          "pending": 0,
+          "publishToRealtimeGetMsUpperBound": {
+            "count": 161,
+            "p50": 53917,
+            "p95": 76922,
+            "p99": 80762,
+            "max": 80924
+          }
+        }
+      },
+      "environment": {
+        "at": "2026-12-03T17:38:51.505Z",
+        "gitHead": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+        "driver": {
+          "sources": {
+            "KafkaBench.java": "edd7b84577f6ef5b2c00deb9fecb58355642b2736ae55cf7e90897e669699732",
+            "InventoryBench.java": "ad2bda155c5f3910e623b2a74baced0c0ed4e694ff8e0d65db2878b4f8433da5"
+          },
+          "dependencies": {
+            "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+            "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+            "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+            "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+            "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+            "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+            "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+            "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+            "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+            "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+            "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+            "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+          },
+          "classes": {
+            "InventoryBench$StageSample.class": "0aa26853465d2f5b4b466cd8589e2b99762995090608d5f213871b292eb9e302",
+            "InventoryBench.class": "d4f16507e438180e0131126c479752932d4bfe0a3e31fbbdcee6379ebe068cd1",
+            "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+            "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+            "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+            "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+            "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156",
+            "KafkaBench.class": "6c648e24900cb94043c1b5c0dfbdc5e1033328553f6c2efcf7c47f5df8fe41dd"
+          }
+        },
+        "docker": {
+          "cpus": 16,
+          "ramBytes": 15969439744,
+          "version": "29.6.2"
+        },
+        "limits": {
+          "zookeeper": {
+            "image": "confluentinc/cp-zookeeper:7.5.0",
+            "cpus": 0.5,
+            "memory": "384m"
+          },
+          "kafka": {
+            "image": "confluentinc/cp-kafka:7.5.0",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "driver": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 3,
+            "memory": "1g"
+          },
+          "elasticsearch": {
+            "image": "ecommerce-elasticsearch:8.11.0-icu",
+            "cpus": 4,
+            "memory": "2g"
+          },
+          "search": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "postgres": {
+            "image": "postgres:16-alpine",
+            "cpus": 3,
+            "memory": "2g"
+          },
+          "inventory": {
+            "image": "eclipse-temurin:21-jre-alpine",
+            "cpus": 2,
+            "memory": "1g"
+          },
+          "connect": {
+            "image": "debezium/connect:3.0.0.Final",
+            "cpus": 1,
+            "memory": "1g"
+          }
+        },
+        "images": [
+          "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+          "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+          "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+          "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+          "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+        ],
+        "partitions": 1,
+        "replicationFactor": 1,
+        "security": "SCRAM-SHA-512/ACL",
+        "producer": {
+          "acks": "all",
+          "idempotent": true,
+          "compression": "none",
+          "lingerMs": 0
+        },
+        "jars": {
+          "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+          "inventory": "679fef8c7a83d9979fa75b3a8095835669a4bca95b10a872b7b0be2798b4712a"
+        }
+      },
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": false,
+          "accounting": true,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1022.6666666666666,
+            "tail": 1023.1666666666666,
+            "max": 1024,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 3701.3333333333335,
+            "tail": 11858.166666666666,
+            "max": 13168,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 0,
+            "tail": 0,
+            "max": 0,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 15051,
+          "movements": 15051,
+          "published": 15051,
+          "publishedMd5": "b1308ccb82e5b699520749ae84af628b",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "b1308ccb82e5b699520749ae84af628b",
+        "kafkaIds": 15051,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 15051,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "stages": {
+        "sourceCommitToProjectorCommit": {
+          "samples": 161,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 51822,
+          "p95Ms": 74792,
+          "p99Ms": 78535
+        },
+        "projectorCommitToSequencerCommit": {
+          "samples": 161,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 103,
+          "p95Ms": 202,
+          "p99Ms": 223
+        },
+        "sequencerCommitToKafka": {
+          "samples": 161,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 194,
+          "p95Ms": 308,
+          "p99Ms": 319
+        },
+        "kafkaToConsumerCommitObserved": {
+          "samples": 161,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 573,
+          "p95Ms": 1001,
+          "p99Ms": 1040
+        },
+        "kafkaToProjectionObserved": {
+          "samples": 161,
+          "missing": 0,
+          "negative": 0,
+          "p50Ms": 95,
+          "p95Ms": 247,
+          "p99Ms": 251
+        }
+      },
+      "projectorHistogram": {
+        "beforeClaim": {
+          "samples": 15051.0,
+          "p95BucketUpperMs": 91625.969,
+          "p99BucketUpperMs": 91625.969
+        },
+        "afterClaim": {
+          "samples": 15051.0,
+          "p95BucketUpperMs": 111.848,
+          "p99BucketUpperMs": 447.392
+        }
+      },
+      "sequencerSql": {
+        "batch": {
+          "calls": 461,
+          "execMs": 1548.887418000013,
+          "rows": 15051
+        }
+      },
+      "maxSampledBacklog": {
+        "dirty": 13136,
+        "dirtyOldestSeconds": 73.104776,
+        "unsequenced": 40,
+        "unsequencedOldestSeconds": 1.826693,
+        "lockWaits": 0,
+        "retainedWalBytes": 245930504,
+        "unconfirmedWalBytes": 169933480
+      },
+      "peakSampledSubmissionsPerSecond": 664.98
+    }
+  ],
+  "catalogBurstWithReserve": {
+    "phase": "highload",
+    "start": 1796319871.243,
+    "end": 1796320051.2480001,
+    "bulk_calls": 421,
+    "largest_bulk": 500,
+    "es_bulk_http_ms": {
+      "p50": 55.6,
+      "p95": 1407.51,
+      "p99": 2230.764
+    },
+    "mget_calls": 0,
+    "mget_docs": 0,
+    "mget_max_docs": 0,
+    "mget_ms": null,
+    "put_calls": 0,
+    "put_500": 0,
+    "batch_register_calls": 156,
+    "batch_route_unavailable": 0,
+    "batch_register_500": 0,
+    "total_registration_http_calls": 156,
+    "batch_register_sku_max": 200,
+    "batch_register_ms": {
+      "p50": 59.329,
+      "p95": 124.054,
+      "p99": 243.86
+    },
+    "readiness_http_ms": {
+      "p50": 59.329,
+      "p95": 124.054,
+      "p99": 243.86
+    },
+    "delete_calls": 0,
+    "catalog_listener_ms": {
+      "p50": 1431.656,
+      "p95": 2863.312,
+      "p99": 5726.623,
+      "samples": 64.0
+    },
+    "es_cpu_pct": 154.32,
+    "pg_cpu_pct": 41.16,
+    "target_event_rate": 2500,
+    "actual_acked_rate": 2499.387,
+    "event_count": 25000,
+    "producer": {
+      "acked": 25000,
+      "last_send_seconds": 9.997356,
+      "last_ack_seconds": 10.002452
+    },
+    "warmup_offsets": {
+      "0": 131,
+      "1": 126,
+      "2": 143
+    },
+    "samples": [
+      {
+        "target_seconds": 1,
+        "elapsed_seconds": 1.0133,
+        "sent": 2500,
+        "committed": 184,
+        "lag": 2316,
+        "lag_by_partition": {
+          "0": 747,
+          "1": 783,
+          "2": 786
+        },
+        "sent_by_partition": {
+          "0": 820,
+          "1": 855,
+          "2": 825
+        }
+      },
+      {
+        "target_seconds": 2,
+        "elapsed_seconds": 2.0066,
+        "sent": 4983,
+        "committed": 200,
+        "lag": 4783,
+        "lag_by_partition": {
+          "0": 1559,
+          "1": 1578,
+          "2": 1646
+        },
+        "sent_by_partition": {
+          "0": 1632,
+          "1": 1650,
+          "2": 1701
+        }
+      },
+      {
+        "target_seconds": 3,
+        "elapsed_seconds": 3.0058,
+        "sent": 7475,
+        "committed": 200,
+        "lag": 7275,
+        "lag_by_partition": {
+          "0": 2397,
+          "1": 2399,
+          "2": 2479
+        },
+        "sent_by_partition": {
+          "0": 2470,
+          "1": 2471,
+          "2": 2534
+        }
+      },
+      {
+        "target_seconds": 4,
+        "elapsed_seconds": 4.0065,
+        "sent": 9975,
+        "committed": 1011,
+        "lag": 8964,
+        "lag_by_partition": {
+          "0": 2769,
+          "1": 3233,
+          "2": 2962
+        },
+        "sent_by_partition": {
+          "0": 3311,
+          "1": 3305,
+          "2": 3359
+        }
+      },
+      {
+        "target_seconds": 5,
+        "elapsed_seconds": 5.0052,
+        "sent": 11328,
+        "committed": 1482,
+        "lag": 9846,
+        "lag_by_partition": {
+          "0": 3230,
+          "1": 3206,
+          "2": 3410
+        },
+        "sent_by_partition": {
+          "0": 3772,
+          "1": 3749,
+          "2": 3807
+        }
+      },
+      {
+        "target_seconds": 6,
+        "elapsed_seconds": 8.3943,
+        "sent": 20950,
+        "committed": 3226,
+        "lag": 17724,
+        "lag_by_partition": {
+          "0": 5650,
+          "1": 6028,
+          "2": 6046
+        },
+        "sent_by_partition": {
+          "0": 7024,
+          "1": 6920,
+          "2": 7006
+        }
+      },
+      {
+        "target_seconds": 7,
+        "elapsed_seconds": 8.4047,
+        "sent": 20950,
+        "committed": 3226,
+        "lag": 17724,
+        "lag_by_partition": {
+          "0": 5650,
+          "1": 6028,
+          "2": 6046
+        },
+        "sent_by_partition": {
+          "0": 7024,
+          "1": 6920,
+          "2": 7006
+        }
+      },
+      {
+        "target_seconds": 8,
+        "elapsed_seconds": 8.4305,
+        "sent": 20950,
+        "committed": 3226,
+        "lag": 17724,
+        "lag_by_partition": {
+          "0": 5650,
+          "1": 6028,
+          "2": 6046
+        },
+        "sent_by_partition": {
+          "0": 7024,
+          "1": 6920,
+          "2": 7006
+        }
+      },
+      {
+        "target_seconds": 9,
+        "elapsed_seconds": 9.0084,
+        "sent": 22500,
+        "committed": 4226,
+        "lag": 18274,
+        "lag_by_partition": {
+          "0": 6191,
+          "1": 6033,
+          "2": 6050
+        },
+        "sent_by_partition": {
+          "0": 7565,
+          "1": 7425,
+          "2": 7510
+        }
+      },
+      {
+        "target_seconds": 10,
+        "elapsed_seconds": 10.0174,
+        "sent": 25000,
+        "committed": 4226,
+        "lag": 20774,
+        "lag_by_partition": {
+          "0": 7020,
+          "1": 6835,
+          "2": 6919
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 11,
+        "elapsed_seconds": 11.7486,
+        "sent": 25000,
+        "committed": 5726,
+        "lag": 19274,
+        "lag_by_partition": {
+          "0": 6520,
+          "1": 6335,
+          "2": 6419
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 13,
+        "elapsed_seconds": 13.0062,
+        "sent": 25000,
+        "committed": 6428,
+        "lag": 18572,
+        "lag_by_partition": {
+          "0": 6168,
+          "1": 6335,
+          "2": 6069
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 15,
+        "elapsed_seconds": 15.0042,
+        "sent": 25000,
+        "committed": 8783,
+        "lag": 16217,
+        "lag_by_partition": {
+          "0": 5168,
+          "1": 5480,
+          "2": 5569
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 17,
+        "elapsed_seconds": 17.0064,
+        "sent": 25000,
+        "committed": 10445,
+        "lag": 14555,
+        "lag_by_partition": {
+          "0": 4810,
+          "1": 4980,
+          "2": 4765
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 20,
+        "elapsed_seconds": 20.0047,
+        "sent": 25000,
+        "committed": 14441,
+        "lag": 10559,
+        "lag_by_partition": {
+          "0": 3465,
+          "1": 3329,
+          "2": 3765
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 23,
+        "elapsed_seconds": 23.0109,
+        "sent": 25000,
+        "committed": 16606,
+        "lag": 8394,
+        "lag_by_partition": {
+          "0": 2965,
+          "1": 2011,
+          "2": 3418
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 25,
+        "elapsed_seconds": 25.0071,
+        "sent": 25000,
+        "committed": 18938,
+        "lag": 6062,
+        "lag_by_partition": {
+          "0": 2133,
+          "1": 1011,
+          "2": 2918
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 30,
+        "elapsed_seconds": 30.0047,
+        "sent": 25000,
+        "committed": 23603,
+        "lag": 1397,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 662,
+          "2": 735
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 35,
+        "elapsed_seconds": 35.0049,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 40,
+        "elapsed_seconds": 40.0106,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 45,
+        "elapsed_seconds": 45.012,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 50,
+        "elapsed_seconds": 50.0063,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 55,
+        "elapsed_seconds": 55.0059,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 60,
+        "elapsed_seconds": 60.0115,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 65,
+        "elapsed_seconds": 65.0049,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 70,
+        "elapsed_seconds": 70.0045,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 75,
+        "elapsed_seconds": 75.0037,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 80,
+        "elapsed_seconds": 80.0042,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 85,
+        "elapsed_seconds": 85.0208,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 90,
+        "elapsed_seconds": 90.0049,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 95,
+        "elapsed_seconds": 95.0175,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 100,
+        "elapsed_seconds": 100.0038,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 105,
+        "elapsed_seconds": 105.0058,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 110,
+        "elapsed_seconds": 110.0059,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 115,
+        "elapsed_seconds": 115.0048,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 120,
+        "elapsed_seconds": 120.0039,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 125,
+        "elapsed_seconds": 125.0098,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 130,
+        "elapsed_seconds": 130.0049,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 135,
+        "elapsed_seconds": 135.0042,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 140,
+        "elapsed_seconds": 140.0035,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 145,
+        "elapsed_seconds": 145.0048,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 150,
+        "elapsed_seconds": 150.0031,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 155,
+        "elapsed_seconds": 155.0042,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 160,
+        "elapsed_seconds": 160.0041,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 165,
+        "elapsed_seconds": 165.004,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 170,
+        "elapsed_seconds": 170.0033,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 175,
+        "elapsed_seconds": 175.0049,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      },
+      {
+        "target_seconds": 180,
+        "elapsed_seconds": 180.005,
+        "sent": 25000,
+        "committed": 25000,
+        "lag": 0,
+        "lag_by_partition": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "sent_by_partition": {
+          "0": 8394,
+          "1": 8227,
+          "2": 8379
+        }
+      }
+    ],
+    "catalog_assignment": [
+      [
+        0
+      ],
+      [
+        1
+      ],
+      [
+        2
+      ]
+    ],
+    "concurrency": 3,
+    "projection_samples": [
+      {
+        "target_seconds": 5,
+        "elapsed_seconds": 8.389,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 0,
+        "active_inventory_readiness": 1682,
+        "pending_publication_tasks": 1537,
+        "inventory_publication_rows": 0,
+        "elasticsearch_sku_docs": 544,
+        "oldest_pending_seconds": 4.198864,
+        "unclaimed_or_expired_tasks": 1498,
+        "completed_tasks": 145,
+        "unsequenced_outbox": 145,
+        "default_stock_eligible_cards": 0
+      },
+      {
+        "target_seconds": 10,
+        "elapsed_seconds": 11.74,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 0,
+        "active_inventory_readiness": 4626,
+        "pending_publication_tasks": 4298,
+        "inventory_publication_rows": 184,
+        "elasticsearch_sku_docs": 3203,
+        "oldest_pending_seconds": 7.200875,
+        "unclaimed_or_expired_tasks": 4242,
+        "completed_tasks": 328,
+        "unsequenced_outbox": 144,
+        "default_stock_eligible_cards": 0
+      },
+      {
+        "target_seconds": 15,
+        "elapsed_seconds": 16.103,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 0,
+        "active_inventory_readiness": 8783,
+        "pending_publication_tasks": 8249,
+        "inventory_publication_rows": 384,
+        "elasticsearch_sku_docs": 7127,
+        "oldest_pending_seconds": 12.090626,
+        "unclaimed_or_expired_tasks": 8199,
+        "completed_tasks": 534,
+        "unsequenced_outbox": 150,
+        "default_stock_eligible_cards": 0
+      },
+      {
+        "target_seconds": 20,
+        "elapsed_seconds": 21.555,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 0,
+        "active_inventory_readiness": 14441,
+        "pending_publication_tasks": 13669,
+        "inventory_publication_rows": 584,
+        "elasticsearch_sku_docs": 10005,
+        "oldest_pending_seconds": 16.775847,
+        "unclaimed_or_expired_tasks": 13657,
+        "completed_tasks": 772,
+        "unsequenced_outbox": 188,
+        "default_stock_eligible_cards": 0
+      },
+      {
+        "target_seconds": 25,
+        "elapsed_seconds": 26.215,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 13,
+        "active_inventory_readiness": 18938,
+        "pending_publication_tasks": 17967,
+        "inventory_publication_rows": 784,
+        "elasticsearch_sku_docs": 16465,
+        "oldest_pending_seconds": 21.668971,
+        "unclaimed_or_expired_tasks": 17954,
+        "completed_tasks": 971,
+        "unsequenced_outbox": 187,
+        "default_stock_eligible_cards": 13
+      },
+      {
+        "target_seconds": 30,
+        "elapsed_seconds": 31.093,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 127,
+        "active_inventory_readiness": 23603,
+        "pending_publication_tasks": 22403,
+        "inventory_publication_rows": 1184,
+        "elasticsearch_sku_docs": 20132,
+        "oldest_pending_seconds": 25.600403,
+        "unclaimed_or_expired_tasks": 22219,
+        "completed_tasks": 1200,
+        "unsequenced_outbox": 16,
+        "default_stock_eligible_cards": 127
+      },
+      {
+        "target_seconds": 35,
+        "elapsed_seconds": 35.779,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 243,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 23481,
+        "inventory_publication_rows": 1384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 29.984607,
+        "unclaimed_or_expired_tasks": 23416,
+        "completed_tasks": 1519,
+        "unsequenced_outbox": 135,
+        "default_stock_eligible_cards": 243
+      },
+      {
+        "target_seconds": 40,
+        "elapsed_seconds": 40.808,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 23204,
+        "inventory_publication_rows": 1784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 35.00432,
+        "unclaimed_or_expired_tasks": 23016,
+        "completed_tasks": 1796,
+        "unsequenced_outbox": 12,
+        "default_stock_eligible_cards": 584
+      },
+      {
+        "target_seconds": 45,
+        "elapsed_seconds": 45.486,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 784,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 22904,
+        "inventory_publication_rows": 1984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 39.790494,
+        "unclaimed_or_expired_tasks": 22816,
+        "completed_tasks": 2096,
+        "unsequenced_outbox": 112,
+        "default_stock_eligible_cards": 784
+      },
+      {
+        "target_seconds": 50,
+        "elapsed_seconds": 50.516,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 2184,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 22587,
+        "inventory_publication_rows": 2384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 43.192145,
+        "unclaimed_or_expired_tasks": 22416,
+        "completed_tasks": 2413,
+        "unsequenced_outbox": 29,
+        "default_stock_eligible_cards": 2184
+      },
+      {
+        "target_seconds": 55,
+        "elapsed_seconds": 55.399,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 2584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 22216,
+        "inventory_publication_rows": 2584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 47.02001,
+        "unclaimed_or_expired_tasks": 22216,
+        "completed_tasks": 2784,
+        "unsequenced_outbox": 200,
+        "default_stock_eligible_cards": 2584
+      },
+      {
+        "target_seconds": 60,
+        "elapsed_seconds": 60.385,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 2784,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 21878,
+        "inventory_publication_rows": 2984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 51.914556,
+        "unclaimed_or_expired_tasks": 21816,
+        "completed_tasks": 3122,
+        "unsequenced_outbox": 138,
+        "default_stock_eligible_cards": 2784
+      },
+      {
+        "target_seconds": 65,
+        "elapsed_seconds": 65.29,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 3384,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 21511,
+        "inventory_publication_rows": 3384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 56.46837,
+        "unclaimed_or_expired_tasks": 21416,
+        "completed_tasks": 3489,
+        "unsequenced_outbox": 105,
+        "default_stock_eligible_cards": 3384
+      },
+      {
+        "target_seconds": 70,
+        "elapsed_seconds": 70.329,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 3584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 21072,
+        "inventory_publication_rows": 3784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 61.309434,
+        "unclaimed_or_expired_tasks": 21016,
+        "completed_tasks": 3928,
+        "unsequenced_outbox": 144,
+        "default_stock_eligible_cards": 3584
+      },
+      {
+        "target_seconds": 75,
+        "elapsed_seconds": 75.259,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 3984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 20662,
+        "inventory_publication_rows": 4184,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 65.08369,
+        "unclaimed_or_expired_tasks": 20616,
+        "completed_tasks": 4338,
+        "unsequenced_outbox": 154,
+        "default_stock_eligible_cards": 3984
+      },
+      {
+        "target_seconds": 80,
+        "elapsed_seconds": 80.303,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 4584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 20216,
+        "inventory_publication_rows": 4584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 69.251183,
+        "unclaimed_or_expired_tasks": 20216,
+        "completed_tasks": 4784,
+        "unsequenced_outbox": 200,
+        "default_stock_eligible_cards": 4584
+      },
+      {
+        "target_seconds": 85,
+        "elapsed_seconds": 85.401,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 4984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 19860,
+        "inventory_publication_rows": 4984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 74.116483,
+        "unclaimed_or_expired_tasks": 19816,
+        "completed_tasks": 5140,
+        "unsequenced_outbox": 156,
+        "default_stock_eligible_cards": 4984
+      },
+      {
+        "target_seconds": 90,
+        "elapsed_seconds": 90.285,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 5384,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 19504,
+        "inventory_publication_rows": 5384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 78.909128,
+        "unclaimed_or_expired_tasks": 19416,
+        "completed_tasks": 5496,
+        "unsequenced_outbox": 112,
+        "default_stock_eligible_cards": 5184
+      },
+      {
+        "target_seconds": 95,
+        "elapsed_seconds": 95.326,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 5584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 19101,
+        "inventory_publication_rows": 5784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 83.219946,
+        "unclaimed_or_expired_tasks": 19016,
+        "completed_tasks": 5899,
+        "unsequenced_outbox": 115,
+        "default_stock_eligible_cards": 5584
+      },
+      {
+        "target_seconds": 100,
+        "elapsed_seconds": 100.307,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 5984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 18750,
+        "inventory_publication_rows": 6184,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 87.483493,
+        "unclaimed_or_expired_tasks": 18616,
+        "completed_tasks": 6250,
+        "unsequenced_outbox": 66,
+        "default_stock_eligible_cards": 5984
+      },
+      {
+        "target_seconds": 105,
+        "elapsed_seconds": 105.308,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 6384,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 18351,
+        "inventory_publication_rows": 6584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 91.795632,
+        "unclaimed_or_expired_tasks": 18216,
+        "completed_tasks": 6649,
+        "unsequenced_outbox": 65,
+        "default_stock_eligible_cards": 6384
+      },
+      {
+        "target_seconds": 110,
+        "elapsed_seconds": 110.298,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 6984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 17895,
+        "inventory_publication_rows": 6984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 96.701695,
+        "unclaimed_or_expired_tasks": 17816,
+        "completed_tasks": 7105,
+        "unsequenced_outbox": 121,
+        "default_stock_eligible_cards": 6984
+      },
+      {
+        "target_seconds": 115,
+        "elapsed_seconds": 115.389,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 7384,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 17517,
+        "inventory_publication_rows": 7384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 101.259692,
+        "unclaimed_or_expired_tasks": 17416,
+        "completed_tasks": 7483,
+        "unsequenced_outbox": 99,
+        "default_stock_eligible_cards": 7384
+      },
+      {
+        "target_seconds": 120,
+        "elapsed_seconds": 120.286,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 7584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 17143,
+        "inventory_publication_rows": 7784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 105.595721,
+        "unclaimed_or_expired_tasks": 17016,
+        "completed_tasks": 7857,
+        "unsequenced_outbox": 73,
+        "default_stock_eligible_cards": 7584
+      },
+      {
+        "target_seconds": 125,
+        "elapsed_seconds": 125.404,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 7984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 16805,
+        "inventory_publication_rows": 8184,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 110.578517,
+        "unclaimed_or_expired_tasks": 16616,
+        "completed_tasks": 8195,
+        "unsequenced_outbox": 11,
+        "default_stock_eligible_cards": 7984
+      },
+      {
+        "target_seconds": 130,
+        "elapsed_seconds": 130.326,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 8243,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 16416,
+        "inventory_publication_rows": 8584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 115.481551,
+        "unclaimed_or_expired_tasks": 16416,
+        "completed_tasks": 8584,
+        "unsequenced_outbox": 0,
+        "default_stock_eligible_cards": 8243
+      },
+      {
+        "target_seconds": 135,
+        "elapsed_seconds": 135.282,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 8784,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 16016,
+        "inventory_publication_rows": 8984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 119.60835,
+        "unclaimed_or_expired_tasks": 16016,
+        "completed_tasks": 8984,
+        "unsequenced_outbox": 0,
+        "default_stock_eligible_cards": 8784
+      },
+      {
+        "target_seconds": 140,
+        "elapsed_seconds": 140.285,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 9184,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 15516,
+        "inventory_publication_rows": 9384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 124.532991,
+        "unclaimed_or_expired_tasks": 15416,
+        "completed_tasks": 9484,
+        "unsequenced_outbox": 100,
+        "default_stock_eligible_cards": 9184
+      },
+      {
+        "target_seconds": 145,
+        "elapsed_seconds": 145.271,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 9584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 15120,
+        "inventory_publication_rows": 9784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 128.805419,
+        "unclaimed_or_expired_tasks": 15016,
+        "completed_tasks": 9880,
+        "unsequenced_outbox": 96,
+        "default_stock_eligible_cards": 9584
+      },
+      {
+        "target_seconds": 150,
+        "elapsed_seconds": 150.27,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 9984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 14707,
+        "inventory_publication_rows": 10184,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 133.707891,
+        "unclaimed_or_expired_tasks": 14616,
+        "completed_tasks": 10293,
+        "unsequenced_outbox": 109,
+        "default_stock_eligible_cards": 9984
+      },
+      {
+        "target_seconds": 155,
+        "elapsed_seconds": 155.299,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 10584,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 14264,
+        "inventory_publication_rows": 10584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 138.068868,
+        "unclaimed_or_expired_tasks": 14216,
+        "completed_tasks": 10736,
+        "unsequenced_outbox": 152,
+        "default_stock_eligible_cards": 10584
+      },
+      {
+        "target_seconds": 160,
+        "elapsed_seconds": 160.319,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 10984,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 13843,
+        "inventory_publication_rows": 10984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 142.304933,
+        "unclaimed_or_expired_tasks": 13816,
+        "completed_tasks": 11157,
+        "unsequenced_outbox": 173,
+        "default_stock_eligible_cards": 10984
+      },
+      {
+        "target_seconds": 165,
+        "elapsed_seconds": 165.277,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 11384,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 13416,
+        "inventory_publication_rows": 11584,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 146.837454,
+        "unclaimed_or_expired_tasks": 13416,
+        "completed_tasks": 11584,
+        "unsequenced_outbox": 0,
+        "default_stock_eligible_cards": 11315
+      },
+      {
+        "target_seconds": 170,
+        "elapsed_seconds": 170.253,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 11784,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 12934,
+        "inventory_publication_rows": 11984,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 151.489888,
+        "unclaimed_or_expired_tasks": 12816,
+        "completed_tasks": 12066,
+        "unsequenced_outbox": 82,
+        "default_stock_eligible_cards": 11784
+      },
+      {
+        "target_seconds": 175,
+        "elapsed_seconds": 175.466,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 12285,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 12506,
+        "inventory_publication_rows": 12384,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 156.444775,
+        "unclaimed_or_expired_tasks": 12416,
+        "completed_tasks": 12494,
+        "unsequenced_outbox": 110,
+        "default_stock_eligible_cards": 12285
+      },
+      {
+        "target_seconds": 180,
+        "elapsed_seconds": 180.342,
+        "hikari_pending": 0.0,
+        "search_api_in_stock_products": 12784,
+        "active_inventory_readiness": 25000,
+        "pending_publication_tasks": 12100,
+        "inventory_publication_rows": 12784,
+        "elasticsearch_sku_docs": 25000,
+        "oldest_pending_seconds": 161.120044,
+        "unclaimed_or_expired_tasks": 12016,
+        "completed_tasks": 12900,
+        "unsequenced_outbox": 116,
+        "default_stock_eligible_cards": 12784
+      }
+    ],
+    "first_catalog_full_seconds": 35.004910469055176,
+    "first_search_full_seconds": null,
+    "first_search_95_seconds": null,
+    "load_sample": {
+      "target_seconds": 10,
+      "elapsed_seconds": 10.0174,
+      "sent": 25000,
+      "committed": 4226,
+      "lag": 20774,
+      "lag_by_partition": {
+        "0": 7020,
+        "1": 6835,
+        "2": 6919
+      },
+      "sent_by_partition": {
+        "0": 8394,
+        "1": 8227,
+        "2": 8379
+      }
+    },
+    "tail_sample": {
+      "target_seconds": 25,
+      "elapsed_seconds": 25.0071,
+      "sent": 25000,
+      "committed": 18938,
+      "lag": 6062,
+      "lag_by_partition": {
+        "0": 2133,
+        "1": 1011,
+        "2": 2918
+      },
+      "sent_by_partition": {
+        "0": 8394,
+        "1": 8227,
+        "2": 8379
+      }
+    },
+    "load_commit_eps": 421.866,
+    "interval_commit_eps": 981.474,
+    "total_commit_eps": 757.305,
+    "fully_drained": true,
+    "projection_counts_after_final_sample": {
+      "target_seconds": 180,
+      "elapsed_seconds": 180.342,
+      "hikari_pending": 0.0,
+      "search_api_in_stock_products": 12784,
+      "active_inventory_readiness": 25000,
+      "pending_publication_tasks": 12100,
+      "inventory_publication_rows": 12784,
+      "elasticsearch_sku_docs": 25000,
+      "oldest_pending_seconds": 161.120044,
+      "unclaimed_or_expired_tasks": 12016,
+      "completed_tasks": 12900,
+      "unsequenced_outbox": 116,
+      "default_stock_eligible_cards": 12784
+    },
+    "completed_task_trace": {
+      "sample": 12947,
+      "create_to_claim_ms": [
+        88771.535,
+        153170.435,
+        159833.256
+      ],
+      "claim_to_complete_ms": [
+        1080.419,
+        2516.7272999999973,
+        3836.8784599999954
+      ]
+    },
+    "stock_trace": {
+      "broker_events": 12784,
+      "es_exact_samples": 30,
+      "es_exact_matched": 30,
+      "task_to_sequenced_commit_ms": {
+        "p50": 1056.17,
+        "p95": 2442.492,
+        "p99": 3611.831
+      },
+      "sequenced_commit_to_broker_ms": {
+        "p50": 270.748,
+        "p95": 494.54,
+        "p99": 672.984
+      }
+    },
+    "reserve": {
+      "requests": 1500,
+      "target_per_second": 25,
+      "statuses": {
+        "200": 1500
+      },
+      "http_ms": {
+        "p50": 44.094,
+        "p95": 167.687,
+        "p99": 481.277
+      },
+      "queue_start_slip_ms": {
+        "p50": 0.674,
+        "p95": 5.104,
+        "p99": 11.046
+      },
+      "first_error": null
+    },
+    "label": "phase6mix-1-w1",
+    "readiness_parallelism": 1
+  }
+}

@@ -4,7 +4,6 @@ import com.ecommerce.inventory.store.AvailabilityStore;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Optional;
 
 /**
  * Derives the Inventory-owned per-SKU boolean (ADR-016) and writes its Search fact. Must run
@@ -32,24 +31,9 @@ public class AvailabilityProjection {
     public AvailabilityStore.State evaluate(String skuId, boolean forcePublish, String correlationId,
                                             String causationId, Instant now) {
         store.lockSku(skuId);
-        boolean inStock = store.computeInStock(skuId);
-        Optional<AvailabilityStore.State> current = store.findState(skuId);
-        AvailabilityStore.State next;
-        boolean changed;
-        if (current.isEmpty()) {
-            next = new AvailabilityStore.State(skuId, inStock, 1, now);
-            store.insertState(next);
-            changed = true;
-        } else if (current.get().inStock() != inStock) {
-            next = new AvailabilityStore.State(skuId, inStock, current.get().revision() + 1, now);
-            store.updateState(next);
-            changed = true;
-        } else {
-            next = new AvailabilityStore.State(skuId, inStock, current.get().revision(), now);
-            store.updateState(next);
-            changed = false;
-        }
-        if ((changed || forcePublish) && store.findReadiness(skuId).map(AvailabilityStore.Readiness::active)
+        AvailabilityStore.Evaluation evaluation = store.evaluateState(skuId, now);
+        AvailabilityStore.State next = evaluation.state();
+        if ((evaluation.changed() || forcePublish) && store.findReadiness(skuId).map(AvailabilityStore.Readiness::active)
                 .orElse(false)) {
             events.skuAvailabilityChanged(skuId, next.inStock(), next.revision(), next.evaluatedAt(),
                     correlationId, causationId, now);

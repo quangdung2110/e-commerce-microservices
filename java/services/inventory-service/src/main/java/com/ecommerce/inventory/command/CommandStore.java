@@ -24,30 +24,30 @@ public class CommandStore {
     }
 
     /**
-     * Claims the command identity. A concurrent transaction holding the same key makes this
-     * insert wait on its row lock, bounded by the transaction lock timeout.
-     *
-     * @return true when this transaction owns a fresh command
+     * Serializes concurrent attempts for the same {@code (caller_namespace, command_id)} in
+     * memory without writing a placeholder row (zero WAL, zero dead tuples). Respects
+     * {@code lock_timeout}. Must run as its own statement before {@link #find} so waiting
+     * transactions observe a fresh {@code READ COMMITTED} snapshot after the winner commits.
      */
-    public boolean claim(String namespace, String commandId, String operation, String fingerprint,
-                         String correlationId, Instant now) {
-        int inserted = jdbc.update("""
-                INSERT INTO command_execution (caller_namespace, command_id, operation, fingerprint,
-                                               correlation_id, recorded_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (caller_namespace, command_id) DO NOTHING
-                """, namespace, commandId, operation, fingerprint, correlationId, Timestamp.from(now));
-        return inserted == 1;
+    public void lock(String namespace, String commandId) {
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended('cmd:' || ? || '|' || ?, 0))",
+                Object.class, namespace, commandId);
     }
 
-    public void complete(String namespace, String commandId, String result, int httpStatus, String errorCode,
-                         String outcome, String resourceId, JsonNode responseBody) {
+    /**
+     * Persists a completed command result in a single INSERT (no prior placeholder row, no
+     * follow-up UPDATE, zero dead tuples on {@code command_execution}).
+     */
+    public void insertCompleted(String namespace, String commandId, String operation, String fingerprint,
+                                String correlationId, Instant now, String result, int httpStatus, String errorCode,
+                                String outcome, String resourceId, JsonNode responseBody) {
         jdbc.update("""
-                UPDATE command_execution
-                SET result = ?, http_status = ?, error_code = ?, outcome = ?, resource_id = ?,
-                    response_body = ?::jsonb
-                WHERE caller_namespace = ? AND command_id = ?
-                """, result, httpStatus, errorCode, outcome, resourceId, json(responseBody), namespace, commandId);
+                INSERT INTO command_execution (caller_namespace, command_id, operation, fingerprint,
+                                               correlation_id, recorded_at, result, http_status, error_code,
+                                               outcome, resource_id, response_body)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
+                """, namespace, commandId, operation, fingerprint, correlationId, Timestamp.from(now),
+                result, httpStatus, errorCode, outcome, resourceId, json(responseBody));
     }
 
     public Optional<StoredCommand> find(String namespace, String commandId) {

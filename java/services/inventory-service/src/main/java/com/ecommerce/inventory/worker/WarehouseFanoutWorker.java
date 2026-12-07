@@ -1,6 +1,7 @@
 package com.ecommerce.inventory.worker;
 
 import com.ecommerce.inventory.config.InventoryProperties;
+import com.ecommerce.inventory.config.PoolContext;
 import com.ecommerce.inventory.store.AvailabilityStore;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,7 +35,10 @@ public class WarehouseFanoutWorker {
 
     /** @return true when a batch was processed */
     public boolean runOnce() {
-        Boolean worked = transactions.execute(status -> store.claimFanoutJob().map(job -> {
+        Boolean worked = PoolContext.useWorker(() -> transactions.execute(status -> store.claimFanoutJob().map(job -> {
+            if (settings.asyncCommit()) {
+                store.enableLocalAsyncCommit();
+            }
             List<String> skus = store.skusAtWarehouse(job.warehouseId(), job.cursorSkuId(), settings.fanoutBatchSize());
             for (String sku : skus) {
                 store.markDirty(sku, job.createdAt(), job.correlationId(), job.causationId());
@@ -44,7 +48,7 @@ public class WarehouseFanoutWorker {
             store.advanceFanout(job.fanoutJobId(), cursor,
                     finished ? Instant.now(clock).truncatedTo(ChronoUnit.MICROS) : null);
             return true;
-        }).orElse(false));
+        }).orElse(false)));
         return Boolean.TRUE.equals(worked);
     }
 }

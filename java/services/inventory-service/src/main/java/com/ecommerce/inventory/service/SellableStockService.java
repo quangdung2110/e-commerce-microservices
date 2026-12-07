@@ -4,14 +4,19 @@ import com.ecommerce.inventory.command.Accepted;
 import com.ecommerce.inventory.command.CommandContext;
 import com.ecommerce.inventory.common.DomainRejection;
 import com.ecommerce.inventory.common.ErrorCode;
+import com.ecommerce.inventory.common.Ids;
 import com.ecommerce.inventory.domain.BucketDelta;
+import com.ecommerce.inventory.domain.Buckets;
 import com.ecommerce.inventory.store.AvailabilityStore;
 import com.ecommerce.inventory.store.EvidenceStore;
 import com.ecommerce.inventory.store.StockStore;
 import com.ecommerce.inventory.store.StockStore.PositionKey;
 import com.ecommerce.inventory.store.WarehouseStore;
 import com.ecommerce.inventory.web.dto.AdminDtos;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+
+import java.sql.SQLException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,51 +52,70 @@ public class SellableStockService {
     public Accepted receipt(AdminDtos.StockReceiptRequest request, CommandContext context) {
         String key = EvidenceStore.operationKey("receipt", request.warehouseId(), request.receiptId(),
                 request.receiptLineId());
-        evidence.requireUnclaimed(key);
-        requireWarehouse(request.warehouseId());
-        StockStore.Position position = stock.lockOrCreate(new PositionKey(request.warehouseId(), request.skuId()),
-                context.now());
         String operationId = evidence.claim(key, SELLABLE_RECEIPT, context);
-        String movementId = stock.apply(position, BucketDelta.sellableIn(request.quantity()),
-                StockStore.MovementSpec.of(SELLABLE_RECEIPT, operationId), context);
-        availability.markDirty(List.of(request.skuId()), context);
+        PositionKey positionKey = new PositionKey(request.warehouseId(), request.skuId());
+        String movementId = Ids.newId();
+        Buckets before;
+        try {
+            before = stock.applySellableIncrease(positionKey, request.quantity(), movementId,
+                    StockStore.MovementSpec.of(SELLABLE_RECEIPT, operationId), context);
+        } catch (DataIntegrityViolationException e) {
+            if (isForeignKeyViolation(e)) {
+                throw new DomainRejection(ErrorCode.WAREHOUSE_NOT_FOUND, "No warehouse exists with this identifier");
+            }
+            throw e;
+        }
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("receipt", request);
         after.put("movement_id", movementId);
-        evidence.audit(context, "STOCK_POSITION", target(position.key()), request.reason().name(),
-                request.evidenceReference(), position.buckets(), after);
+        evidence.audit(context, "STOCK_POSITION", target(positionKey), request.reason().name(),
+                request.evidenceReference(), before, after);
         return mutation(context, operationId, movementId);
     }
 
     public Accepted adjustment(AdminDtos.StockAdjustmentRequest request, CommandContext context) {
         String key = EvidenceStore.operationKey("adjustment", request.warehouseId(), request.adjustmentCaseId(),
                 request.adjustmentLineId());
-        evidence.requireUnclaimed(key);
-        requireWarehouse(request.warehouseId());
+        String operationId = evidence.claim(key, STOCK_ADJUSTMENT, context);
         PositionKey positionKey = new PositionKey(request.warehouseId(), request.skuId());
         boolean increase = request.direction() == AdminDtos.AdjustmentDirection.INCREASE;
-        StockStore.Position position;
+        String movementId = Ids.newId();
+        StockStore.MovementSpec spec = StockStore.MovementSpec.of(STOCK_ADJUSTMENT, operationId);
+        Buckets before;
         if (increase) {
-            position = stock.lockOrCreate(positionKey, context.now());
+            try {
+                before = stock.applySellableIncrease(positionKey, request.quantity(), movementId, spec, context);
+            } catch (DataIntegrityViolationException e) {
+                if (isForeignKeyViolation(e)) {
+                    throw new DomainRejection(ErrorCode.WAREHOUSE_NOT_FOUND,
+                            "No warehouse exists with this identifier");
+                }
+                throw e;
+            }
         } else {
-            position = stock.lock(positionKey).orElse(null);
-            if (position == null || position.buckets().availableToSell() < request.quantity()) {
+            before = stock.applySellableDecrease(positionKey, request.quantity(), movementId, spec, context)
+                    .orElse(null);
+            if (before == null) {
+                requireWarehouse(request.warehouseId());
                 throw new DomainRejection(ErrorCode.INSUFFICIENT_SELLABLE_STOCK,
                         "A negative adjustment can remove only available_to_sell units");
             }
         }
-        String operationId = evidence.claim(key, STOCK_ADJUSTMENT, context);
-        BucketDelta delta = increase ? BucketDelta.sellableIn(request.quantity())
-                : BucketDelta.sellableOut(request.quantity());
-        String movementId = stock.apply(position, delta, StockStore.MovementSpec.of(STOCK_ADJUSTMENT, operationId),
-                context);
-        availability.markDirty(List.of(request.skuId()), context);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("adjustment", request);
         after.put("movement_id", movementId);
         evidence.audit(context, "STOCK_POSITION", target(positionKey), request.reason().name(),
-                request.evidenceReference(), position.buckets(), after);
+                request.evidenceReference(), before, after);
         return mutation(context, operationId, movementId);
+    }
+
+    private static boolean isForeignKeyViolation(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

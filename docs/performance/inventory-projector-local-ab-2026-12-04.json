@@ -1,0 +1,679 @@
+{
+  "local_date": "2026-12-04",
+  "timezone": "Asia/Bangkok",
+  "git_head": "e795b26f169ffb272086b29f07cc81fdc304d77f",
+  "independent_wal_storage_arm_status": "deferred_by_user",
+  "local_storage": "Docker Desktop named volumes sharing one physical NVMe",
+  "arms": [
+    {
+      "batch_size": 1,
+      "steady_start_local": "2026-12-04T19:46:47.639+07:00",
+      "steady_end_local": "2026-12-04T20:01:47.639+07:00",
+      "seed_sku_count": 40000,
+      "initial_stock_sha256": "d615600603412306bb6987335962dde0be382965cadb57aa3f391abe5b99bd74",
+      "jars": {
+        "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+        "inventory": "611edeb2669ba16939166be86f925a7821156dcaabb39d0411f430ab5d99cf60"
+      },
+      "driver": {
+        "sources": {
+          "InventoryBench.java": "f644d71bb0babcde437fb0cac7f4faf696fdcc742f7b103a631951b8492e92b5",
+          "KafkaBench.java": "dd853d51e5849ded5ac58beb94b45b1e3eb4eddcabeaea2467b2edc930c4370c"
+        },
+        "dependencies": {
+          "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+          "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+          "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+          "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+          "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+          "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+          "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+          "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+          "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+          "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+          "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+          "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+        },
+        "classes": {
+          "InventoryBench.class": "9fd51abf13ef9876dd4d4cf11eedd247900bea295e0700be79eaf2c386e8c02f",
+          "InventoryBench$StageSample.class": "e2ef6a418e28f6c073d656e221385ce5ba2e4935c4567edec101c95340c47742",
+          "KafkaBench.class": "7cf7205d810bae616a8fca2f47fbc6a3d4a812274fcfa3a29aa8c2df33c28897",
+          "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+          "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+          "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+          "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+          "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156"
+        },
+        "inventoryClock": "native Windows JVM System.nanoTime",
+        "inventoryDriver": "native Windows Java 21; Xmx512m; ActiveProcessorCount=3; services remain in Docker"
+      },
+      "images": [
+        "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+        "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+        "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+        "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+        "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+        "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+      ],
+      "limits": {
+        "zookeeper": {
+          "image": "confluentinc/cp-zookeeper:7.5.0",
+          "cpus": 0.5,
+          "memory": "384m"
+        },
+        "kafka": {
+          "image": "confluentinc/cp-kafka:7.5.0",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "driver": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 3,
+          "memory": "1g"
+        },
+        "elasticsearch": {
+          "image": "ecommerce-elasticsearch:8.11.0-icu",
+          "cpus": 4,
+          "memory": "2g"
+        },
+        "search": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "postgres": {
+          "image": "postgres:16-alpine",
+          "cpus": 3,
+          "memory": "2g"
+        },
+        "inventory": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "connect": {
+          "image": "debezium/connect:3.0.0.Final",
+          "cpus": 1,
+          "memory": "1g"
+        }
+      },
+      "durability": {
+        "fsync": "on",
+        "commit_delay": "0",
+        "wal_compression": "off",
+        "wal_sync_method": "fdatasync",
+        "full_page_writes": "on",
+        "synchronous_commit": "on",
+        "track_wal_io_timing": "on"
+      },
+      "run": "factorial-local-native-b1-long-125",
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": true,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": true,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 2.2,
+            "tail": 1.6,
+            "max": 429,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 50.8,
+            "tail": 57.03333333333333,
+            "max": 1172,
+            "pass": true
+          },
+          "committedLag": {
+            "head": 6.866666666666666,
+            "tail": 7.266666666666667,
+            "max": 239,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "accepted": 119450,
+      "clock": {
+        "sampled_steady_span_driver_s": 898.994,
+        "sampled_steady_span_driver_utc_s": 898.994,
+        "sampled_steady_span_host_wall_s": 899.094,
+        "vm_clock_minus_host_median_ms": 1112,
+        "postgres_vm_wall_span_to_host_wall_span_ratio": 1.001583,
+        "observed_http_accepted_per_wall_second": 124.402,
+        "observed_http_attempted_per_wall_second": 124.59
+      },
+      "accepted_per_second": 124.39777777777778,
+      "kafka_per_second": 124.30333333333333,
+      "http_statuses": {
+        "200": 119450.0,
+        "503": 168.0
+      },
+      "errors": 168,
+      "steady_missed": 368,
+      "drain_ms": 5286,
+      "end_to_end_ms": {
+        "count": 18663,
+        "p50": 652,
+        "p95": 6220,
+        "p99": 8504,
+        "max": 10120
+      },
+      "stage_latencies_ms": {
+        "source_to_projector": {
+          "n": 18657,
+          "p50": 135,
+          "p95": 5166,
+          "p99": 6958,
+          "max": 8307
+        },
+        "projector_to_sequencer": {
+          "n": 18659,
+          "p50": 114,
+          "p95": 208,
+          "p99": 297,
+          "max": 4121
+        },
+        "sequencer_to_kafka": {
+          "n": 18663,
+          "p50": 210,
+          "p95": 353,
+          "p99": 506,
+          "max": 4148
+        },
+        "kafka_to_elasticsearch": {
+          "n": 3294,
+          "p50": 240,
+          "p95": 1320,
+          "p99": 1558,
+          "max": 4151
+        },
+        "source_to_elasticsearch": {
+          "n": 8238,
+          "p50": 709,
+          "p95": 6058,
+          "p99": 7524,
+          "max": 8327
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 119450,
+          "movements": 119450,
+          "published": 119450,
+          "publishedMd5": "1e87ed4680130e0ed11e219ac300ca1d",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "1e87ed4680130e0ed11e219ac300ca1d",
+        "kafkaIds": 119450,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 40000,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "projector_transactions": {
+        "events": 119450,
+        "missing_xid": 0,
+        "projector_transactions": 119450
+      },
+      "projector_metrics": {
+        "claimed_skus": 111844,
+        "recomputed_skus": 111853,
+        "group_transactions_attempted": 0,
+        "group_fallbacks": 0,
+        "stale_claims": 0,
+        "connection_timeouts": 170
+      },
+      "dirty_queue": {
+        "n": 892,
+        "p50": 18,
+        "p95": 683,
+        "p99": 947,
+        "max": 1120
+      },
+      "dirty_oldest_seconds": {
+        "n": 892,
+        "p50": 0.15,
+        "p95": 5.147,
+        "p99": 7.177,
+        "max": 8.272
+      },
+      "hikari_pending": {
+        "n": 879,
+        "p50": 0,
+        "p95": 0,
+        "p99": 79,
+        "max": 176
+      },
+      "wal": {
+        "wal_fpi": 20259,
+        "wal_sync": 207868,
+        "wal_bytes": 1163772998,
+        "wal_write": 208139,
+        "wal_records": 5723933,
+        "wal_sync_time": 360258,
+        "wal_write_time": 11076,
+        "sampled_duration_seconds": 897.788
+      },
+      "samples_with_at_least_12_commits_waiting_for_wal": 41,
+      "wal_wait_onsets": [
+        {
+          "at_local": "2026-12-04T19:56:55.093+07:00",
+          "dirty_skus": 55,
+          "waiting_commits": 24,
+          "waiting_commits_next_sample": 24
+        },
+        {
+          "at_local": "2026-12-04T19:59:57.047+07:00",
+          "dirty_skus": 21,
+          "waiting_commits": 24,
+          "waiting_commits_next_sample": 24
+        }
+      ],
+      "cross_process_stage_timestamps_use_vm_wall_clock": true,
+      "host_disk_write": {
+        "samples": 887,
+        "p99_mean_ms": 62.555,
+        "max_mean_ms": 1969.355,
+        "samples_above_10_ms": 59
+      },
+      "reserve": {
+        "pass": true,
+        "batch_size": 1,
+        "reserve": {
+          "requests": 1500,
+          "target_per_second": 25,
+          "statuses": {
+            "200": 1500
+          },
+          "http_ms": {
+            "p50": 31.135,
+            "p95": 66.961,
+            "p99": 101.456
+          },
+          "queue_start_slip_ms": {
+            "p50": 0.574,
+            "p95": 2.825,
+            "p99": 6.837
+          },
+          "first_error": null
+        },
+        "target_catalog_eps": 2500,
+        "actual_catalog_eps": 2494.943,
+        "catalog_events": 25000,
+        "fully_drained": true
+      }
+    },
+    {
+      "batch_size": 8,
+      "steady_start_local": "2026-12-04T20:12:04.950+07:00",
+      "steady_end_local": "2026-12-04T20:27:04.950+07:00",
+      "seed_sku_count": 40000,
+      "initial_stock_sha256": "d615600603412306bb6987335962dde0be382965cadb57aa3f391abe5b99bd74",
+      "jars": {
+        "search": "c9a2af0059538c11e6e44c9222ceaf6c08d42c3cada0f5091151e2ed23fc08a6",
+        "inventory": "611edeb2669ba16939166be86f925a7821156dcaabb39d0411f430ab5d99cf60"
+      },
+      "driver": {
+        "sources": {
+          "InventoryBench.java": "f644d71bb0babcde437fb0cac7f4faf696fdcc742f7b103a631951b8492e92b5",
+          "KafkaBench.java": "dd853d51e5849ded5ac58beb94b45b1e3eb4eddcabeaea2467b2edc930c4370c"
+        },
+        "dependencies": {
+          "jackson-annotations-2.22.jar": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+          "jackson-core-2.22.4.jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a",
+          "jackson-core-3.1.7.jar": "7608c367fd8a92666d28711519599543c180298259963184ce04d2947a8f71e7",
+          "jackson-databind-2.22.4.jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3",
+          "jackson-databind-3.1.7.jar": "48c781de87e2016e1f0d973748a27130f11643e7ac080173f40e2d9669d84be3",
+          "kafka-clients-4.1.2.jar": "afe861c05067f4018a3148d73c1ed1e5fc90808757c15b043527d7e535a5d431",
+          "logback-classic-1.5.38.jar": "afb439c61fa287c9e1925523b13baab03617e724406a389d48b61c2c3e46b700",
+          "logback-core-1.5.38.jar": "a855a0fc97b1d06f4efb1c3bba5ebd0eb508d8b58e68e89e4bbc23a85135c883",
+          "lz4-java-1.11.4.jar": "58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325",
+          "slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+          "snappy-java-1.1.10.9.jar": "35228628442e4b9797681c7cbd3b26594f6da3379159dbd0cb07094ed3aece0d",
+          "zstd-jni-1.5.6-10.jar": "b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df"
+        },
+        "classes": {
+          "InventoryBench.class": "9fd51abf13ef9876dd4d4cf11eedd247900bea295e0700be79eaf2c386e8c02f",
+          "InventoryBench$StageSample.class": "e2ef6a418e28f6c073d656e221385ce5ba2e4935c4567edec101c95340c47742",
+          "KafkaBench.class": "7cf7205d810bae616a8fca2f47fbc6a3d4a812274fcfa3a29aa8c2df33c28897",
+          "KafkaBench$EsObserver.class": "6c9fdb0a33e0f60df9efa667773d4dc7d55fec36c32f6a4b15105af6e64ac5db",
+          "KafkaBench$Histogram.class": "f2f242d6d2c34b8a2fbba2fa3786726d07ea4e2c38f3f8b23615b8a8fb2414f6",
+          "KafkaBench$Probe.class": "8b9447a40918a4a5f459324e0b3c3d07608562fb1e93560a74f20fa5f1e1d58e",
+          "KafkaBench$Reader.class": "f53965b304ed81ccc65deae4e39452c6a097a6c97adc358124bf8f0abbc9c372",
+          "KafkaBench$SearchOffsets.class": "75bb24211817c516fd95cc0e90cc4dbca6651f97ef6b911a329b9973d2dc9156"
+        },
+        "inventoryClock": "native Windows JVM System.nanoTime",
+        "inventoryDriver": "native Windows Java 21; Xmx512m; ActiveProcessorCount=3; services remain in Docker"
+      },
+      "images": [
+        "sha256:02f6c042bb9a7844382fc4cedc513a44585d8a5acae873fb9e510e3ca9dcabc6",
+        "sha256:fbbb6fa11b258a88b83f54d4f0bddfcffbf2279f99d66a843486e3da7bdfbf41",
+        "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
+        "sha256:c7be3615bb8110324d623be3a562d70a8feecce00b7e7535b675e3dfc9dea01a",
+        "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+        "sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b"
+      ],
+      "limits": {
+        "zookeeper": {
+          "image": "confluentinc/cp-zookeeper:7.5.0",
+          "cpus": 0.5,
+          "memory": "384m"
+        },
+        "kafka": {
+          "image": "confluentinc/cp-kafka:7.5.0",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "driver": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 3,
+          "memory": "1g"
+        },
+        "elasticsearch": {
+          "image": "ecommerce-elasticsearch:8.11.0-icu",
+          "cpus": 4,
+          "memory": "2g"
+        },
+        "search": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "postgres": {
+          "image": "postgres:16-alpine",
+          "cpus": 3,
+          "memory": "2g"
+        },
+        "inventory": {
+          "image": "eclipse-temurin:21-jre-alpine",
+          "cpus": 2,
+          "memory": "1g"
+        },
+        "connect": {
+          "image": "debezium/connect:3.0.0.Final",
+          "cpus": 1,
+          "memory": "1g"
+        }
+      },
+      "durability": {
+        "fsync": "on",
+        "commit_delay": "0",
+        "wal_compression": "off",
+        "wal_sync_method": "fdatasync",
+        "full_page_writes": "on",
+        "synchronous_commit": "on",
+        "track_wal_io_timing": "on"
+      },
+      "run": "factorial-local-native-b8-long-125",
+      "gate": {
+        "pass": false,
+        "checks": {
+          "workload": false,
+          "kafkaThroughput": true,
+          "accounting": false,
+          "reconcile": true,
+          "drain": true,
+          "monitor": true,
+          "health": true,
+          "backlog": false,
+          "latency": false
+        },
+        "backlog": {
+          "pendingHttp": {
+            "head": 1.9666666666666666,
+            "tail": 6.066666666666666,
+            "max": 453,
+            "pass": true
+          },
+          "awaitingKafka": {
+            "head": 84.4,
+            "tail": 169.66666666666666,
+            "max": 1080,
+            "pass": false
+          },
+          "committedLag": {
+            "head": 5.5,
+            "tail": 16.033333333333335,
+            "max": 119,
+            "pass": true
+          }
+        },
+        "sloMs": {
+          "p95": 2000,
+          "p99": 5000
+        }
+      },
+      "accepted": 119631,
+      "clock": {
+        "sampled_steady_span_driver_s": 898.999,
+        "sampled_steady_span_driver_utc_s": 898.999,
+        "sampled_steady_span_host_wall_s": 898.763,
+        "vm_clock_minus_host_median_ms": 1150,
+        "postgres_vm_wall_span_to_host_wall_span_ratio": 1.001603,
+        "observed_http_accepted_per_wall_second": 124.658,
+        "observed_http_attempted_per_wall_second": 124.959
+      },
+      "accepted_per_second": 124.65555555555555,
+      "kafka_per_second": 125.24222222222222,
+      "http_statuses": {
+        "200": 119631.0,
+        "503": 290.0
+      },
+      "errors": 290,
+      "steady_missed": 38,
+      "drain_ms": 1024,
+      "end_to_end_ms": {
+        "count": 18698,
+        "p50": 634,
+        "p95": 4543,
+        "p99": 6501,
+        "max": 8968
+      },
+      "stage_latencies_ms": {
+        "source_to_projector": {
+          "n": 18698,
+          "p50": 134,
+          "p95": 3495,
+          "p99": 5582,
+          "max": 10106
+        },
+        "projector_to_sequencer": {
+          "n": 18698,
+          "p50": 117,
+          "p95": 211,
+          "p99": 395,
+          "max": 6230
+        },
+        "sequencer_to_kafka": {
+          "n": 18698,
+          "p50": 189,
+          "p95": 347,
+          "p99": 1572,
+          "max": 2876
+        },
+        "kafka_to_elasticsearch": {
+          "n": 2315,
+          "p50": 175,
+          "p95": 460,
+          "p99": 1950,
+          "max": 5629
+        },
+        "source_to_elasticsearch": {
+          "n": 7221,
+          "p50": 602,
+          "p95": 4513,
+          "p99": 6086,
+          "max": 8379
+        }
+      },
+      "reconciliation": {
+        "source": {
+          "commands": 119631,
+          "movements": 119631,
+          "published": 119631,
+          "publishedMd5": "9a9ba283ed2855b59a06991ee40edc2a",
+          "unsequenced": 0,
+          "dirty": 0
+        },
+        "kafkaMd5": "9a9ba283ed2855b59a06991ee40edc2a",
+        "kafkaIds": 119631,
+        "countsMatch": true,
+        "stockChecked": 40000,
+        "stockMismatches": 0,
+        "projectionChecked": 40000,
+        "projectionMismatches": 0,
+        "examples": [],
+        "pass": true
+      },
+      "projector_transactions": {
+        "events": 119631,
+        "missing_xid": 0,
+        "projector_transactions": 19555
+      },
+      "projector_metrics": {
+        "claimed_skus": 112222,
+        "recomputed_skus": 112222,
+        "group_transactions_attempted": 17302,
+        "group_fallbacks": 1,
+        "stale_claims": 0,
+        "connection_timeouts": 272
+      },
+      "dirty_queue": {
+        "n": 891,
+        "p50": 18,
+        "p95": 441,
+        "p99": 681,
+        "max": 914
+      },
+      "dirty_oldest_seconds": {
+        "n": 891,
+        "p50": 0.14,
+        "p95": 3.851,
+        "p99": 6.324,
+        "max": 10.016
+      },
+      "hikari_pending": {
+        "n": 873,
+        "p50": 0,
+        "p95": 0,
+        "p99": 111,
+        "max": 169
+      },
+      "wal": {
+        "wal_fpi": 21476,
+        "wal_sync": 125884,
+        "wal_bytes": 1160770110,
+        "wal_write": 126182,
+        "wal_records": 5586171,
+        "wal_sync_time": 291758,
+        "wal_write_time": 8169,
+        "sampled_duration_seconds": 898.362
+      },
+      "samples_with_at_least_12_commits_waiting_for_wal": 69,
+      "wal_wait_onsets": [
+        {
+          "at_local": "2026-12-04T20:12:48.113+07:00",
+          "dirty_skus": 41,
+          "waiting_commits": 24,
+          "waiting_commits_next_sample": 12
+        },
+        {
+          "at_local": "2026-12-04T20:16:53.898+07:00",
+          "dirty_skus": 80,
+          "waiting_commits": 5,
+          "waiting_commits_next_sample": 12
+        },
+        {
+          "at_local": "2026-12-04T20:19:17.841+07:00",
+          "dirty_skus": 0,
+          "waiting_commits": 4,
+          "waiting_commits_next_sample": 21
+        },
+        {
+          "at_local": "2026-12-04T20:23:08.019+07:00",
+          "dirty_skus": 12,
+          "waiting_commits": 8,
+          "waiting_commits_next_sample": 24
+        },
+        {
+          "at_local": "2026-12-04T20:23:38.230+07:00",
+          "dirty_skus": 87,
+          "waiting_commits": 8,
+          "waiting_commits_next_sample": 12
+        },
+        {
+          "at_local": "2026-12-04T20:25:37.006+07:00",
+          "dirty_skus": 69,
+          "waiting_commits": 13,
+          "waiting_commits_next_sample": 24
+        }
+      ],
+      "cross_process_stage_timestamps_use_vm_wall_clock": true,
+      "host_disk_write": {
+        "samples": 886,
+        "p99_mean_ms": 109.364,
+        "max_mean_ms": 554.96,
+        "samples_above_10_ms": 98
+      },
+      "reserve": {
+        "pass": true,
+        "batch_size": 8,
+        "reserve": {
+          "requests": 1500,
+          "target_per_second": 25,
+          "statuses": {
+            "200": 1500
+          },
+          "http_ms": {
+            "p50": 33.133,
+            "p95": 76.188,
+            "p99": 268.713
+          },
+          "queue_start_slip_ms": {
+            "p50": 0.614,
+            "p95": 2.735,
+            "p99": 8.611
+          },
+          "first_error": null
+        },
+        "target_catalog_eps": 2500,
+        "actual_catalog_eps": 2493.304,
+        "catalog_events": 25000,
+        "fully_drained": true
+      }
+    }
+  ],
+  "rejected_clock_trials": [
+    {
+      "driver": "Docker Java System.nanoTime",
+      "sampled_steady_driver_seconds": 899.0,
+      "sampled_steady_wall_seconds": 979.38,
+      "actual_accepted_per_wall_second": 113.93
+    },
+    {
+      "driver": "Docker Java UTC wall time",
+      "scope": "warmup only",
+      "reason": "Wall clock advanced in approximately 2.6-second steps during synchronization."
+    }
+  ],
+  "native_windows_clock_probe": "native_monotonic_s=10.011444 utc_wall_s=10.011723 wall_over_monotonic=1.000028",
+  "both_local_slos_in_one_arm_pass": false,
+  "relative_decrease_in_projector_transactions_per_event": 0.83654
+}
