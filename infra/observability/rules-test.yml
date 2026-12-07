@@ -586,7 +586,7 @@ tests:
         exp_annotations:
           summary: 'Kafka partition lag exceeds 500 on search-indexer (t.product.events[p0])'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Single partition lag is elevated; inspect hot keys, consumer retry/nack or DLQ blocking on this partition.'
+          description: 'Single partition lag is elevated; inspect hot keys, consumer retry/nack or DLQ blocking on this partition. See docs/operations/kafka-runbooks.md#rb-01--partition-lag-high--hot-key-skew.'
     - eval_time: 11m
       alertname: KafkaPartitionSkewDetected
       exp_alerts:
@@ -594,7 +594,7 @@ tests:
         exp_annotations:
           summary: 'Kafka partition skew detected on search-indexer (t.product.events)'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Max partition lag exceeds 3x topic average for 10 minutes; inspect hot key distribution or single-partition consumer stall.'
+          description: 'Max partition lag exceeds 3x topic average for 10 minutes; inspect hot key distribution or single-partition consumer stall. See docs/operations/kafka-runbooks.md#rb-01--partition-lag-high--hot-key-skew.'
   - interval: 1m
     input_series:
     - series: 'notification_kafka_dlq_publish_total{topic="t.notification.transactional.v1",outcome="failed"}'
@@ -615,7 +615,7 @@ tests:
         exp_annotations:
           summary: 'Consumer failed to publish dead-letter record for t.notification.transactional.v1'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Source partition offset is intentionally held to prevent silent event loss (Step 2). Restore DLQ topic/ACL/broker availability.'
+          description: 'Source partition offset is intentionally held to prevent silent event loss (Step 2). Restore DLQ topic/ACL/broker availability. See docs/operations/kafka-runbooks.md#rb-02--dlq-publish-failure-offset-hold--manual-redrive.'
     - eval_time: 11m
       alertname: KafkaOutboxReceiptLagHigh
       exp_alerts:
@@ -623,7 +623,7 @@ tests:
         exp_annotations:
           summary: 'Outbox receipt observer payment-outbox-receipts is lagging on t.payment.events.v2'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Delayed receipts prevent outbox retention trimming (Step 3). Check receipt consumer assignment, ACLs and DB write latency.'
+          description: 'Delayed receipts prevent outbox retention trimming (Step 3). Check receipt consumer assignment, ACLs and DB write latency. See docs/operations/kafka-runbooks.md#rb-04--cdc-replication-slot-loss-wal-bloat--outbox-replay.'
     - eval_time: 4m
       alertname: PaymentWebhookKafkaPublishFailures
       exp_alerts:
@@ -631,7 +631,7 @@ tests:
         exp_annotations:
           summary: 'Payment webhook ingress failed to publish to Kafka'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Ingress is returning 503 Retry-After while preserving durable webhook_logs. Verify Kafka availability and WebhookRetryScanner progress.'
+          description: 'Ingress is returning 503 Retry-After while preserving durable webhook_logs. Verify Kafka availability and WebhookRetryScanner progress. See docs/operations/kafka-runbooks.md#rb-05--payment-webhook-kafka-timeout--http-503-storm.'
     - eval_time: 6m
       alertname: NotificationOutboxBacklogAge
       exp_alerts:
@@ -639,7 +639,7 @@ tests:
         exp_annotations:
           summary: 'Notification outbox oldest unpublished row exceeds 30s'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Check notification outbox poller lease claims, Kafka ACK latency and DB availability.'
+          description: 'Check notification outbox poller lease claims, Kafka ACK latency and DB availability. See docs/operations/kafka-runbooks.md#rb-06--notification-outbox-backlog-stale-lease--cart-stream-relay.'
     - eval_time: 4m
       alertname: KafkaUnderReplicatedPartitions
       exp_alerts:
@@ -647,4 +647,4 @@ tests:
         exp_annotations:
           summary: 'Kafka cluster has under-replicated partitions'
           runbook_url: 'http://localhost:3001/d/backend-observability'
-          description: 'Broker replica count in ISR dropped below RF. Check broker availability, disk I/O and network before ISR falls below min.insync.replicas.'
+          description: 'Broker replica count in ISR dropped below RF. Check broker availability, disk I/O and network before ISR falls below min.insync.replicas. See docs/operations/kafka-runbooks.md#rb-07--kafka-broker-outage-under-replicated-partitions--drift-remediation.'

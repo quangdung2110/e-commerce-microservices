@@ -58,6 +58,8 @@ configMapGenerator:
       - init.sh=../../../infra/kafka/init.sh
       - KafkaInit.java=../../../infra/kafka/KafkaInit.java
       - topics.txt=../../../infra/kafka/topics.txt
+      - topics.staging.txt=../../../infra/kafka/topics.staging.txt
+      - topics.production.txt=../../../infra/kafka/topics.production.txt
       - acls.txt=../../../infra/kafka/acls.txt
   - name: kafka-broker
     files:
