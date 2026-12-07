@@ -68,7 +68,13 @@ public final class KafkaBench {
             acl.add(new AclBinding(new ResourcePattern(ResourceType.TOPIC,"bench.",PatternType.PREFIXED),new AccessControlEntry("User:bench","*",AclOperation.DELETE,AclPermissionType.ALLOW)));
             a.createAcls(acl).all().get();
             Set<String> existing=a.listTopics().names().get();List<NewTopic> ts=new ArrayList<>();
-            for(String t:List.of("t.product.events","t.category.events","t.catalog.control.events","t.inventory.stock.events.v1","t.review.events","t.inventory.order.events.v1","__debezium-heartbeat.inventory-db"))if(!existing.contains(t))ts.add(new NewTopic(t,1,(short)1));
+            for(String t:List.of("t.product.events","t.category.events","t.catalog.control.events","t.inventory.stock.events.v1","t.review.events","t.inventory.order.events.v1","__debezium-heartbeat.inventory-db")){
+                if(existing.contains(t))continue;
+                var topic=new NewTopic(t,1,(short)1);
+                if(t.equals("t.inventory.stock.events.v1")&&"1".equals(System.getenv("BENCH_STAGE_TRACE")))
+                    topic.configs(Map.of("message.timestamp.type","LogAppendTime"));
+                ts.add(topic);
+            }
             if(!ts.isEmpty())a.createTopics(ts).all().get();
             System.out.println("Benchmark principals, ACLs and one-partition topics ready");
         }
@@ -96,16 +102,18 @@ public final class KafkaBench {
     static final class EsObserver implements Runnable {
         final String es;final ConcurrentLinkedQueue<Probe> pending=new ConcurrentLinkedQueue<>();final Histogram latency=new Histogram();
         final AtomicLong complete=new AtomicLong(),superseded=new AtomicLong(),errors=new AtomicLong(),steady=new AtomicLong(),inFlight=new AtomicLong();
+        final java.util.function.BiConsumer<Probe,Long> completedAt;
         volatile boolean stop;volatile long steadyEnd=Long.MAX_VALUE;
-        EsObserver(String e){es=e;}
+        EsObserver(String es){this(es,(probe, observedAt)->{});}
+        EsObserver(String es,java.util.function.BiConsumer<Probe,Long> completedAt){this.es=es;this.completedAt=completedAt;}
         public void run(){while(!stop||!pending.isEmpty()){try{
             List<Probe> ps=new ArrayList<>();for(int i=0;i<500;i++){Probe p=pending.poll();if(p==null)break;ps.add(p);}if(ps.isEmpty()){Thread.sleep(100);continue;}
             inFlight.set(ps.size());
             ArrayNode docs=J.createArrayNode();for(Probe p:ps)docs.addObject().put("_id",p.sku()).set("_source",J.valueToTree(List.of("availability_revision","is_in_stock","last_availability_event_id")));
-            JsonNode result=http("POST",es+"/products/_mget",Map.of("docs",docs));long now=System.nanoTime();int i=0;
+            JsonNode result=http("POST",es+"/products/_mget",Map.of("docs",docs));long now=System.nanoTime(),observedAt=System.currentTimeMillis();int i=0;
             for(JsonNode d:result.path("docs")){Probe p=ps.get(i++);long rev=d.path("_source").path("availability_revision").asLong(-1);
                 if(rev==p.revision()&&(d.path("_source").path("is_in_stock").asBoolean()!=p.stock()||!p.eventId().equals(d.path("_source").path("last_availability_event_id").asText()))){errors.incrementAndGet();continue;}
-                if(rev==p.revision()){complete.incrementAndGet();if(p.measured()){latency.add((now-p.sent())/1e6);if(now<steadyEnd)steady.incrementAndGet();}}
+                if(rev==p.revision()){completedAt.accept(p,observedAt);complete.incrementAndGet();if(p.measured()){latency.add((now-p.sent())/1e6);if(now<steadyEnd)steady.incrementAndGet();}}
                 else if(rev>p.revision())superseded.incrementAndGet();else if((now-p.sent())/1e9<120)pending.add(p);else errors.incrementAndGet();
             }Thread.sleep(200);
         }catch(Exception e){errors.incrementAndGet();try{Thread.sleep(500);}catch(InterruptedException ignored){return;}}finally{inFlight.set(0);}}}
@@ -179,8 +187,17 @@ public final class KafkaBench {
             }
         }
     }
+    record SearchOffsets(Long committed, long end, long observedAtMs) {
+        long lag() {return end-(committed==null?0:committed);}
+    }
+    static SearchOffsets searchOffsets(AdminClient admin,String topic)throws Exception {
+        TopicPartition tp=new TopicPartition(topic,0);
+        OffsetAndMetadata offset=admin.listConsumerGroupOffsets("search-indexer").partitionsToOffsetAndMetadata().get(5,TimeUnit.SECONDS).get(tp);
+        long observedAt=System.currentTimeMillis();
+        long end=admin.listOffsets(Map.of(tp,OffsetSpec.latest())).all().get(5,TimeUnit.SECONDS).get(tp).offset();
+        return new SearchOffsets(offset==null?null:offset.offset(),end,observedAt);
+    }
     static long lag(AdminClient admin,String topic)throws Exception {
-        TopicPartition tp=new TopicPartition(topic,0);OffsetAndMetadata o=admin.listConsumerGroupOffsets("search-indexer").partitionsToOffsetAndMetadata().get(5,TimeUnit.SECONDS).get(tp);
-        return admin.listOffsets(Map.of(tp,OffsetSpec.latest())).all().get(5,TimeUnit.SECONDS).get(tp).offset()-(o==null?0:o.offset());
+        return searchOffsets(admin,topic).lag();
     }
 }
