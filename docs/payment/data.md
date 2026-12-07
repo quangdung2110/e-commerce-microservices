@@ -533,7 +533,7 @@ CREATE TABLE outbox_events (
 | `partition_key` | Canonical `order_id` ([ADR-007](./decisions/ADR-007-order-id-partition-key.md)) |
 | `headers` | Metadata mirror phục vụ observability (`event_id`, `event_type`, `correlationid`, `traceparent`) khi có. Không phải authority; consumer không được cần header để parse event |
 | `payload` | **Toàn bộ CloudEvents structured JSON envelope** theo AsyncAPI, không chỉ `data`; Debezium chuyển value nguyên vẹn. Cấm `client_secret`, Stripe object ID, payment-method data, `user_id`, raw provider payload ([ADR-015](./decisions/ADR-015-canonical-asyncapi-and-structured-cloudevents.md)) |
-| `commit_lsn` | WAL position thấp hơn hoặc bằng commit LSN của transaction; chỉ dùng làm lower-bound khi trimmer so với `pg_replication_slots.confirmed_flush_lsn` |
+| `commit_lsn` | WAL position thấp hơn hoặc bằng commit LSN của transaction, giữ lại để chẩn đoán CDC |
 
 Transactional outbox theo CDC ([ADR-005](./decisions/ADR-005-transactional-outbox-cdc.md)):
 append-only, **cấm** cột polling-style (`published`, `retry_count`, …). Tên
@@ -908,7 +908,7 @@ xóa theo batch nhỏ (ví dụ 5.000 row/lượt) để không giữ lock lâu.
 | `payment_transactions`, `refund_transactions`, `payment_disputes` | 7 năm sau financial closure | Legal hold chặn xóa; trước khi xóa phải hết case/dispute đang hoạt động |
 | `provider_operations`, `payment_status_history`, `payment_review_cases` | 7 năm sau financial closure | Bằng chứng side effect/audit; legal hold chặn xóa |
 | `financial_journals`, `financial_ledger_entries` | 7 năm sau posting | Immutable; legal hold chặn xóa; xóa header + lines trong cùng batch sau export manifest |
-| `outbox_events` | Tối thiểu 15 ngày | Chỉ xóa khi cũ hơn ngưỡng **và** `commit_lsn <= pg_replication_slots.confirmed_flush_lsn` của đúng slot, connector healthy. Không có slot/watermark → fail closed, không xóa |
+| `outbox_events` | Tối thiểu 15 ngày | Chỉ xóa khi cũ hơn ngưỡng và có receipt theo event ID từ consumer đọc `t.payment.events.v2` |
 | `payment_idempotency` | Theo `expires_at` | `expires_at < now()` |
 | `webhook_logs` raw ciphertext/signature | 90 ngày | Crypto-shred data key + set ciphertext `NULL` sau khi terminal; legal hold có thời hạn riêng |
 | `webhook_logs` metadata/hash | 12 tháng | Terminal `PROCESSED/IGNORED/DEAD`, review liên quan đã đóng; không có status `DUPLICATE` |

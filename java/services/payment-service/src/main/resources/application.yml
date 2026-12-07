@@ -121,7 +121,6 @@ payment:
     webhook-metadata-months: 12
     reconciliation-run-months: 12
     financial-years: 7
-    outbox-slot-name: payment_outbox_slot
   reconciliation:
     interval: PT1H
     lookback: PT65M

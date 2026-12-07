@@ -172,7 +172,15 @@ public class PromotionWorkers {
 
     @Scheduled(fixedDelayString = "${promotion.outbox.trim-interval}")
     public void outboxTrimmer() {
-        guarded("outbox-trimmer", () -> jdbc.trimOutbox(clock.instant().minus(properties.getOutbox().getRetention())));
+        guarded("outbox-trimmer", () -> {
+            Instant cutoff = clock.instant().minus(properties.getOutbox().getRetention());
+            int trimmed = jdbc.trimOutbox(cutoff);
+            Instant oldest = jdbc.oldestExpiredOutboxWithoutReceipt(cutoff);
+            if (oldest != null) {
+                log.warn("Outbox retention is holding unobserved events, oldest created at {}", oldest);
+            }
+            return trimmed;
+        });
     }
 
     @Scheduled(fixedDelayString = "${promotion.receipt.trim-interval}")

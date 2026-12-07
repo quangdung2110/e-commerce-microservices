@@ -143,7 +143,19 @@ public class PromotionJdbc {
     }
 
     public int trimOutbox(Instant before) {
-        return jdbc.update("DELETE FROM promotion_outbox_events WHERE created_at < ?", Timestamp.from(before));
+        return jdbc.update("""
+                DELETE FROM promotion_outbox_events o USING outbox_delivery_receipts r
+                 WHERE o.event_id = r.event_id AND o.created_at < ?
+                """, Timestamp.from(before));
+    }
+
+    public Instant oldestExpiredOutboxWithoutReceipt(Instant before) {
+        return jdbc.query("""
+                SELECT o.created_at FROM promotion_outbox_events o
+                 WHERE o.created_at < ?
+                   AND NOT EXISTS (SELECT 1 FROM outbox_delivery_receipts r WHERE r.event_id=o.event_id)
+                 ORDER BY o.created_at LIMIT 1
+                """, rs -> rs.next() ? rs.getTimestamp(1).toInstant() : null, Timestamp.from(before));
     }
 
     // -------------------------------------------------------- reconciliation
