@@ -1,0 +1,1932 @@
+{
+  "environment": "compose-config-fixture",
+  "startedAt": "2026-12-03T06:02:36.993852Z",
+  "offsetsObservedAt": "2026-12-03T06:02:37.793865Z",
+  "brokers": {
+    "1": {
+      "auto.create.topics.enable": {
+        "value": "false",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "default.replication.factor": {
+        "value": "1",
+        "source": "DEFAULT_CONFIG"
+      },
+      "offsets.topic.replication.factor": {
+        "value": "1",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "min.insync.replicas": {
+        "value": "1",
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.ms": {
+        "value": null,
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.minutes": {
+        "value": null,
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.hours": {
+        "value": "168",
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.bytes": {
+        "value": "-1",
+        "source": "DEFAULT_CONFIG"
+      }
+    }
+  },
+  "topics": {
+    "__debezium-heartbeat.inventory-db": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "__debezium-heartbeat.order-db": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "__debezium-heartbeat.payment-db": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "__debezium-heartbeat.product-db": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "__debezium-heartbeat.promotion-db": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "__debezium-heartbeat.review": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.auth.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.auth.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.auth.notification.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.auth.notification.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.cart.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.cart.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.catalog.control.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.category.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.delivery.order.events.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.inventory.order.events.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.inventory.stock.events.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.bulk.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.bulk.v1.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.critical.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.critical.v1.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.outcomes.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.outcomes.v1.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.transactional.v1": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.notification.transactional.v1.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.order.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.order.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.payment.events.v2": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.payment.webhooks.raw": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.product.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.product.events.promotion.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.promotion.markdown.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.promotion.markdown.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.review.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.review.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.user.events": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    },
+    "t.user.events.dlq": {
+      "internal": false,
+      "config": {
+        "cleanup.policy": {
+          "value": "delete",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "retention.bytes": {
+          "value": "-1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.ms": {
+          "value": "604800000",
+          "source": "DEFAULT_CONFIG"
+        },
+        "segment.bytes": {
+          "value": "1073741824",
+          "source": "DEFAULT_CONFIG"
+        },
+        "min.insync.replicas": {
+          "value": "1",
+          "source": "DEFAULT_CONFIG"
+        },
+        "message.timestamp.type": {
+          "value": "CreateTime",
+          "source": "DEFAULT_CONFIG"
+        },
+        "max.message.bytes": {
+          "value": "1048588",
+          "source": "DEFAULT_CONFIG"
+        }
+      },
+      "partitions": [
+        {
+          "id": 0,
+          "leader": 1,
+          "replicas": [
+            1
+          ],
+          "isr": [
+            1
+          ],
+          "logStartOffset": 0,
+          "logEndOffset": 0
+        }
+      ]
+    }
+  },
+  "consumerGroups": {},
+  "finishedAt": "2026-12-03T06:02:38.163324Z"
+}

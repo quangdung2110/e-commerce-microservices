@@ -39,7 +39,13 @@ final class InventoryBench {
     final AtomicLong attempted=new AtomicLong(),missed=new AtomicLong(),steadyMissed=new AtomicLong(),accepted=new AtomicLong(),errors=new AtomicLong(),seen=new AtomicLong(),invalid=new AtomicLong(),duplicates=new AtomicLong(),physical=new AtomicLong(),steadyPhysical=new AtomicLong(),steadyUnique=new AtomicLong(),steadyAccepted=new AtomicLong(),kafkaBytes=new AtomicLong();
     final AtomicInteger pending=new AtomicInteger();
     final KafkaBench.Histogram requestLatency=new KafkaBench.Histogram(),late=new KafkaBench.Histogram(),apiToKafka=new KafkaBench.Histogram(),eventToKafka=new KafkaBench.Histogram();
-    final KafkaBench.EsObserver es=new KafkaBench.EsObserver(ES);
+    record StageSample(String commandId, String eventId, long offset,
+                       String timestampType, long recordTimestampMs, long tapObservedAtMs) {}
+    final List<StageSample> stageSamples=new ArrayList<>();
+    final ConcurrentHashMap<String,Long> projectionObservedAt=new ConcurrentHashMap<>();
+    final KafkaBench.EsObserver es=new KafkaBench.EsObserver(ES,(probe, observedAt)->{
+        if(probe.measured())projectionObservedAt.put(probe.eventId(),observedAt);
+    });
     final CountDownLatch ready=new CountDownLatch(1);
     final ConcurrentHashMap<String,LongAdder> statuses=new ConcurrentHashMap<>();
     volatile boolean stop=false;
@@ -72,7 +78,11 @@ final class InventoryBench {
                     long now=System.nanoTime();ids.println(id);seen.incrementAndGet();kafkaBytes.addAndGet(r.serializedValueSize());
                     if(inSteady)steadyUnique.incrementAndGet();
                     if(seq>=warm){apiToKafka.add((now-sent.get(seq))/1e6);eventToKafka.add(Math.max(0,r.timestamp()-Instant.parse(event.path("time").asText()).toEpochMilli()));}
-                    if(seq%probeEvery==0)es.pending.add(new KafkaBench.Probe(key,id,revision,stock,sent.get(seq),seq>=warm));
+                    if(seq%probeEvery==0){
+                        if(seq>=warm)stageSamples.add(new StageSample(correlation,id,r.offset(),
+                                r.timestampType().toString(),r.timestamp(),System.currentTimeMillis()));
+                        es.pending.add(new KafkaBench.Probe(key,id,revision,stock,sent.get(seq),seq>=warm));
+                    }
                 }
             }
         }catch(Exception e){consumerError=e.getClass().getSimpleName()+": "+e.getMessage();ready.countDown();}
@@ -103,7 +113,10 @@ final class InventoryBench {
     }
     ObjectNode point(AdminClient a)throws Exception {
         long now=System.nanoTime();ObjectNode n=KafkaBench.J.createObjectNode();n.put("wallTime",Instant.now().toString());n.put("elapsedSeconds",(now-begin)/1e9);n.put("steady",now>=begin+warmup*NS&&now<end);
-        n.put("attempted",attempted.get());n.put("accepted",accepted.get());n.put("errors",errors.get());n.put("missed",missed.get());n.put("pendingHttp",pending.get());n.put("uniqueKafka",seen.get());n.put("awaitingKafka",Math.max(0,accepted.get()-seen.get()));n.put("physicalKafka",physical.get());n.put("committedLag",KafkaBench.lag(a,TOPIC));n.set("es",es.json());
+        n.put("attempted",attempted.get());n.put("accepted",accepted.get());n.put("errors",errors.get());n.put("missed",missed.get());n.put("pendingHttp",pending.get());n.put("uniqueKafka",seen.get());n.put("awaitingKafka",Math.max(0,accepted.get()-seen.get()));n.put("physicalKafka",physical.get());
+        var offsets=KafkaBench.searchOffsets(a,TOPIC);
+        n.put("committedOffset",offsets.committed());n.put("endOffset",offsets.end());
+        n.put("commitObservedAtMs",offsets.observedAtMs());n.put("committedLag",offsets.lag());n.set("es",es.json());
         return n;
     }
     static Thread thread(Runnable r){Thread t=new Thread(r);t.setDaemon(true);t.start();return t;}
@@ -138,6 +151,9 @@ final class InventoryBench {
                 Thread.sleep(200);
             }
             long drainMs=(System.nanoTime()-stopped)/1_000_000;stop=true;es.stop=true;reader.join(5000);observer.join(5000);monitor.shutdownNow();monitor.awaitTermination(5000,TimeUnit.MILLISECONDS);
+            timeline.println(KafkaBench.J.writeValueAsString(point(a)));
+            KafkaBench.save(out.resolve("stage-samples.json"),stageSamples);
+            KafkaBench.save(out.resolve("projection-samples.json"),projectionObservedAt);
             ObjectNode r=KafkaBench.J.createObjectNode();r.put("name",run);r.put("rate",rate);r.put("seconds",seconds);r.put("warmup",warmup);r.put("planned",total);r.put("attempted",attempted.get());r.put("accepted",accepted.get());r.put("missed",missed.get());r.put("steadyMissed",steadyMissed.get());r.put("errors",errors.get());r.put("firstError",firstError);r.set("httpStatusCounts",KafkaBench.J.valueToTree(statuses));
             r.put("steadyStartedAt",Instant.ofEpochMilli(steadyFromWall).toString());r.put("steadyEndedAt",Instant.ofEpochMilli(steadyToWall).toString());r.put("steadyActionEps",steadyAccepted.get()/(double)seconds);
             r.put("physicalKafkaRecords",physical.get());r.put("uniqueKafkaEvents",seen.get());r.put("steadyKafkaEps",steadyPhysical.get()/(double)seconds);r.put("steadyUniqueKafkaEps",steadyUnique.get()/(double)seconds);r.put("kafkaRateClock","observer-read");r.put("kafkaPayloadBytes",kafkaBytes.get());r.put("startOffset",fromOffset);r.put("endOffset",untilOffset);r.put("invalidKafkaRecords",invalid.get());r.put("duplicateKafkaRecords",duplicates.get());r.put("consumerError",consumerError);r.put("connectorFailed",connectorFailed.get());r.put("drained",drained);r.put("drainMs",drainMs);
