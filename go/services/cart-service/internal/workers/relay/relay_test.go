@@ -22,27 +22,33 @@ type fakeOutbox struct {
 	fresh    map[int][]domain.OutboxRecord
 	acked    []string
 	fetchLog []string
-	inflight map[string]bool
+	inflight map[int]map[string]bool
 }
 
 func newFakeOutbox() *fakeOutbox {
 	return &fakeOutbox{
 		pending:  make(map[int][]domain.OutboxRecord),
 		fresh:    make(map[int][]domain.OutboxRecord),
-		inflight: make(map[string]bool),
+		inflight: make(map[int]map[string]bool),
 	}
 }
 
-func (f *fakeOutbox) track(records []domain.OutboxRecord) {
+func (f *fakeOutbox) track(bucket int, records []domain.OutboxRecord) {
+	if len(records) == 0 {
+		return
+	}
+	if f.inflight[bucket] == nil {
+		f.inflight[bucket] = make(map[string]bool)
+	}
 	for _, record := range records {
-		f.inflight[record.StreamID] = true
+		f.inflight[bucket][record.StreamID] = true
 	}
 }
 
-func (f *fakeOutbox) PendingCount(context.Context, int) (int64, error) {
+func (f *fakeOutbox) PendingCount(_ context.Context, bucket int) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return int64(len(f.inflight)), nil
+	return int64(len(f.inflight[bucket])), nil
 }
 
 func (f *fakeOutbox) StreamExists(_ context.Context, bucket int) (bool, error) {
@@ -60,7 +66,7 @@ func (f *fakeOutbox) Claim(_ context.Context, bucket, _ int, _ time.Duration) ([
 	f.fetchLog = append(f.fetchLog, "claim")
 	records := f.pending[bucket]
 	f.pending[bucket] = nil
-	f.track(records)
+	f.track(bucket, records)
 	return records, nil
 }
 
@@ -71,16 +77,18 @@ func (f *fakeOutbox) Read(_ context.Context, bucket, _ int) ([]domain.OutboxReco
 	f.fetchLog = append(f.fetchLog, "read")
 	records := f.fresh[bucket]
 	f.fresh[bucket] = nil
-	f.track(records)
+	f.track(bucket, records)
 	return records, nil
 }
 
-func (f *fakeOutbox) Ack(_ context.Context, _ int, streamID string) error {
+func (f *fakeOutbox) Ack(_ context.Context, bucket int, streamID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	f.acked = append(f.acked, streamID)
-	delete(f.inflight, streamID)
+	if f.inflight[bucket] != nil {
+		delete(f.inflight[bucket], streamID)
+	}
 	return nil
 }
 
@@ -402,6 +410,8 @@ func TestRelayVisitsEveryBucket(t *testing.T) {
 // The simpler fakeOutbox above hands pending entries back unconditionally, so
 // it cannot express that gap.
 type streamOutbox struct {
+	mu      sync.Mutex
+	bucket  int
 	now     time.Time
 	entries []*streamEntry
 }
@@ -414,16 +424,26 @@ type streamEntry struct {
 }
 
 func (s *streamOutbox) add(record domain.OutboxRecord) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bucket = record.Bucket
 	s.entries = append(s.entries, &streamEntry{record: record})
 }
 
-func (s *streamOutbox) StreamExists(context.Context, int) (bool, error) {
-	return len(s.entries) > 0, nil
+func (s *streamOutbox) StreamExists(_ context.Context, bucket int) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bucket == s.bucket && len(s.entries) > 0, nil
 }
 
 func (s *streamOutbox) EnsureGroup(context.Context, int) error { return nil }
 
-func (s *streamOutbox) Claim(_ context.Context, _, count int, minIdle time.Duration) ([]domain.OutboxRecord, error) {
+func (s *streamOutbox) Claim(_ context.Context, bucket, count int, minIdle time.Duration) ([]domain.OutboxRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bucket != s.bucket {
+		return nil, nil
+	}
 	var records []domain.OutboxRecord
 	for _, entry := range s.entries {
 		if len(records) == count {
@@ -437,7 +457,12 @@ func (s *streamOutbox) Claim(_ context.Context, _, count int, minIdle time.Durat
 	return records, nil
 }
 
-func (s *streamOutbox) Read(_ context.Context, _, count int) ([]domain.OutboxRecord, error) {
+func (s *streamOutbox) Read(_ context.Context, bucket, count int) ([]domain.OutboxRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bucket != s.bucket {
+		return nil, nil
+	}
 	var records []domain.OutboxRecord
 	for _, entry := range s.entries {
 		if len(records) == count {
@@ -453,6 +478,8 @@ func (s *streamOutbox) Read(_ context.Context, _, count int) ([]domain.OutboxRec
 }
 
 func (s *streamOutbox) Ack(_ context.Context, _ int, streamID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, entry := range s.entries {
 		if entry.record.StreamID == streamID {
 			entry.acked = true
@@ -472,11 +499,14 @@ func (s *streamOutbox) OutboxKey(bucket int) string {
 // switchPublisher fails while down is set and records the stream ids it
 // accepted, in order.
 type switchPublisher struct {
+	mu       sync.Mutex
 	down     bool
 	accepted []string
 }
 
 func (p *switchPublisher) Publish(_ context.Context, event domain.CloudEvent, _ map[string]string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.down {
 		return errors.New("kafka is unreachable")
 	}
@@ -534,7 +564,12 @@ func TestRelayDoesNotLetNewEntriesOvertakeAFailedOne(t *testing.T) {
 	}
 }
 
-func (s *streamOutbox) PendingCount(context.Context, int) (int64, error) {
+func (s *streamOutbox) PendingCount(_ context.Context, bucket int) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bucket != s.bucket {
+		return 0, nil
+	}
 	var pending int64
 	for _, entry := range s.entries {
 		if entry.delivered && !entry.acked {
@@ -542,4 +577,95 @@ func (s *streamOutbox) PendingCount(context.Context, int) (int64, error) {
 		}
 	}
 	return pending, nil
+}
+
+type gatedPublisher struct {
+	mu           sync.Mutex
+	blockBucket  string
+	gate         chan struct{}
+	bucket0Hit   chan struct{}
+	healthyDone  chan struct{}
+	healthyCount int
+	targetCount  int
+	byBucket     map[string][]string
+}
+
+func (g *gatedPublisher) Publish(_ context.Context, event domain.CloudEvent, headers map[string]string) error {
+	b := headers["outbox_bucket"]
+	if b == g.blockBucket {
+		select {
+		case g.bucket0Hit <- struct{}{}:
+		default:
+		}
+		<-g.gate
+	}
+	g.mu.Lock()
+	g.byBucket[b] = append(g.byBucket[b], headers["stream_id"])
+	if b != g.blockBucket {
+		g.healthyCount++
+		if g.healthyCount == g.targetCount {
+			close(g.healthyDone)
+		}
+	}
+	g.mu.Unlock()
+	return nil
+}
+
+func (g *gatedPublisher) PublishDeadLetter(context.Context, string, []byte, map[string]string) error {
+	return nil
+}
+func (g *gatedPublisher) Ready(context.Context) error { return nil }
+func (g *gatedPublisher) Close() error                { return nil }
+
+func TestRelaySlowBucketDoesNotBlockHealthyBucketsAndPreservesOrder(t *testing.T) {
+	outbox := newFakeOutbox()
+	outbox.fresh[0] = []domain.OutboxRecord{abandonedRecord(0, "0-1")}
+	for b := 1; b <= 4; b++ {
+		outbox.fresh[b] = []domain.OutboxRecord{
+			abandonedRecord(b, "1-0"),
+			abandonedRecord(b, "2-0"),
+			abandonedRecord(b, "3-0"),
+		}
+	}
+	pub := &gatedPublisher{
+		blockBucket: "0",
+		gate:        make(chan struct{}),
+		bucket0Hit:  make(chan struct{}, 1),
+		healthyDone: make(chan struct{}),
+		targetCount: 12,
+		byBucket:    map[string][]string{},
+	}
+	worker := New(outbox, pub, Config{
+		Concurrency:        4,
+		MaxPublishAttempts: 1,
+		PublishBackoff:     time.Millisecond,
+		OperationTimeout:   time.Second,
+		DataSchema:         "/contracts/events/cart/v1/schemas/cart-abandoned.schema.json",
+	}, observability.NewMetrics(), zap.NewNop())
+
+	done := make(chan int, 1)
+	go func() {
+		done <- worker.pass(context.Background())
+	}()
+
+	// All 12 healthy events across buckets 1..4 must finish while bucket 0 is still blocked.
+	select {
+	case <-pub.healthyDone:
+	case <-time.After(2 * time.Second):
+		close(pub.gate)
+		t.Fatal("healthy buckets were head-of-line blocked by slow bucket 0")
+	}
+
+	close(pub.gate)
+	relayed := <-done
+	if relayed != 13 {
+		t.Fatalf("relayed %d entries, want 13", relayed)
+	}
+	for _, b := range []string{"1", "2", "3", "4"} {
+		got := pub.byBucket[b]
+		want := []string{"1-0", "2-0", "3-0"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+			t.Fatalf("bucket %s published out of order: got %v, want %v", b, got, want)
+		}
+	}
 }

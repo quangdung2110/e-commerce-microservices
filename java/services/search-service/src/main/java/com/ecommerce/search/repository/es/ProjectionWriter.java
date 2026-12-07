@@ -2,15 +2,25 @@ package com.ecommerce.search.repository.es;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Conflicts;
+import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.InlineScript;
 import co.elastic.clients.elasticsearch._types.Script;
+import co.elastic.clients.elasticsearch._types.SortOrder;
+import co.elastic.clients.elasticsearch.core.BulkRequest;
+import co.elastic.clients.elasticsearch.core.BulkResponse;
+import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.UpdateByQueryResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
+import co.elastic.clients.elasticsearch.core.bulk.BulkResponseItem;
 import co.elastic.clients.json.JsonData;
 import com.ecommerce.search.config.SearchProperties;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -29,6 +39,10 @@ public class ProjectionWriter {
 
     /** Refresh-and-repeat rounds for an update-by-query that hit version conflicts. */
     static final int MAX_CONFLICT_RETRIES = 3;
+    /** Atomic per-document translog retries on bulk review updates (no full-index refresh). */
+    static final int BULK_REVIEW_CONFLICT_RETRIES = 5;
+    private static final int PRODUCT_LOOKUP_CHUNK = 500;
+    private static final int SKU_LOOKUP_PAGE_SIZE = 2000;
 
     private final ElasticsearchClient client;
     private final PainlessScripts scripts;
@@ -181,6 +195,95 @@ public class ProjectionWriter {
         }
         throw new IOException("rating update for product " + productId + " still had version conflicts after "
                 + MAX_CONFLICT_RETRIES + " refreshes: " + response.versionConflicts());
+    }
+
+    /**
+     * Resolves all indexed SKU document IDs for the given product IDs using lightweight
+     * docvalue-only paginated searches (no {@code _source} payload transferred).
+     */
+    public Map<String, List<String>> findSkuIdsByProductIds(String index, Collection<String> productIds)
+            throws IOException {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (productIds == null || productIds.isEmpty()) {
+            return result;
+        }
+        List<String> allIds = new ArrayList<>(productIds);
+        for (int start = 0; start < allIds.size(); start += PRODUCT_LOOKUP_CHUNK) {
+            List<FieldValue> chunk = allIds.subList(start, Math.min(start + PRODUCT_LOOKUP_CHUNK, allIds.size()))
+                    .stream().map(FieldValue::of).toList();
+            List<FieldValue> searchAfter = null;
+            while (true) {
+                List<FieldValue> cursor = searchAfter;
+                SearchResponse<Void> response = client.search(s -> {
+                    s.index(index)
+                            .source(src -> src.fetch(false))
+                            .docvalueFields(f -> f.field("product_id"))
+                            .query(q -> q.terms(t -> t.field("product_id").terms(v -> v.value(chunk))))
+                            .sort(sort -> sort.field(f -> f.field("sku_id").order(SortOrder.Asc)))
+                            .size(SKU_LOOKUP_PAGE_SIZE);
+                    if (cursor != null) {
+                        s.searchAfter(cursor);
+                    }
+                    return s;
+                }, Void.class);
+                var hits = response.hits().hits();
+                if (hits.isEmpty()) {
+                    break;
+                }
+                for (var hit : hits) {
+                    JsonData field = hit.fields().get("product_id");
+                    if (field != null && hit.id() != null) {
+                        var jsonVal = field.toJson();
+                        if (jsonVal.getValueType() == jakarta.json.JsonValue.ValueType.ARRAY
+                                && !jsonVal.asJsonArray().isEmpty()) {
+                            String pid = jsonVal.asJsonArray().getString(0);
+                            result.computeIfAbsent(pid, ignored -> new ArrayList<>()).add(hit.id());
+                        }
+                    }
+                }
+                if (hits.size() < SKU_LOOKUP_PAGE_SIZE) {
+                    break;
+                }
+                searchAfter = hits.getLast().sort();
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Builds a single bulk update for one SKU using the canonical {@code REVIEW_METRICS_PATCH}
+     * script with ES-native {@code retry_on_conflict}. Never uses {@code scripted_upsert}
+     * ({@code SEARCH-INV-005}) and never forces a full-index {@code _refresh}.
+     */
+    public BulkOperation reviewMetricsBulkPatch(String index, String skuId, double ratingAvg,
+                                                long ratingCount, long reviewRevision, String indexedAt,
+                                                String eventId) {
+        Script script = script(PainlessScripts.REVIEW_METRICS_PATCH, Map.of(
+                "review_revision", JsonData.of(reviewRevision),
+                "product_rating_avg", JsonData.of(ratingAvg),
+                "product_rating_count", JsonData.of(ratingCount),
+                "indexed_at", JsonData.of(indexedAt),
+                "event_id", JsonData.of(eventId == null ? "" : eventId)));
+        return BulkOperation.of(op -> op.update(u -> u
+                .index(index)
+                .id(skuId)
+                .retryOnConflict(BULK_REVIEW_CONFLICT_RETRIES)
+                .action(a -> a.script(script))));
+    }
+
+    /** Executes bulk operations in chunks bounded by {@code search.bulk.max-actions}. */
+    public List<BulkResponseItem> executeBulk(List<BulkOperation> operations) throws IOException {
+        if (operations == null || operations.isEmpty()) {
+            return List.of();
+        }
+        int maxActions = Math.max(1, properties.bulk().maxActions());
+        List<BulkResponseItem> allItems = new ArrayList<>(operations.size());
+        for (int start = 0; start < operations.size(); start += maxActions) {
+            List<BulkOperation> slice = operations.subList(start, Math.min(start + maxActions, operations.size()));
+            BulkResponse response = client.bulk(BulkRequest.of(b -> b.operations(slice)));
+            allItems.addAll(response.items());
+        }
+        return allItems;
     }
 
     private Script script(String name, Map<String, JsonData> params) {

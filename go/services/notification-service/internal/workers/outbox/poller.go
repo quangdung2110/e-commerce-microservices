@@ -14,6 +14,7 @@ import (
 
 	"github.com/ecommerce/notification-service/internal/common/clock"
 	"github.com/ecommerce/notification-service/internal/common/config"
+	"github.com/ecommerce/notification-service/internal/domain/entity"
 	"github.com/ecommerce/notification-service/internal/domain/port"
 	"github.com/ecommerce/notification-service/internal/telemetry"
 )
@@ -26,12 +27,23 @@ const (
 )
 
 // errorBackoff paces retries after a failed publish/commit.
-const errorBackoff = time.Second
+const (
+	errorBackoff    = time.Second
+	defaultLeaseTTL = 30 * time.Second
+	confirmTimeout  = 5 * time.Second
+)
+
+// batchEventPublisher is an optional fast path implemented by Kafka producers
+// that can publish a batch synchronously and report exact ACKed event IDs.
+type batchEventPublisher interface {
+	PublishBatch(ctx context.Context, topic string, events []entity.OutboxEvent) ([]uuid.UUID, error)
+}
 
 // Worker drains the outbox (poller mode) and refreshes the gauges.
 type Worker struct {
 	cfg             config.OutboxConfig
 	topic           string
+	owner           string
 	metricsInterval time.Duration
 	store           port.Store
 	publisher       port.EventPublisher
@@ -52,8 +64,9 @@ func New(cfg config.OutboxConfig, topic string, metricsInterval time.Duration, s
 	if metricsInterval <= 0 {
 		metricsInterval = 15 * time.Second
 	}
+	owner := "outbox-poller-" + uuid.NewString()
 	return &Worker{
-		cfg: cfg, topic: topic, metricsInterval: metricsInterval,
+		cfg: cfg, topic: topic, owner: owner, metricsInterval: metricsInterval,
 		store: store, publisher: publisher, clock: clk, metrics: m,
 		log: log.With(zap.String("component", "outbox_worker"), zap.String("publisher", cfg.Publisher)),
 	}
@@ -74,6 +87,13 @@ func (w *Worker) pollInterval() time.Duration {
 		return 500 * time.Millisecond
 	}
 	return w.cfg.PollInterval
+}
+
+func (w *Worker) leaseTTL() time.Duration {
+	if w.cfg.LeaseTTL <= 0 {
+		return defaultLeaseTTL
+	}
+	return w.cfg.LeaseTTL
 }
 
 // Run loops until ctx is cancelled. In poller mode it publishes every
@@ -117,41 +137,88 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 }
 
-// PublishOnce fetches one locked batch, publishes each row and marks them
-// published in the same transaction. A publish failure rolls the batch back;
-// the rows are re-fetched on the next tick and republished with the same id
-// (downstream dedups on it). It returns how many rows were published.
+// PublishOnce executes a 3-phase crash-recoverable publish cycle without
+// holding a PostgreSQL transaction across Kafka network I/O:
+//  1. Claim a batch with a bounded lease in a short DB transaction.
+//  2. Publish claimed rows to Kafka outside any DB transaction.
+//  3. Mark ACKed rows published and release claims on any unpublished rows in
+//     a second short DB transaction (preserving partial progress on mid-batch
+//     failure). If the worker crashes before phase 3, expired leases are
+//     reclaimed automatically and republished with the same CloudEvents id.
 func (w *Worker) PublishOnce(ctx context.Context) (int, error) {
-	published := 0
+	var rows []entity.OutboxEvent
 	err := w.store.WithinTx(ctx, func(ctx context.Context, tx port.Tx) error {
-		rows, err := tx.Outbox().FetchUnpublished(ctx, w.batch())
+		claimed, err := tx.Outbox().ClaimUnpublished(ctx, w.owner, w.batch(), w.clock.Now(), w.leaseTTL())
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			return nil
-		}
-		ids := make([]uuid.UUID, 0, len(rows))
-		for i := range rows {
-			ev := &rows[i]
-			if err := w.publisher.Publish(ctx, w.topic, ev.AggregateID, ev); err != nil {
-				return fmt.Errorf("publish outbox %s (%s): %w", ev.ID, ev.Type, err)
-			}
-			ids = append(ids, ev.ID)
-		}
-		if err := tx.Outbox().MarkPublished(ctx, ids, w.clock.Now()); err != nil {
-			return err
-		}
-		published = len(ids)
+		rows = claimed
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	if published > 0 {
-		w.log.Debug("outbox rows published", zap.Int("count", published))
+	if len(rows) == 0 {
+		return 0, nil
 	}
-	return published, nil
+
+	var (
+		publishedIDs []uuid.UUID
+		pubErr       error
+	)
+	if bp, ok := w.publisher.(batchEventPublisher); ok {
+		publishedIDs, pubErr = bp.PublishBatch(ctx, w.topic, rows)
+	} else {
+		publishedIDs = make([]uuid.UUID, 0, len(rows))
+		for i := range rows {
+			ev := &rows[i]
+			if err := w.publisher.Publish(ctx, w.topic, ev.AggregateID, ev); err != nil {
+				pubErr = fmt.Errorf("publish outbox %s (%s): %w", ev.ID, ev.Type, err)
+				break
+			}
+			publishedIDs = append(publishedIDs, ev.ID)
+		}
+	}
+
+	publishedSet := make(map[uuid.UUID]struct{}, len(publishedIDs))
+	for _, id := range publishedIDs {
+		publishedSet[id] = struct{}{}
+	}
+	releaseIDs := make([]uuid.UUID, 0, len(rows)-len(publishedIDs))
+	for i := range rows {
+		if _, ok := publishedSet[rows[i].ID]; !ok {
+			releaseIDs = append(releaseIDs, rows[i].ID)
+		}
+	}
+
+	confirmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), confirmTimeout)
+	defer cancel()
+	confirmErr := w.store.WithinTx(confirmCtx, func(ctx context.Context, tx port.Tx) error {
+		if len(publishedIDs) > 0 {
+			if err := tx.Outbox().MarkPublished(ctx, publishedIDs, w.clock.Now()); err != nil {
+				return err
+			}
+		}
+		if len(releaseIDs) > 0 {
+			if err := tx.Outbox().ReleaseClaim(ctx, w.owner, releaseIDs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if confirmErr != nil {
+		if pubErr != nil {
+			return 0, fmt.Errorf("%w (confirm failed: %v)", pubErr, confirmErr)
+		}
+		return 0, confirmErr
+	}
+	if len(publishedIDs) > 0 {
+		w.log.Debug("outbox rows published", zap.Int("count", len(publishedIDs)))
+	}
+	if pubErr != nil {
+		return len(publishedIDs), pubErr
+	}
+	return len(publishedIDs), nil
 }
 
 // ExportStats refreshes outbox_unpublished_count and outbox_oldest_age_seconds.

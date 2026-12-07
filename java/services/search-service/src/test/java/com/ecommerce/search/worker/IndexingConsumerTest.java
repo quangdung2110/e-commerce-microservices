@@ -94,22 +94,21 @@ class IndexingConsumerTest {
     }
 
     @Test
-    void aRatingFailureHandsBackTheFailingRecordAndTheOnesAfterIt() {
-        when(reviewHandler.handle(anyString(), any(), anyString())).thenReturn(true, false);
+    void aRatingBatchFailureHandsBackTheBatchForRedelivery() {
+        when(reviewHandler.handleBatch(anyString(), any(), anyString())).thenReturn(false);
 
         consumer.onReviewEvents(List.of(
                 record("t.review.events", REVIEW_EVENT),
                 record("t.review.events", REVIEW_EVENT),
                 record("t.review.events", REVIEW_EVENT)), ack);
 
-        // Record 0 was applied, record 1 failed: nack(1) commits record 0 and redelivers 1 and 2.
-        verify(ack).nack(1, BACKOFF);
+        verify(ack).nack(0, BACKOFF);
         verify(ack, never()).acknowledge();
     }
 
     @Test
     void aFullyAppliedRatingBatchIsAcknowledged() {
-        when(reviewHandler.handle(anyString(), any(), anyString())).thenReturn(true);
+        when(reviewHandler.handleBatch(anyString(), any(), anyString())).thenReturn(true);
 
         consumer.onReviewEvents(List.of(record("t.review.events", REVIEW_EVENT)), ack);
 

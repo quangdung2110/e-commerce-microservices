@@ -198,6 +198,7 @@ func run(configPath string) error {
 		worker := relay.New(outbox, publisher, relay.Config{
 			IdleInterval:       cfg.Worker.OutboxRelay.IdleInterval,
 			BatchSize:          cfg.Worker.OutboxRelay.BatchSize,
+			Concurrency:        cfg.Worker.OutboxRelay.Concurrency,
 			ClaimMinIdle:       cfg.Worker.OutboxRelay.ClaimMinIdle,
 			MaxPublishAttempts: cfg.Worker.OutboxRelay.MaxPublishAttempts,
 			PublishBackoff:     cfg.Worker.OutboxRelay.PublishBackoff,
