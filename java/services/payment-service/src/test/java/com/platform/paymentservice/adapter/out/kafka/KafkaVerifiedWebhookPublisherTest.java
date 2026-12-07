@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.platform.paymentservice.application.port.out.VerifiedWebhook;
 import com.platform.paymentservice.application.port.out.VerifiedWebhookPublisherPort;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -58,6 +60,37 @@ class KafkaVerifiedWebhookPublisherTest {
                 kafka, JsonMapper.builder().findAndAddModules().build()).publish(message()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("acknowledgement failed");
+    }
+
+    @Test
+    void bounds_wait_when_broker_ack_stalls_and_records_timeout_metric() {
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(new CompletableFuture<>());
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        KafkaVerifiedWebhookPublisher publisher = new KafkaVerifiedWebhookPublisher(
+                kafka, JsonMapper.builder().findAndAddModules().build(), Duration.ofMillis(80), meters);
+
+        long startNanos = System.nanoTime();
+        assertThatThrownBy(() -> publisher.publish(message()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("timed out after 80ms");
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+        assertThat(elapsedMs).isLessThan(1500L);
+        assertThat(meters.get("payment.webhook.ingress.publish").tag("outcome", "timeout").timer().count())
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void rejects_non_positive_publish_timeout() {
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        ObjectMapper json = JsonMapper.builder().findAndAddModules().build();
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        assertThatThrownBy(() -> new KafkaVerifiedWebhookPublisher(kafka, json, Duration.ZERO, meters))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new KafkaVerifiedWebhookPublisher(kafka, json, Duration.ofMillis(-1), meters))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static VerifiedWebhookPublisherPort.Message message() {

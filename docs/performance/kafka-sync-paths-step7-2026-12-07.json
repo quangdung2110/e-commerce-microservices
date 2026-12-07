@@ -1,0 +1,737 @@
+{
+  "step": 7,
+  "date": "2026-12-07",
+  "branch": "codex/kafka-sync-paths-step7",
+  "base_commit": "adba096f",
+  "environment": {
+    "os": "Windows (local Docker Desktop)",
+    "kafka": "confluentinc/cp-kafka:7.5.0 (1 broker, RF=1)",
+    "postgres": "postgres:16-alpine",
+    "redis": "redis:7.2-alpine",
+    "elasticsearch": "search-read-model-es-icu:8.11.0 (1 node, replicas=0)",
+    "java": "JDK 21.0.12.1",
+    "go": "1.26.11 (golang:1.26.11-bookworm)"
+  },
+  "paths": {
+    "payment_webhook": {
+      "baseline": {
+        "label": "baseline",
+        "tag": "baseline_1796645966",
+        "scenarios": {
+          "steady_state": {
+            "count": 200,
+            "concurrency": 8,
+            "elapsed_s": 0.993,
+            "throughput_rps": 201.49,
+            "status_counts": {
+              "200": 200
+            },
+            "latency": {
+              "count": 200,
+              "min_ms": 26.65,
+              "p50_ms": 36.93,
+              "p95_ms": 47.95,
+              "p99_ms": 63.47,
+              "max_ms": 67.09,
+              "mean_ms": 38.03
+            },
+            "retry_after_present": 0,
+            "timeouts_or_net_errors": 0,
+            "sample_errors": [],
+            "inbox_persisted": 200,
+            "terminal_processed": 0,
+            "drain_wait_ms": 20516.79,
+            "proxy_produce_delta": 46,
+            "db_avg_verify_ms_and_e2e_ms": "0.79|1441.36",
+            "metric_inbox_avg_ms": null,
+            "metric_publish_avg_ms": null
+          },
+          "slow_ack_1500ms": {
+            "count": 16,
+            "concurrency": 4,
+            "elapsed_s": 9.112,
+            "throughput_rps": 1.76,
+            "status_counts": {
+              "200": 16
+            },
+            "latency": {
+              "count": 16,
+              "min_ms": 1525.38,
+              "p50_ms": 1547.04,
+              "p95_ms": 3029.29,
+              "p99_ms": 3029.29,
+              "max_ms": 3029.29,
+              "mean_ms": 1995.56
+            },
+            "retry_after_present": 0,
+            "timeouts_or_net_errors": 0,
+            "sample_errors": [],
+            "terminal_processed": 0,
+            "drain_wait_ms": 20535.29,
+            "metric_inbox_avg_ms": null,
+            "metric_publish_avg_ms": null
+          },
+          "kafka_blackhole_stall": {
+            "count": 8,
+            "concurrency": 4,
+            "elapsed_s": 24.024,
+            "throughput_rps": 0.33,
+            "status_counts": {
+              "0": 8
+            },
+            "latency": {
+              "count": 8,
+              "min_ms": 12006.48,
+              "p50_ms": 12007.9,
+              "p95_ms": 12014.58,
+              "p99_ms": 12014.58,
+              "max_ms": 12014.58,
+              "mean_ms": 12010.02
+            },
+            "retry_after_present": 0,
+            "timeouts_or_net_errors": 8,
+            "sample_errors": [
+              "TimeoutError: timed out",
+              "TimeoutError: timed out",
+              "TimeoutError: timed out"
+            ],
+            "inbox_persisted_during_stall": 8,
+            "recovered_by_inbox_scanner_while_kafka_stalled": 0,
+            "scanner_recovery_ms": 15256.66
+          },
+          "kafka_outage_and_stripe_retry": {
+            "during_outage_statuses": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "during_outage_latency": {
+              "count": 6,
+              "min_ms": 11999.92,
+              "p50_ms": 12002.66,
+              "p95_ms": 12026.28,
+              "p99_ms": 12026.28,
+              "max_ms": 12026.28,
+              "mean_ms": 12006.44
+            },
+            "during_outage_retry_after": 0,
+            "inbox_persisted_during_outage": 6,
+            "after_recovery_stripe_retry_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "after_recovery_stripe_retry_latency": {
+              "count": 6,
+              "min_ms": 28.61,
+              "p50_ms": 30.32,
+              "p95_ms": 36.64,
+              "p99_ms": 36.64,
+              "max_ms": 36.64,
+              "mean_ms": 32.06
+            },
+            "terminal_processed_after_retry": 0,
+            "terminal_duplicate_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "terminal_duplicate_kafka_produces": 6
+          }
+        }
+      },
+      "optimized": {
+        "label": "optimized",
+        "tag": "optimized_1796646457",
+        "scenarios": {
+          "steady_state": {
+            "count": 200,
+            "concurrency": 8,
+            "elapsed_s": 0.976,
+            "throughput_rps": 204.91,
+            "status_counts": {
+              "200": 200
+            },
+            "latency": {
+              "count": 200,
+              "min_ms": 28.48,
+              "p50_ms": 36.41,
+              "p95_ms": 50.28,
+              "p99_ms": 61.45,
+              "max_ms": 65.1,
+              "mean_ms": 37.67
+            },
+            "retry_after_present": 0,
+            "timeouts_or_net_errors": 0,
+            "sample_errors": [],
+            "inbox_persisted": 200,
+            "terminal_processed": 200,
+            "drain_wait_ms": 2581.52,
+            "proxy_produce_delta": 52,
+            "db_avg_verify_ms_and_e2e_ms": "0.93|1537.33",
+            "metric_inbox_avg_ms": 10.59,
+            "metric_publish_avg_ms": 14.93
+          },
+          "slow_ack_1500ms": {
+            "count": 16,
+            "concurrency": 4,
+            "elapsed_s": 6.154,
+            "throughput_rps": 2.6,
+            "status_counts": {
+              "200": 16
+            },
+            "latency": {
+              "count": 16,
+              "min_ms": 1528.72,
+              "p50_ms": 1537.29,
+              "p95_ms": 1543.08,
+              "p99_ms": 1543.08,
+              "max_ms": 1543.08,
+              "mean_ms": 1536.66
+            },
+            "retry_after_present": 0,
+            "timeouts_or_net_errors": 0,
+            "sample_errors": [],
+            "terminal_processed": 16,
+            "drain_wait_ms": 233.38,
+            "metric_inbox_avg_ms": 11.55,
+            "metric_publish_avg_ms": 1515.96
+          },
+          "kafka_blackhole_stall": {
+            "count": 8,
+            "concurrency": 4,
+            "elapsed_s": 6.061,
+            "throughput_rps": 1.32,
+            "status_counts": {
+              "503": 8
+            },
+            "latency": {
+              "count": 8,
+              "min_ms": 3019.91,
+              "p50_ms": 3022.65,
+              "p95_ms": 3031.47,
+              "p99_ms": 3031.47,
+              "max_ms": 3031.47,
+              "mean_ms": 3023.98
+            },
+            "retry_after_present": 8,
+            "timeouts_or_net_errors": 0,
+            "sample_errors": [],
+            "inbox_persisted_during_stall": 8,
+            "recovered_by_inbox_scanner_while_kafka_stalled": 8,
+            "scanner_recovery_ms": 242.29
+          },
+          "kafka_outage_and_stripe_retry": {
+            "during_outage_statuses": [
+              503,
+              503,
+              503,
+              503,
+              503,
+              503
+            ],
+            "during_outage_latency": {
+              "count": 6,
+              "min_ms": 3014.76,
+              "p50_ms": 3020.63,
+              "p95_ms": 3040.02,
+              "p99_ms": 3040.02,
+              "max_ms": 3040.02,
+              "mean_ms": 3026.64
+            },
+            "during_outage_retry_after": 6,
+            "inbox_persisted_during_outage": 6,
+            "after_recovery_stripe_retry_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "after_recovery_stripe_retry_latency": {
+              "count": 6,
+              "min_ms": 13.62,
+              "p50_ms": 17.27,
+              "p95_ms": 22.54,
+              "p99_ms": 22.54,
+              "max_ms": 22.54,
+              "mean_ms": 18.11
+            },
+            "terminal_processed_after_retry": 6,
+            "terminal_duplicate_statuses": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "terminal_duplicate_kafka_produces": 0
+          }
+        }
+      }
+    },
+    "notification_outbox": {
+      "baseline": {
+        "label": "baseline",
+        "scenarios": {
+          "mid_batch_failure": {
+            "db_marked_published_after_failure": 0,
+            "db_unpublished_after_failure": 100,
+            "duplicate_publishes_on_recovery": 49,
+            "final_unpublished": 0,
+            "first_tick_error": "publish outbox 86c228c0-8984-4ba9-8802-6d23832ad5a0 (com.ecommerce.notification.delivered.v1): kafka: publish com.ecommerce.notification.delivered.v1: EOF",
+            "first_tick_published": 0,
+            "kafka_total_messages": 149,
+            "kafka_unique_events": 100,
+            "recovery_drain_ms": 340.66,
+            "recovery_published": 100,
+            "seeded": 100,
+            "tx_hold_ms": {
+              "count": 2,
+              "max_ms": 492.44,
+              "mean_ms": 416.29,
+              "min_ms": 340.14,
+              "p50_ms": 340.14,
+              "p95_ms": 492.44,
+              "p99_ms": 492.44
+            }
+          },
+          "slow_ack_50ms": {
+            "concurrent_db_probe_ms": {
+              "count": 213,
+              "max_ms": 11.59,
+              "mean_ms": 1.05,
+              "min_ms": 0.69,
+              "p50_ms": 1,
+              "p95_ms": 1.3,
+              "p99_ms": 1.39
+            },
+            "elapsed_s": 10.685,
+            "kafka_duplicates": 0,
+            "kafka_total_messages": 200,
+            "kafka_unique_events": 200,
+            "pg_idle_in_tx_samples": 213,
+            "pg_stat_max_open_tx_ms": 5322.23,
+            "published_reported": 200,
+            "remaining_unpublished": 0,
+            "seeded": 200,
+            "throughput_rps": 18.72,
+            "tx_hold_ms": {
+              "count": 3,
+              "max_ms": 5355.23,
+              "mean_ms": 3561.63,
+              "min_ms": 1.4,
+              "p50_ms": 5328.26,
+              "p95_ms": 5355.23,
+              "p99_ms": 5355.23
+            }
+          },
+          "steady_state": {
+            "batches": 5,
+            "elapsed_s": 1.123,
+            "kafka_duplicates": 0,
+            "kafka_total_messages": 500,
+            "kafka_unique_events": 500,
+            "oldest_age_after_s": 0,
+            "oldest_age_before_s": 2.97,
+            "published_reported": 500,
+            "remaining_unpublished": 0,
+            "seeded": 500,
+            "throughput_rps": 445.14,
+            "tx_hold_ms": {
+              "count": 6,
+              "max_ms": 248.26,
+              "mean_ms": 187.2,
+              "min_ms": 1.61,
+              "p50_ms": 203.17,
+              "p95_ms": 248.26,
+              "p99_ms": 248.26
+            }
+          }
+        }
+      },
+      "optimized": {
+        "label": "optimized",
+        "scenarios": {
+          "crash_lease_recovery": {
+            "claimed_by_crashed_worker": 25,
+            "kafka_total_messages": 25,
+            "kafka_unique_events": 25,
+            "reclaimed_after_expiry": 25,
+            "reclaimed_before_expiry": 0
+          },
+          "mid_batch_failure": {
+            "db_marked_published_after_failure": 0,
+            "db_unpublished_after_failure": 100,
+            "duplicate_publishes_on_recovery": 2,
+            "fail_after_produce": 2,
+            "final_unpublished": 0,
+            "first_tick_error": "kafka: publish batch to t.notification.outcomes (100/100 failed): kafka: Failed to deliver 100 messages.",
+            "first_tick_published": 0,
+            "kafka_total_messages": 102,
+            "kafka_unique_events": 100,
+            "recovery_drain_ms": 29.57,
+            "recovery_published": 100,
+            "seeded": 100,
+            "tx_hold_ms": {
+              "count": 4,
+              "max_ms": 12.96,
+              "mean_ms": 9.79,
+              "min_ms": 6.25,
+              "p50_ms": 7.08,
+              "p95_ms": 12.96,
+              "p99_ms": 12.96
+            }
+          },
+          "slow_ack_50ms": {
+            "concurrent_db_probe_ms": {
+              "count": 7,
+              "max_ms": 13.82,
+              "mean_ms": 2.66,
+              "min_ms": 0.62,
+              "p50_ms": 0.85,
+              "p95_ms": 13.82,
+              "p99_ms": 13.82
+            },
+            "elapsed_s": 0.361,
+            "kafka_duplicates": 0,
+            "kafka_total_messages": 200,
+            "kafka_unique_events": 200,
+            "pg_idle_in_tx_samples": 0,
+            "pg_stat_max_open_tx_ms": 0,
+            "published_reported": 200,
+            "remaining_unpublished": 0,
+            "seeded": 200,
+            "throughput_rps": 553.31,
+            "tx_hold_ms": {
+              "count": 5,
+              "max_ms": 20.32,
+              "mean_ms": 9.41,
+              "min_ms": 1.27,
+              "p50_ms": 6.62,
+              "p95_ms": 20.32,
+              "p99_ms": 20.32
+            }
+          },
+          "steady_state": {
+            "batches": 5,
+            "elapsed_s": 0.207,
+            "kafka_duplicates": 0,
+            "kafka_total_messages": 500,
+            "kafka_unique_events": 500,
+            "oldest_age_after_s": 0,
+            "oldest_age_before_s": 2.95,
+            "published_reported": 500,
+            "remaining_unpublished": 0,
+            "seeded": 500,
+            "throughput_rps": 2418.5,
+            "tx_hold_ms": {
+              "count": 11,
+              "max_ms": 38.62,
+              "mean_ms": 13.91,
+              "min_ms": 1.96,
+              "p50_ms": 9.6,
+              "p95_ms": 38.62,
+              "p99_ms": 38.62
+            }
+          }
+        }
+      }
+    },
+    "cart_relay": {
+      "baseline": {
+        "label": "baseline",
+        "scenarios": {
+          "failing_bucket0_and_recovery": {
+            "bucket0_pending_after_recovery": 0,
+            "bucket0_pending_during_outage": 3,
+            "bucket0_recovery_ms": 3745.01,
+            "failing_bucket0_events_seeded": 3,
+            "healthy_buckets_complete_ms": {
+              "count": 63,
+              "max_ms": 2501.9,
+              "mean_ms": 2155.36,
+              "min_ms": 1691.9,
+              "p50_ms": 2174.9,
+              "p95_ms": 2472.9,
+              "p99_ms": 2501.9
+            },
+            "healthy_drain_ms": 5122.01,
+            "healthy_events_seeded": 252,
+            "kafka_unique_after_recovery": 255,
+            "ordering_violations": 0
+          },
+          "slow_bucket0_400ms": {
+            "elapsed_s": 6.448,
+            "healthy_buckets_complete_ms": {
+              "count": 63,
+              "max_ms": 4564.34,
+              "mean_ms": 3901.31,
+              "min_ms": 3251.34,
+              "p50_ms": 3871.34,
+              "p95_ms": 4504.34,
+              "p99_ms": 4564.34
+            },
+            "kafka_unique": 512,
+            "ordering_violations": 0,
+            "seeded_total": 512,
+            "slow_bucket0_complete_ms": 2826.34
+          },
+          "steady_state_64_buckets": {
+            "bucket_completion_ms": {
+              "count": 64,
+              "max_ms": 1774.12,
+              "mean_ms": 913.68,
+              "min_ms": 51.12,
+              "p50_ms": 876.12,
+              "p95_ms": 1693.12,
+              "p99_ms": 1774.12
+            },
+            "elapsed_s": 5.421,
+            "kafka_total": 640,
+            "kafka_unique": 640,
+            "ordering_violations": 0,
+            "seeded": 640,
+            "throughput_rps": 118.05
+          }
+        }
+      },
+      "optimized": {
+        "label": "optimized",
+        "scenarios": {
+          "failing_bucket0_and_recovery": {
+            "bucket0_pending_after_recovery": 0,
+            "bucket0_pending_during_outage": 3,
+            "bucket0_recovery_ms": 3793.23,
+            "failing_bucket0_events_seeded": 3,
+            "healthy_buckets_complete_ms": {
+              "count": 63,
+              "max_ms": 1358.59,
+              "mean_ms": 1100.41,
+              "min_ms": 666.59,
+              "p50_ms": 1132.59,
+              "p95_ms": 1243.59,
+              "p99_ms": 1358.59
+            },
+            "healthy_drain_ms": 4475.2,
+            "healthy_events_seeded": 252,
+            "kafka_unique_after_recovery": 255,
+            "ordering_violations": 0
+          },
+          "slow_bucket0_400ms": {
+            "elapsed_s": 7.213,
+            "healthy_buckets_complete_ms": {
+              "count": 63,
+              "max_ms": 3441.64,
+              "mean_ms": 3273.1,
+              "min_ms": 2439.64,
+              "p50_ms": 3353.64,
+              "p95_ms": 3437.64,
+              "p99_ms": 3441.64
+            },
+            "kafka_unique": 512,
+            "ordering_violations": 0,
+            "seeded_total": 512,
+            "slow_bucket0_complete_ms": 2843.64
+          },
+          "steady_state_64_buckets": {
+            "bucket_completion_ms": {
+              "count": 64,
+              "max_ms": 329.07,
+              "mean_ms": 193.92,
+              "min_ms": 50.07,
+              "p50_ms": 187.07,
+              "p95_ms": 323.07,
+              "p99_ms": 329.07
+            },
+            "elapsed_s": 2.78,
+            "kafka_total": 640,
+            "kafka_unique": 640,
+            "ordering_violations": 0,
+            "seeded": 640,
+            "throughput_rps": 230.23
+          }
+        }
+      }
+    },
+    "search_review": {
+      "baseline": {
+        "label": "baseline",
+        "scenarios": {
+          "steady_distinct_200": {
+            "events_produced": 200,
+            "target_skus": 960,
+            "converged_skus": 960,
+            "drain_ms": 13617.26,
+            "throughput_events_per_s": 14.69,
+            "es_ubq_requests": 200,
+            "es_refresh_requests": 0,
+            "retry_counter_delta": 0.0
+          },
+          "hot_product_burst_300": {
+            "events_produced": 300,
+            "distinct_hot_products": 15,
+            "target_skus": 220,
+            "converged_skus_at_rev21": 134,
+            "drain_ms": 90035.74,
+            "throughput_events_per_s": 3.33,
+            "es_ubq_requests": 241,
+            "es_refresh_requests": 1,
+            "retry_counter_delta": 0.0
+          },
+          "mixed_conflict_100": {
+            "events_produced": 100,
+            "concurrent_catalog_bulks_executed": 1019,
+            "target_skus": 80,
+            "converged_skus_at_rev26": 0,
+            "drain_ms": 60114.91,
+            "throughput_events_per_s": 1.66,
+            "es_ubq_requests": 54,
+            "es_refresh_requests": 43,
+            "retry_counter_delta": 6.0
+          },
+          "es_slow_and_503_recovery": {
+            "events_produced": 10,
+            "injected_503_failures": 2,
+            "injected_250ms_delays": 10,
+            "target_skus": 40,
+            "converged_skus_at_rev30": 40,
+            "drain_ms": 12658.23,
+            "es_ubq_requests": 12,
+            "retry_counter_delta": 2.0
+          }
+        },
+        "seeded_skus": 1160
+      },
+      "optimized": {
+        "label": "optimized",
+        "scenarios": {
+          "steady_distinct_200": {
+            "events_produced": 200,
+            "target_skus": 960,
+            "converged_skus": 960,
+            "drain_ms": 1086.31,
+            "throughput_events_per_s": 184.11,
+            "es_ubq_requests": 0,
+            "es_bulk_requests": 2,
+            "es_refresh_requests": 0,
+            "retry_counter_delta": 0.0
+          },
+          "hot_product_burst_300": {
+            "events_produced": 300,
+            "distinct_hot_products": 15,
+            "target_skus": 220,
+            "converged_skus_at_rev21": 220,
+            "drain_ms": 633.05,
+            "throughput_events_per_s": 473.9,
+            "es_ubq_requests": 0,
+            "es_bulk_requests": 2,
+            "es_refresh_requests": 0,
+            "retry_counter_delta": 0.0
+          },
+          "mixed_conflict_100": {
+            "events_produced": 100,
+            "concurrent_catalog_bulks_executed": 49,
+            "target_skus": 80,
+            "converged_skus_at_rev26": 80,
+            "drain_ms": 101.76,
+            "throughput_events_per_s": 982.7,
+            "es_ubq_requests": 0,
+            "es_bulk_requests": 1,
+            "es_refresh_requests": 0,
+            "retry_counter_delta": 0.0
+          },
+          "es_slow_and_503_recovery": {
+            "events_produced": 10,
+            "injected_503_failures": 2,
+            "injected_250ms_delays": 1,
+            "target_skus": 40,
+            "converged_skus_at_rev30": 40,
+            "drain_ms": 10091.74,
+            "es_ubq_requests": 0,
+            "es_bulk_requests": 3,
+            "retry_counter_delta": 2.0
+          }
+        },
+        "seeded_skus": 1160
+      }
+    },
+    "order_intake": {
+      "baseline": {
+        "label": "baseline",
+        "scenarios": {
+          "steady_state_500_and_dedup": {
+            "seeded_orders": 500,
+            "routed_in_inbox": 500,
+            "rejected_in_inbox": 0,
+            "workflow_messages_enqueued": 500,
+            "drain_ms": 12731.57,
+            "throughput_records_per_s": 39.27,
+            "duplicate_events_replayed": 100,
+            "duplicate_counter_delta": 100,
+            "workflow_messages_after_duplicate_replay": 500
+          },
+          "db_row_lock_contention_3s": {
+            "seeded_orders": 60,
+            "locked_order_hold_ms": 3500,
+            "routed_in_inbox": 60,
+            "workflow_messages_enqueued": 60,
+            "healthy_orders_completed_while_400000_locked": 0,
+            "total_drain_ms": 6438.45
+          },
+          "pg_outage_4s_recovery": {
+            "seeded_orders": 40,
+            "pg_paused_ms": 6308.24,
+            "recovery_after_unpause_ms": 904.8,
+            "routed_in_inbox": 40,
+            "workflow_messages_enqueued": 40,
+            "events_lost": 0
+          }
+        }
+      },
+      "optimized": {
+        "label": "optimized",
+        "scenarios": {
+          "steady_state_500_and_dedup": {
+            "seeded_orders": 500,
+            "routed_in_inbox": 500,
+            "rejected_in_inbox": 0,
+            "workflow_messages_enqueued": 500,
+            "drain_ms": 2891.34,
+            "throughput_records_per_s": 172.93,
+            "duplicate_events_replayed": 100,
+            "duplicate_counter_delta": 100,
+            "workflow_messages_after_duplicate_replay": 500
+          },
+          "db_row_lock_contention": {
+            "seeded_orders": 60,
+            "locked_order_hold_ms": 9000,
+            "routed_in_inbox": 60,
+            "workflow_messages_enqueued": 60,
+            "healthy_orders_completed_while_400000_locked": 42,
+            "total_drain_after_healthy_send_ms": 6701.25
+          },
+          "pg_outage_4s_recovery": {
+            "seeded_orders": 40,
+            "pg_paused_ms": 7440.13,
+            "recovery_after_unpause_ms": 455.41,
+            "routed_in_inbox": 40,
+            "workflow_messages_enqueued": 40,
+            "events_lost": 0
+          }
+        }
+      }
+    }
+  }
+}

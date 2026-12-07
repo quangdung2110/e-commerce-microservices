@@ -169,6 +169,11 @@ type OutboxRepository interface {
 	Insert(ctx context.Context, ev *entity.OutboxEvent) error
 	// FetchUnpublished locks (SKIP LOCKED) up to limit rows for the poller.
 	FetchUnpublished(ctx context.Context, limit int) ([]entity.OutboxEvent, error)
+	// ClaimUnpublished atomically leases up to limit unpublished rows whose
+	// aggregate has no active lease, allowing Kafka I/O to run outside any DB tx.
+	ClaimUnpublished(ctx context.Context, owner string, limit int, now time.Time, leaseTTL time.Duration) ([]entity.OutboxEvent, error)
+	// ReleaseClaim clears an active lease owned by owner for rows not published.
+	ReleaseClaim(ctx context.Context, owner string, ids []uuid.UUID) error
 	MarkPublished(ctx context.Context, ids []uuid.UUID, at time.Time) error
 	PurgePublished(ctx context.Context, before time.Time, limit int) (int64, error)
 	// Stats returns unpublished count and oldest unpublished age (poller mode).

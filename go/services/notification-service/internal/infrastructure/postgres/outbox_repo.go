@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,11 +59,84 @@ func (r *OutboxRepository) FetchUnpublished(ctx context.Context, limit int) ([]e
 	return collect(rows, scanOutbox)
 }
 
+func (r *OutboxRepository) ClaimUnpublished(ctx context.Context, owner string, limit int, now time.Time, leaseTTL time.Duration) ([]entity.OutboxEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	if leaseTTL <= 0 {
+		leaseTTL = 30 * time.Second
+	}
+	until := now.Add(leaseTTL)
+	rows, err := r.q.Query(ctx, `
+		WITH candidates AS (
+			SELECT o.id
+			FROM   outbox o
+			WHERE  o.published_at IS NULL
+			  AND  (o.claimed_until IS NULL OR o.claimed_until <= $2)
+			  AND  NOT EXISTS (
+					SELECT 1
+					FROM   outbox active
+					WHERE  active.aggregateid = o.aggregateid
+					  AND  active.published_at IS NULL
+					  AND  active.claimed_until > $2
+			  )
+			ORDER  BY o.created_at, o.id
+			LIMIT  $1
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE outbox o
+		SET    claimed_by = $3,
+		       claimed_until = $4
+		FROM   candidates c
+		WHERE  o.id = c.id
+		RETURNING o.id, o.aggregatetype, o.aggregateid, o.type, o.payload, o.created_at, o.published_at`,
+		limit, now, owner, until)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	events, err := collect(rows, scanOutbox)
+	if err != nil {
+		return nil, err
+	}
+	// UPDATE ... FROM ... RETURNING does not guarantee candidate order; sort
+	// chronologically so per-aggregate ordering is preserved during publish.
+	slices.SortFunc(events, func(a, b entity.OutboxEvent) int {
+		if a.CreatedAt.Before(b.CreatedAt) {
+			return -1
+		}
+		if a.CreatedAt.After(b.CreatedAt) {
+			return 1
+		}
+		return bytes.Compare(a.ID[:], b.ID[:])
+	})
+	return events, nil
+}
+
+func (r *OutboxRepository) ReleaseClaim(ctx context.Context, owner string, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := r.q.Exec(ctx, `
+		UPDATE outbox
+		SET    claimed_by = NULL,
+		       claimed_until = NULL
+		WHERE  id = ANY($1)
+		  AND  published_at IS NULL
+		  AND  claimed_by = $2`, ids, owner)
+	return mapError(err)
+}
+
 func (r *OutboxRepository) MarkPublished(ctx context.Context, ids []uuid.UUID, at time.Time) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := r.q.Exec(ctx, `UPDATE outbox SET published_at = $2 WHERE id = ANY($1) AND published_at IS NULL`, ids, at)
+	_, err := r.q.Exec(ctx, `
+		UPDATE outbox
+		SET    published_at = $2,
+		       claimed_by = NULL,
+		       claimed_until = NULL
+		WHERE  id = ANY($1)
+		  AND  published_at IS NULL`, ids, at)
 	return mapError(err)
 }
 

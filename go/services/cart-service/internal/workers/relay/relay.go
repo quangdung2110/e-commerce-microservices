@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"math/rand"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -22,6 +24,10 @@ type Config struct {
 	IdleInterval time.Duration
 	// BatchSize caps how many entries one bucket yields per pass.
 	BatchSize int
+	// Concurrency caps how many distinct buckets are drained in parallel per pass.
+	// Each bucket still has at most one active reader at a time, preserving strict
+	// FIFO order within every bucket and per cart_id. Defaults to 8.
+	Concurrency int
 	// ClaimMinIdle is how long an entry must sit unacked before another relay
 	// consumer may claim it.
 	ClaimMinIdle time.Duration
@@ -57,6 +63,12 @@ func New(outbox port.OutboxStore, publisher port.EventPublisher, cfg Config, met
 	}
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 64
+	}
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = 8
+	}
+	if cfg.Concurrency > domain.BucketCount {
+		cfg.Concurrency = domain.BucketCount
 	}
 	if cfg.ClaimMinIdle <= 0 {
 		cfg.ClaimMinIdle = 30 * time.Second
@@ -100,14 +112,41 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 func (w *Worker) pass(ctx context.Context) int {
-	relayed := 0
-	for bucket := 0; bucket < domain.BucketCount; bucket++ {
-		if ctx.Err() != nil {
-			return relayed
+	if w.cfg.Concurrency <= 1 {
+		relayed := 0
+		for bucket := 0; bucket < domain.BucketCount; bucket++ {
+			if ctx.Err() != nil {
+				return relayed
+			}
+			relayed += w.drainBucket(ctx, bucket)
 		}
-		relayed += w.drainBucket(ctx, bucket)
+		return relayed
 	}
-	return relayed
+
+	buckets := make(chan int, domain.BucketCount)
+	for bucket := 0; bucket < domain.BucketCount; bucket++ {
+		buckets <- bucket
+	}
+	close(buckets)
+
+	var (
+		wg      sync.WaitGroup
+		relayed atomic.Int64
+	)
+	wg.Add(w.cfg.Concurrency)
+	for i := 0; i < w.cfg.Concurrency; i++ {
+		go func() {
+			defer wg.Done()
+			for bucket := range buckets {
+				if ctx.Err() != nil {
+					return
+				}
+				relayed.Add(int64(w.drainBucket(ctx, bucket)))
+			}
+		}()
+	}
+	wg.Wait()
+	return int(relayed.Load())
 }
 
 func (w *Worker) drainBucket(ctx context.Context, bucket int) int {

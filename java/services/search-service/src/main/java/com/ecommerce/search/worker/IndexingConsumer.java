@@ -118,8 +118,8 @@ public class IndexingConsumer {
     }
 
     /**
-     * Rating is applied with {@code _update_by_query} per event rather than through the
-     * bulk batch, because the target is every SKU of a product rather than one document.
+     * Rating aggregates are coalesced per product within the Kafka poll batch and applied
+     * via docvalue SKU lookup + chunked {@code _bulk} updates with {@code retry_on_conflict}.
      */
     @KafkaListener(
             topics = "${search.topics.review}",
@@ -129,16 +129,17 @@ public class IndexingConsumer {
         String topic = properties.topics().review();
         String target = properties.aliases().productsWrite();
 
-        for (int index = 0; index < records.size(); index++) {
-            Optional<TypedEvent> typed = dispatch(topic, records.get(index))
-                    .filter(event -> event.type() == CatalogEventType.REVIEW_METRICS_UPDATED);
-            if (typed.isPresent() && !reviewHandler.handle(topic, typed.get().event(), target)) {
-                // Everything before this record is applied; hand it and the rest back.
-                retryFrom(topic, index, ack);
-                return;
-            }
+        List<CloudEventEnvelope> reviewEvents = new java.util.ArrayList<>(records.size());
+        for (ConsumerRecord<String, String> record : records) {
+            dispatch(topic, record)
+                    .filter(event -> event.type() == CatalogEventType.REVIEW_METRICS_UPDATED)
+                    .ifPresent(typed -> reviewEvents.add(typed.event()));
         }
-        ack.acknowledge();
+        if (reviewEvents.isEmpty() || reviewHandler.handleBatch(topic, reviewEvents, target)) {
+            ack.acknowledge();
+        } else {
+            retryFrom(topic, 0, ack);
+        }
     }
 
     /**

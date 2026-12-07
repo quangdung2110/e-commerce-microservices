@@ -23,6 +23,11 @@ spring:
       acks: all
       properties:
         max.request.size: 393216
+        # Bound sync webhook ingress publish wait (Step 7): prevent 60-120s HTTP thread stalls
+        # while keeping RULE-PAY-007 (durable inbox + 503 Retry-After on Kafka unavailability).
+        max.block.ms: ${PAYMENT_KAFKA_MAX_BLOCK_MS:3000}
+        request.timeout.ms: ${PAYMENT_KAFKA_REQUEST_TIMEOUT_MS:2500}
+        delivery.timeout.ms: ${PAYMENT_KAFKA_DELIVERY_TIMEOUT_MS:3000}
     consumer:
       enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -86,6 +91,7 @@ payment:
     heartbeat: PT10S
   webhook:
     processor-enabled: true
+    kafka-publish-timeout: ${PAYMENT_WEBHOOK_KAFKA_PUBLISH_TIMEOUT:PT3S}
     lease-ttl: PT1M
     heartbeat: PT15S
     retry:

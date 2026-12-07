@@ -1,21 +1,38 @@
 package com.platform.paymentservice.adapter.out.persistence;
 
 import com.platform.paymentservice.application.port.out.WebhookInboxPort;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public final class JdbcWebhookInboxAdapter implements WebhookInboxPort {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
+    private final MeterRegistry meters;
 
     public JdbcWebhookInboxAdapter(JdbcClient jdbc, TransactionTemplate transactions) {
+        this(jdbc, transactions, (MeterRegistry) null);
+    }
+
+    public JdbcWebhookInboxAdapter(JdbcClient jdbc, TransactionTemplate transactions, MeterRegistry meters) {
         this.jdbc = jdbc;
         this.transactions = transactions;
+        this.meters = meters;
+    }
+
+    @Autowired
+    public JdbcWebhookInboxAdapter(JdbcClient jdbc, TransactionTemplate transactions,
+                                   ObjectProvider<MeterRegistry> meterRegistry) {
+        this(jdbc, transactions, meterRegistry.getIfAvailable());
     }
 
     @Override
@@ -23,7 +40,20 @@ public final class JdbcWebhookInboxAdapter implements WebhookInboxPort {
         if (!delivery.encryptedRawBody().keyId().equals(delivery.encryptedSignature().keyId())) {
             throw new IllegalStateException("webhook body and signature must use the same encryption key");
         }
-        return transactions.execute(ignored -> saveInTransaction(delivery));
+        long startedNanos = System.nanoTime();
+        String outcome = "error";
+        try {
+            SaveResult result = transactions.execute(ignored -> saveInTransaction(delivery));
+            outcome = result == SaveResult.DUPLICATE_TERMINAL ? "duplicate_terminal" : "ready";
+            return result;
+        } finally {
+            if (meters != null) {
+                Timer.builder("payment.webhook.ingress.inbox")
+                        .tag("outcome", outcome)
+                        .register(meters)
+                        .record(System.nanoTime() - startedNanos, TimeUnit.NANOSECONDS);
+            }
+        }
     }
 
     private SaveResult saveInTransaction(VerifiedDelivery delivery) {
