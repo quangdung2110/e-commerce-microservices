@@ -262,3 +262,79 @@ groups:
           summary: 'Published-event retention is paused while the relay is behind'
           runbook_url: 'http://localhost:3001/d/backend-observability'
           description: 'The replay source is being preserved. Restore CDC before retention resumes. See docs/observability/runbook.md#outboxretentionpaused.'
+  # Kafka event pipeline visibility (Step 8): per-partition lag & hot-key skew, DLQ delivery blocking (Step 2),
+  # outbox receipt lag (Step 3), sync publish latency (Step 7) and broker replica health.
+  - name: kafka-event-pipeline-recording
+    rules:
+      - record: kafka:consumergroup_lag_partition:max
+        expr: max by (consumergroup, topic, partition) (kafka_consumergroup_lag)
+      - record: kafka:consumergroup_lag_skew_ratio
+        expr: max by (consumergroup, topic) (kafka_consumergroup_lag) / clamp_min(avg by (consumergroup, topic) (kafka_consumergroup_lag), 1)
+      - record: payment:webhook_kafka_publish_latency_seconds:p99_5m
+        expr: histogram_quantile(0.99, sum by (le) (rate(payment_webhook_ingress_publish_seconds_bucket{outcome="ok"}[5m])))
+  - name: kafka-event-pipeline-alerts
+    rules:
+      - alert: KafkaPartitionLagHigh
+        expr: kafka:consumergroup_lag_partition:max > 500
+        for: 5m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Kafka partition lag exceeds 500 on {{ $labels.consumergroup }} ({{ $labels.topic }}[p{{ $labels.partition }}])'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Single partition lag is elevated; inspect hot keys, consumer retry/nack or DLQ blocking on this partition.'
+      - alert: KafkaPartitionSkewDetected
+        expr: kafka:consumergroup_lag_skew_ratio > 3 and max by (consumergroup, topic) (kafka_consumergroup_lag) > 500
+        for: 10m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Kafka partition skew detected on {{ $labels.consumergroup }} ({{ $labels.topic }})'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Max partition lag exceeds 3x topic average for 10 minutes; inspect hot key distribution or single-partition consumer stall.'
+      - alert: KafkaDlqPublishFailure
+        expr: sum by (topic) (rate(notification_kafka_dlq_publish_total{outcome="failed"}[5m])) > 0 or sum by (topic) (rate(user_kafka_dlq_publish_total{outcome="failed"}[5m])) > 0
+        for: 2m
+        labels: {severity: critical, owner: backend}
+        annotations:
+          summary: 'Consumer failed to publish dead-letter record for {{ $labels.topic }}'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Source partition offset is intentionally held to prevent silent event loss (Step 2). Restore DLQ topic/ACL/broker availability.'
+      - alert: KafkaOutboxReceiptLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"payment-outbox-receipts|promotion-outbox-receipts"}) > 500
+        for: 10m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Outbox receipt observer {{ $labels.consumergroup }} is lagging on {{ $labels.topic }}'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Delayed receipts prevent outbox retention trimming (Step 3). Check receipt consumer assignment, ACLs and DB write latency.'
+      - alert: PaymentWebhookKafkaPublishSlow
+        expr: payment:webhook_kafka_publish_latency_seconds:p99_5m > 1.5
+        for: 5m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Payment webhook Kafka publish p99 exceeds 1.5s'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Approaching the 3s ingress publish timeout (Step 7). Check Kafka broker ACK latency and ISR health.'
+      - alert: PaymentWebhookKafkaPublishFailures
+        expr: sum(rate(payment_webhook_ingress_publish_seconds_count{outcome!="ok"}[5m])) > 0
+        for: 2m
+        labels: {severity: critical, owner: backend}
+        annotations:
+          summary: 'Payment webhook ingress failed to publish to Kafka'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Ingress is returning 503 Retry-After while preserving durable webhook_logs. Verify Kafka availability and WebhookRetryScanner progress.'
+      - alert: NotificationOutboxBacklogAge
+        expr: max(notification_outbox_oldest_age_seconds) > 30
+        for: 5m
+        labels: {severity: warning, owner: backend}
+        annotations:
+          summary: 'Notification outbox oldest unpublished row exceeds 30s'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Check notification outbox poller lease claims, Kafka ACK latency and DB availability.'
+      - alert: KafkaUnderReplicatedPartitions
+        expr: sum(kafka_topic_partition_under_replicated_partition) > 0
+        for: 2m
+        labels: {severity: critical, owner: platform}
+        annotations:
+          summary: 'Kafka cluster has under-replicated partitions'
+          runbook_url: 'http://localhost:3001/d/backend-observability'
+          description: 'Broker replica count in ISR dropped below RF. Check broker availability, disk I/O and network before ISR falls below min.insync.replicas.'

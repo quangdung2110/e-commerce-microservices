@@ -1,0 +1,82 @@
+# Cấu hình topic chuẩn cho cụm Staging (>= 3 Kafka brokers).
+# Áp dụng với KafkaInit.java:
+#   REPLICATION_FACTOR=3
+#   DEFAULT_MIN_INSYNC_REPLICAS=2
+#   DEFAULT_UNCLEAN_LEADER_ELECTION=false
+#   TOPICS_FILE=/scripts/topics.staging.txt
+#
+# Sizing dựa trực tiếp trên kết quả đo Bước 1–7:
+# - t.product.events (6): khớp Search 2 replicas x concurrency=3 (Bước 4).
+# - t.inventory.{stock,order}.events.v1 (6, retention=30d): khớp Search & Order, đủ runway 30 ngày cho OutboxVerifier.
+# - t.payment.events.v2 (6): khớp Order 2 replicas x concurrency=3 (Bước 7: ~57 rec/s/thread, tránh HoL row-lock) + payment-outbox-receipts.
+# - t.payment.webhooks.raw (3): khớp payment-webhook-processor (auto-offset-reset=earliest, Bước 8).
+# - t.cart.events (8): khớp Cart relay Concurrency=8, phân tán leader đa broker tránh nghẽn MaxOpenRequests=1 của Idempotent producer (Bước 7).
+# - t.review.events (3): giữ partition key=product_id để tối đa hóa batch-coalescing + _bulk (Bước 7: 184–982 ev/s).
+# - t.catalog.control.events (1): giữ thứ tự toàn cục cho tín hiệu điều khiển reindex.
+# - Topic nội bộ Kafka Connect (RF=3, min.ISR=2, compact): bắt buộc cho cụm Connect >= 2 workers.
+
+# Auth
+t.auth.events                         3  retention.ms=604800000
+t.auth.events.dlq                     3  retention.ms=2592000000,max.message.bytes=2097152
+t.auth.notification.events            3  retention.ms=604800000
+t.auth.notification.events.dlq        3  retention.ms=2592000000,max.message.bytes=2097152
+
+# User
+t.user.events                         3  retention.ms=604800000
+t.user.events.dlq                     3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Cart (64 Redis buckets, 8 relay workers)
+t.cart.events                         8  retention.ms=604800000
+t.cart.events.dlq                     3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Product (Debezium outbox) và Search
+t.product.events                      6  retention.ms=604800000
+t.product.events.promotion.dlq        3  retention.ms=2592000000,max.message.bytes=2097152
+t.category.events                     3  retention.ms=604800000
+t.catalog.control.events              1  retention.ms=604800000
+
+# Promotion (Debezium outbox) → Product + receipt observer (Bước 3)
+t.promotion.markdown.events           3  retention.ms=1209600000
+t.promotion.markdown.events.dlq       3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Inventory (Debezium outbox): bắt buộc 30 ngày (2592000000 ms) theo docs/inventory/operations.md
+t.inventory.order.events.v1           6  retention.ms=2592000000
+t.inventory.stock.events.v1           6  retention.ms=2592000000
+
+# Delivery → Order (dự trữ)
+t.delivery.order.events.v1            3  retention.ms=604800000
+
+# Order (Debezium outbox)
+t.order.events                        6  retention.ms=1209600000
+t.order.events.dlq                    3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Payment (Debezium outbox + webhook inbox): 15 ngày khớp outbox retention của Payment
+t.payment.events.v2                   6  retention.ms=1296000000
+t.payment.webhooks.raw                3  retention.ms=604800000
+
+# Review (outbox): partition key BẮT BUỘC là product_id
+t.review.events                       3  retention.ms=604800000
+t.review.events.dlq                   3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Notification
+t.notification.critical.v1            3  retention.ms=604800000
+t.notification.critical.v1.dlq        3  retention.ms=2592000000,max.message.bytes=2097152
+t.notification.transactional.v1       3  retention.ms=604800000
+t.notification.transactional.v1.dlq   3  retention.ms=2592000000,max.message.bytes=2097152
+t.notification.bulk.v1                3  retention.ms=604800000
+t.notification.bulk.v1.dlq            3  retention.ms=2592000000,max.message.bytes=2097152
+t.notification.outcomes.v1            3  retention.ms=604800000
+t.notification.outcomes.v1.dlq        3  retention.ms=2592000000,max.message.bytes=2097152
+
+# Heartbeat Debezium (3 ngày)
+__debezium-heartbeat.product-db       1  retention.ms=259200000
+__debezium-heartbeat.promotion-db     1  retention.ms=259200000
+__debezium-heartbeat.inventory-db     1  retention.ms=259200000
+__debezium-heartbeat.order-db         1  retention.ms=259200000
+__debezium-heartbeat.payment-db       1  retention.ms=259200000
+__debezium-heartbeat.review           1  retention.ms=259200000
+
+# Kafka Connect internal topics (multi-worker HA)
+product-service-connect-configs       1  cleanup.policy=compact
+product-service-connect-offsets       25 cleanup.policy=compact
+product-service-connect-status        5  cleanup.policy=compact

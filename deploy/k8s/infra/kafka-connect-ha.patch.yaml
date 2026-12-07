@@ -1,0 +1,61 @@
+# Strategic-merge patch cho Staging/Production multi-worker Kafka Connect (Bước 8).
+# Không áp dụng trực tiếp vào overlay local 1-broker; dùng trong Kustomize overlay staging/prod
+# khi cụm Kafka có >= 3 broker và các topic nội bộ product-service-connect-{configs,offsets,status}
+# đã được tạo với RF=3, min.insync.replicas=2 (xem infra/kafka/topics.staging.txt).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-connect
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  template:
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: kafka-connect
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: kafka-connect
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            # Khi chạy nhiều worker, mỗi worker phải quảng bá IP pod thật để forward REST API
+            # sang leader; giữ listener nội bộ trong namespace data cùng NetworkPolicy/mTLS.
+            - name: CONNECT_LISTENERS
+              value: http://0.0.0.0:8083
+            - name: CONNECT_REST_ADVERTISED_HOST_NAME
+              value: $(POD_IP)
+            - name: ADVERTISED_HOST_NAME
+              value: $(POD_IP)
+            - name: CONFIG_STORAGE_REPLICATION_FACTOR
+              value: "3"
+            - name: OFFSET_STORAGE_REPLICATION_FACTOR
+              value: "3"
+            - name: STATUS_STORAGE_REPLICATION_FACTOR
+              value: "3"
+            - name: CONNECT_PRODUCER_ENABLE_IDEMPOTENCE
+              value: "true"
+            - name: CONNECT_PRODUCER_MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION
+              value: "5"
+            - name: CONNECT_PRODUCER_COMPRESSION_TYPE
+              value: lz4
+            - name: HEAP_OPTS
+              value: -Xms1g -Xmx2g
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1536Mi
+            limits:
+              memory: 3Gi

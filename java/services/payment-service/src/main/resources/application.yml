@@ -30,6 +30,7 @@ spring:
         delivery.timeout.ms: ${PAYMENT_KAFKA_DELIVERY_TIMEOUT_MS:3000}
     consumer:
       enable-auto-commit: false
+      auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       properties:
@@ -37,6 +38,7 @@ spring:
     listener:
       observation-enabled: true
       ack-mode: manual_immediate
+      concurrency: ${PAYMENT_KAFKA_LISTENER_CONCURRENCY:1}
 
     template:
       observation-enabled: true
