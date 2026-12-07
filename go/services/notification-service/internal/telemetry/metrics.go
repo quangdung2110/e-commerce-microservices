@@ -20,6 +20,8 @@ type Metrics struct {
 	KafkaConsumerLag      *prometheus.GaugeVec     // lane, topic, partition
 	DecideStepRejections  *prometheus.CounterVec   // lane, step, reason_code
 	DeadLetterTotal       *prometheus.CounterVec   // topic, reason
+	KafkaDLQPublishTotal  *prometheus.CounterVec   // topic, outcome
+	KafkaDLQRedriveTotal  *prometheus.CounterVec   // topic
 	SubjectSequenceEvents *prometheus.CounterVec   // source, outcome
 
 	// 2.2 deliver
@@ -81,6 +83,8 @@ func New() *Metrics {
 	m.KafkaConsumerLag = f.gauge("kafka_consumer_lag", "Consumer lag", "lane", "topic", "partition")
 	m.DecideStepRejections = f.counter("decide_step_rejections_total", "Decide step that rejected", "lane", "step", "reason_code")
 	m.DeadLetterTotal = f.counter("dead_letter_total", "Messages parked on a DLQ topic", "topic", "reason")
+	m.KafkaDLQPublishTotal = f.counter("kafka_dlq_publish_total", "Kafka dead-letter publish events by outcome (attempted, acknowledged, failed)", "topic", "outcome")
+	m.KafkaDLQRedriveTotal = f.counter("kafka_dlq_redrive_total", "Manually replayed Kafka dead letters handled successfully by the originating consumer group", "topic")
 	m.SubjectSequenceEvents = f.counter("subject_sequence_events_total", "Order notification sequence outcomes", "source", "outcome")
 
 	m.DeliveryPendingCount = f.gauge("delivery_pending_count", "Ready rows not yet claimed", "lane", "channel")

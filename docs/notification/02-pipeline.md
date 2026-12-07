@@ -182,6 +182,8 @@ onMessage(event):
 
 Envelope không parse được (thiếu `id`/`type`/`source`/`data`) → publish nguyên message sang topic `<topic>.dlq` của nguồn (kèm header `x-dlq-reason`) rồi commit offset; lỗi DB tạm thời → retry tại chỗ tối đa `consume_max_attempts` rồi mới DLQ. Lỗi contract của producer (`unknown_template`, `invalid_template_data`, `missing_sequence`, `sequence_collision`, …) **không** đi Kafka DLQ: row `notification_request.decision = FAILED` chính là "DLQ" dạng bảng mà ops API `dlq/redrive` và alert đọc.
 
+Kafka consumer chỉ đánh dấu offset sau khi broker ACK bản ghi DLQ. Khi ghi DLQ lỗi, consumer giữ record đầu hàng và thử ghi lại sau 5 giây trên cùng partition. Handler nghiệp vụ vẫn giữ kết quả lỗi trong session đó. Khi session kết thúc, Kafka có thể phát lại từ offset chưa commit.
+
 "Payload digest" của ledger là `sha256` của JSON chuẩn hoá từ khối `data` (key sắp xếp, số giữ nguyên chữ số, bỏ khoảng trắng) — Order serialize lại cùng một command theo thứ tự key khác vẫn là cùng payload; đổi bất kỳ giá trị nào là payload khác ([09-data-model.md](./09-data-model.md) §3).
 
 Ba quy tắc:
