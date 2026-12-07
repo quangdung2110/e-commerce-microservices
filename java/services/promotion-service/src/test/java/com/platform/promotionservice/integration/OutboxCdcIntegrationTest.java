@@ -8,6 +8,8 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SpecVersion;
 import com.platform.promotionservice.domain.entity.CampaignEntity;
 import com.platform.promotionservice.domain.enums.PublicationStatus;
+import com.platform.promotionservice.infrastructure.kafka.OutboxReceiptListener;
+import com.platform.promotionservice.infrastructure.persistence.PromotionJdbc;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -32,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -82,6 +86,10 @@ class OutboxCdcIntegrationTest extends AbstractPromotionIntegrationTest {
             .withStartupTimeout(Duration.ofMinutes(3));
 
     private static boolean started;
+    @Autowired
+    private OutboxReceiptListener receipts;
+    @Autowired
+    private PromotionJdbc persistence;
 
     @BeforeAll
     static void startKafkaAndConnect() {
@@ -159,6 +167,22 @@ class OutboxCdcIntegrationTest extends AbstractPromotionIntegrationTest {
             previousRevision = revision;
             previousOffset = record.offset();
         }
+
+        var first = delivered.get(stored.getFirst().get("event_id"));
+        var second = delivered.get(stored.getLast().get("event_id"));
+        receipts.observe(List.of(first, first, new ConsumerRecord<>(
+                TOPIC, second.partition(), second.offset(), "wrong-product", second.value())));
+        assertThat(jdbcTemplate.queryForList("SELECT event_id::text FROM outbox_delivery_receipts", String.class))
+                .containsExactly(stored.getFirst().get("event_id"));
+        Instant futureCutoff = Instant.now().plus(Duration.ofDays(1));
+        assertThat(persistence.trimOutbox(futureCutoff)).isEqualTo(1);
+        assertThat(persistence.oldestExpiredOutboxWithoutReceipt(futureCutoff)).isNotNull();
+        assertThat(storedRows(product)).extracting(row -> row.get("event_id"))
+                .containsExactly(stored.getLast().get("event_id"));
+
+        receipts.observe(List.of(second));
+        assertThat(persistence.trimOutbox(futureCutoff)).isEqualTo(1);
+        assertThat(persistence.oldestExpiredOutboxWithoutReceipt(futureCutoff)).isNull();
     }
 
     // ------------------------------------------------------------------ fixture

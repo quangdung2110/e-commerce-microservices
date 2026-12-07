@@ -492,7 +492,7 @@ SPOP; xử lý sau campaign end hoặc pause/cancel không biến acquisition h�
 revision, có thể repair dangling rule và không tạo event loop trở lại Product.
 - Wallet `EXPIRED` giữ cho audit; lazy transition khi truy vấn.
 - Command receipt chỉ trim sau `retain_until` và maximum Temporal retry/late-recovery
-horizon. Outbox trim độc lập theo CDC watermark/replay horizon.
+horizon. Outbox chỉ được dọn khi đã quá hạn và có receipt tương ứng trong `outbox_delivery_receipts`.
 
 
 

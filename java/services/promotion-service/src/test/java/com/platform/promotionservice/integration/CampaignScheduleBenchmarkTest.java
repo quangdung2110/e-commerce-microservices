@@ -313,7 +313,7 @@ class CampaignScheduleBenchmarkTest extends AbstractPromotionIntegrationTest {
 
     /** Xoá outbox + đưa sequence về đầu + dọn ZSET để mỗi lần đo bắt đầu từ cùng trạng thái. */
     private void reset() {
-        jdbcTemplate.execute("TRUNCATE promotion_outbox_events");
+        jdbcTemplate.execute("TRUNCATE promotion_outbox_events, outbox_delivery_receipts");
         jdbcTemplate.execute("ALTER SEQUENCE markdown_source_revision_seq RESTART");
         redis.execute((RedisCallback<Object>) connection -> {
             connection.serverCommands().flushDb();

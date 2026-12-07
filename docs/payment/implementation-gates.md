@@ -102,7 +102,7 @@ thuộc Gate 3.
   Reconciliation bao phủ Payment/Refund/Dispute, balance movement fee/payout/
   dispute withdrawal-reinstatement, freeze control bền vững và `CORR` qua FSM.
   Trimmer có PostgreSQL advisory singleton, legal hold/export manifest và outbox
-  cleanup fail-closed dưới CDC watermark.
+  cleanup chỉ áp dụng cho event quá hạn có Kafka receipt.
 - [x] Admin/review tooling: đủ 9 operation internal OpenAPI; claim/resolve/replay/
   reconcile/freeze/correction idempotent, maker-checker, actor/cause audit; manual
   correction đi qua FSM; amount/dispute correction yêu cầu Accounting approval;

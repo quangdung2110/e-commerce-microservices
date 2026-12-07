@@ -126,7 +126,7 @@ Webhook endpoint đăng ký trên Stripe Dashboard/CLI phải subscribe đúng t
 | `payment.reconciliation.auto-correction-frozen` | Default trước control row đầu tiên; Finance Ops API ghi freeze bền vững vào `reconciliation_runs` lane `CONTROL` | `false` |
 | `payment.webhook.retry.max` / `base-delay` / `interval` / `batch-size` | Auto-Retry Worker | 8 / `PT30S` / `PT30S` / 100 |
 | `payment.review.idempotency-retention` | Replay window cho claim/resolve/correction/start/freeze | `P7D` |
-| `payment.retention.cron` / `batch-size` / `outbox-slot-name` | Lịch, batch và đúng logical slot cho Trimmer | `0 30 3 * * *` / 5.000 / `payment_outbox_slot` |
+| `payment.retention.cron` / `batch-size` | Lịch và giới hạn batch của Trimmer | `0 30 3 * * *` / 5.000 |
 | `payment.retention.outbox-days` / `webhook-raw-days` / `webhook-metadata-months` / `financial-years` / `reconciliation-run-months` | Retention Trimmer (`data.md §7`) | 15 / 90 / 12 / 7 / 12 |
 
 ### 2.4. Hạ tầng
@@ -146,8 +146,9 @@ theo `aggregate_type`, key `partition_key` và chuyển `payload` full structure
 CloudEvent nguyên vẹn thành Kafka value. Cột `headers` chỉ mirror metadata cho
 observability, không phải wire authority ([ADR-015](./decisions/ADR-015-canonical-asyncapi-and-structured-cloudevents.md)).
 Credential là secret.
-Connector cấu hình không phát DELETE/tombstone từ cleanup. Trimmer chỉ xóa outbox
-khi `commit_lsn` đã dưới `confirmed_flush_lsn` của đúng replication slot và connector healthy.
+Connector cấu hình không phát DELETE/tombstone từ cleanup. Consumer
+`payment-outbox-receipts` đọc `t.payment.events.v2` và lưu bằng chứng cho từng event.
+Trimmer chỉ xóa outbox quá hạn khi có receipt tương ứng. [Phục hồi outbox sau sự cố CDC](../observability/outbox-receipt-recovery.md)
 
 ## 3. Quan sát hệ thống
 
@@ -170,7 +171,7 @@ Quy ước: Micrometer/Prometheus, prefix `payment_`; **không** label bằng
 | `payment_fsm_transitions_total` | counter | `transition_id`, `triggered_by` | Sức khỏe FSM; `T3a` là decline rate |
 | `payment_fsm_invalid_transitions_total` | counter | `from`, `event` | Phải ~0 |
 | `payment_optimistic_lock_conflicts_total` | counter | `aggregate` | Cao bất thường = webhook/poller giẫm nhau |
-| `payment_outbox_pending_age_seconds` | gauge | — | `now − min(created_at)` của outbox chưa qua CDC watermark |
+| `payment_outbox_pending_age_seconds` | gauge | — | `now − min(created_at)` của outbox chưa có Kafka receipt |
 | `payment_outbox_events_total` | counter | `event_type` | Đối chiếu với Kafka record count |
 | `payment_provider_request_duration_seconds` | histogram | `operation_type`, `outcome` (`ok`, `rejected`, `timeout`, `error`) | Stripe latency/error |
 | `payment_provider_operations_pending` | gauge | `status` (`REQUESTED`, `UNKNOWN`), `operation_type` | Recovery backlog |
@@ -250,7 +251,7 @@ lý trong giờ làm), **P3** (ticket). Mọi alert link tới runbook §9.
 | PostgreSQL chậm/lock | Latency, pool timeout | Initiate p95 vượt SLO | `statement_timeout` cắt; scanner giảm batch | Tuning; xem §9.12 |
 | Redis unavailable | Hạ tầng chung báo lỗi | Không có với Payment Gate 3 | Payment không có Redis read/write path; DB idempotency/lease vẫn hoạt động | Khôi phục độc lập, không cần chuyển mode Payment |
 | Kafka unavailable | Endpoint `kafka_error` | Stripe nhận `5xx` → **Stripe retry** 3–5 lần trong ~3 ngày (không mất) | Outbox tích lũy trong DB; CDC relay sau | Kafka lên → Debezium bắt kịp; nếu Stripe đã hết retry, replay từ Stripe Dashboard ("Resend") hoặc reconciliation |
-| Debezium/Kafka Connect down | Outbox age | Order không nhận fact (saga chờ) | State DB đúng; outbox không bị trimmer xóa vì dưới watermark | Restart connector; **không** publish tay |
+| Debezium/Kafka Connect down | Outbox age | Order chờ fact | Trimmer giữ outbox thiếu receipt | Phục hồi connector và đối soát event theo §9.3 |
 | Stripe API lỗi/timeout | Provider error rate | Initiate/refund `503`; cancel pending | Operation `UNKNOWN`; trước horizon replay same-key, sau horizon lookup-only; không suy luận | Stripe hồi → recovery bind/review |
 | Stripe rate limit (429) | Provider `error` với code 429 | Như trên | SDK retry có backoff; scheduler giảm batch | Giảm interval scanner/poller tạm thời |
 | Webhook miss (Stripe outage/network) | Refund age, reconciliation drift | Fact đến trễ | Poller (refund `PROCESSING`) và reconciliation (payment; refund `SUCCESS` trong 35 ngày) chốt từ `retrieve` | Không cần thao tác |
@@ -353,7 +354,7 @@ webhook, 1 order ≈ 1.3 attempt, refund ≈ 2% order.
 | Webhook DB Retry | 1 phút | `RECEIVED/RETRY_WAIT` + expired `PROCESSING` lease → claim/process | DB lease/fencing; max attempts → `DEAD` | `WF-PAYMENT-009` |
 | Manual Inbox Replay | Manual | Verified retained row → `RETRY_WAIT` | Maker-checker, actor/cause, rate limit | `WF-PAYMENT-009` |
 | Dispute deadline alert | Alert rule ngoài module, chưa có `@Scheduled` worker | Query active disputes gần `evidence_due_at`; case `DISPUTE_OPENED` đã được tạo ở D1 | Dashboard/alert ownership; không được mô tả như runtime worker Gate 3 | `WF-PAYMENT-013` |
-| Retention Trimmer | 03:30 hàng ngày | Xóa theo `data.md §7`; outbox chỉ dưới CDC watermark | Singleton; batch 5.000; `statement_timeout` 60s | `data.md §7` |
+| Retention Trimmer | 03:30 hàng ngày | Xóa theo `data.md §7`, outbox cần receipt | Singleton, batch 5.000, `statement_timeout` 60s | `data.md §7` |
 
 Mọi worker: export `payment_scheduler_run_duration_seconds`, log một dòng
 summary/run (`worker`, `scanned`, `acted`, `errors`), và dừng sạch khi nhận SIGTERM
@@ -389,10 +390,10 @@ thật để đối chiếu; (3) ghi timeline vào incident trước khi thao t�
 
 1. Trạng thái connector (`/connectors/<name>/status`), task `FAILED` → log
    Connect; restart task.
-2. Replication slot lag (`pg_replication_slots`) → nếu slot bị drop, tạo lại connector
-   với snapshot `never` **và** replay outbox từ `created_at` của record cuối trên Kafka
-   (đối chiếu `event_id`); consumer dedup theo CloudEvents `id`.
-3. Trimmer không được chạy trong lúc này (kiểm tra watermark guard).
+2. Kiểm tra replication slot và group ghi receipt. Xác định từng event thiếu theo
+   [runbook phục hồi outbox](../observability/outbox-receipt-recovery.md).
+3. Giữ bản ghi thiếu receipt trong outbox. Với event đã xác nhận thiếu, yêu cầu phát lại
+   qua CDC theo `event_id` và đối chiếu kết quả ở Order.
 
 ### 9.4. Provider operation kẹt
 
@@ -517,8 +518,8 @@ Các case giả đã tạo không tự biến mất khi deploy. Finance/Payment 
    recovery) hoặc batch; kiểm tra partial index còn được dùng (`EXPLAIN`).
 2. Bloat `payment_status_history`/`webhook_logs` → `pg_stat_user_tables.n_dead_tup`;
    tune `autovacuum_vacuum_scale_factor` cho hai bảng này (0.01).
-3. Trimmer: kiểm tra `payment_trimmer_deleted_rows_total`; nếu outbox không được xóa
-   do watermark → xem §9.3.
+3. Trimmer theo dõi `payment_trimmer_deleted_rows_total` và log bản ghi quá hạn cũ nhất
+   thiếu receipt. Xem §9.3 để đối chiếu CDC.
 4. Pool exhaustion → tìm transaction dài (`pg_stat_activity`), thường là worker giữ
    TX trong lúc gọi Stripe — **vi phạm thiết kế** (`data.md §5`), sửa code.
 

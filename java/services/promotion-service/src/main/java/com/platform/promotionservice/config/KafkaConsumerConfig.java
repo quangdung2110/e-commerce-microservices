@@ -25,7 +25,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Consumer duy nhất của Promotion: Product tombstone {@code product-deleted.v1}
+ * Consumer Product tombstone {@code product-deleted.v1} của Promotion
  * trên {@code t.product.events} (WF-PROMO-009). Ack theo record sau khi listener
  * trả về, tức sau khi transaction DB đã commit. Producer duy nhất phục vụ DLQ;
  * event nghiệp vụ không bao giờ publish trực tiếp (ADR-016).

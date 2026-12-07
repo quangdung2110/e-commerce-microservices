@@ -200,11 +200,10 @@ class PaymentUseCaseConfiguration {
             @Value("${payment.retention.webhook-raw-days:90}") int webhookRawDays,
             @Value("${payment.retention.webhook-metadata-months:12}") int webhookMetadataMonths,
             @Value("${payment.retention.reconciliation-run-months:12}") int reconciliationRunMonths,
-            @Value("${payment.retention.financial-years:7}") int financialYears,
-            @Value("${payment.retention.outbox-slot-name:payment_outbox_slot}") String slotName) {
+            @Value("${payment.retention.financial-years:7}") int financialYears) {
         return new RetentionTrimmerService(retention, clock, new RetentionPort.Policy(
                 outboxDays, webhookRawDays, webhookMetadataMonths,
-                reconciliationRunMonths, financialYears, slotName));
+                reconciliationRunMonths, financialYears));
     }
 
     @Bean

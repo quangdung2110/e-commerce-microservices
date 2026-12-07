@@ -1,0 +1,58 @@
+# Phục hồi outbox Payment và Promotion sau sự cố CDC
+
+| Service / database | Bảng nguồn | Kafka topic | Group ghi receipt |
+|---|---|---|---|
+| Payment / `payment_service` | `outbox_events` | `t.payment.events.v2` | `payment-outbox-receipts` |
+| Promotion / `promotion_service` | `promotion_outbox_events` | `t.promotion.markdown.events` | `promotion-outbox-receipts` |
+
+Consumer đọc record đã commit trên topic Kafka của service. Nó đối chiếu event ID, partition key và payload với outbox rồi lưu `outbox_delivery_receipts` gồm topic, partition, offset và thời điểm quan sát. Các trường object null được chuẩn hóa vì Debezium EventRouter có thể bỏ chúng trên wire. Batch chỉ tiến offset sau khi giao dịch ghi receipt hoàn tất. Receipt chứng minh event đã tới Kafka. Đối soát nghiệp vụ vẫn thực hiện ở Order hoặc Product.
+
+Retention chỉ xóa outbox quá hạn có receipt. Trigger ở database giữ bản ghi chưa có receipt kể cả khi trimmer phiên bản cũ vẫn chạy trong rollout. Receipt của một event được dọn cùng bản ghi outbox. Khi rollout, áp dụng migration V5, cấp quyền đọc đúng topic và group cho service rồi xác minh consumer có assignment. Local Compose và Kubernetes dùng [ACL chung](../../infra/kafka/acls.txt). Staging và production cần áp cùng quyền trên broker thực tế. Quyền ghi topic nghiệp vụ thuộc Debezium.
+
+## Xác định phạm vi thiếu event
+
+1. Kiểm tra trạng thái task Connect, replication slot và lịch sử offset trước khi đổi cấu hình. Sau khi phục hồi CDC, xác nhận một event mới đi tới Kafka và có receipt. `confirmed_flush_lsn` giúp chẩn đoán tiến độ WAL. Tạo lại slot có thể để lại bản ghi nguồn chưa từng xuất hiện trên Kafka. [Debezium PostgreSQL 3.0 và chế độ `no_data`](https://debezium.io/documentation/reference/3.0/connectors/postgresql.html#postgresql-snapshots)
+2. Kiểm tra lag của group ghi receipt theo từng partition. Đối chiếu các event trong khoảng bị ảnh hưởng với receipt và lịch sử Kafka còn đọc được. Thiếu receipt có thể do group chưa bắt kịp, ACL sai hoặc lịch sử đã hết retention.
+3. Xác nhận event thiếu bằng bằng chứng nằm trong khoảng lịch sử còn đầy đủ hoặc từ sự cố nguồn có thể đối soát. Với event có lịch sử không đầy đủ, giữ outbox và đối soát với trạng thái nghiệp vụ trước khi quyết định phục hồi. Cảnh báo `Outbox retention is holding unobserved events` ghi thời điểm tạo của bản ghi quá hạn cũ nhất còn thiếu receipt.
+
+Để xem tuổi event cũ nhất đang chờ receipt trước khi đến hạn retention, chạy truy vấn sau trên Payment. Với Promotion dùng `public.promotion_outbox_events`.
+
+```sql
+SELECT o.event_id, o.created_at, now() - o.created_at AS pending_age
+FROM public.outbox_events o
+WHERE NOT EXISTS (SELECT 1 FROM public.outbox_delivery_receipts r WHERE r.event_id = o.event_id)
+ORDER BY o.created_at
+LIMIT 1;
+```
+
+## Phát lại đúng event đã xác nhận thiếu
+
+Chạy trong đúng database bằng vai trò sở hữu hàm hoặc có quyền thực thi được cấp. Hàm `public.request_outbox_replay(event_id, request_id[, previous_request_id])` khóa bản ghi nguồn, kiểm tra receipt và yêu cầu đã ghi, rồi tạo một INSERT mới cho Debezium trong cùng giao dịch. ID, key, payload, metadata nghiệp vụ và `created_at` giữ nguyên. Dùng thứ tự nghiệp vụ đã xác định khi phục hồi nhiều event cùng aggregate. Order và Product vẫn áp dụng các kiểm tra về dedup, phiên bản, và thứ tự của chúng.
+
+```sql
+-- Cấp một UUID cho yêu cầu và dùng lại UUID đó khi retry cùng thao tác.
+SELECT public.request_outbox_replay(
+  '00000000-0000-4000-8000-000000000901'::uuid,
+  '00000000-0000-4000-8000-000000000902'::uuid
+);
+```
+
+| Kết quả | Ý nghĩa |
+|---|---|
+| `requested` | Giao dịch đã lên lịch một INSERT để Debezium phát. Xác nhận Kafka và consumer sau đó. |
+| `already_requested` | Cùng UUID yêu cầu đã được lưu. Kiểm tra tiến độ của yêu cầu đó. |
+| `already_observed` | Database có receipt cho event. |
+| `request_changed` | Request đang lưu khác request mà thao tác này dự kiến thay thế. Đọc lại trạng thái đang lưu. |
+| `not_found` | Outbox không còn row cho ID này. Tra Kafka và bằng chứng nghiệp vụ để xác nhận trạng thái. |
+
+Chỉ khi có bằng chứng yêu cầu trước cũng bị mất qua sự cố CDC mới dùng UUID yêu cầu mới và truyền UUID cũ vào `previous_request_id`. Kiểm tra event ID, key và offset tại Kafka, sau đó xác nhận Order đã áp dụng payment fact hoặc Product đã áp dụng revision tương ứng. Nếu trimmer đã dọn outbox, receipt cũng đã được dọn. Dùng bản ghi Kafka và kết quả phía nhận để hoàn tất đối soát.
+
+## Kiểm tra cô lập
+
+Build hai service JAR rồi chạy từ root repo:
+
+```powershell
+py scripts/ops/tests/verify_outbox_retention.py
+```
+
+Phép thử dùng PostgreSQL, Kafka, Connect và hai service thật trong một mạng Docker riêng. Nó tạo event thiếu trong lúc CDC vắng mặt, tạo lại slot, xác nhận marker mới đã phát, chạy trimmer thật, replay theo ID và đối soát key/payload trên Kafka cùng receipt/trimmer của service. Đối soát nghiệp vụ Order và Product thuộc các bài kiểm tra riêng.
