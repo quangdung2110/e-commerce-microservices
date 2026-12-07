@@ -66,6 +66,7 @@ Mỗi runbook: triệu chứng → xác nhận → hành động → kết thúc
 4. Sau khi producer sửa: request cũ trong DLQ **không** redrive (payload sai); producer phát lại nếu nghiệp vụ cần (dedup lớp B chặn trùng nếu cùng `dedup_key`).
 5. Với critical: DLQ critical nghĩa là OTP/reset không tới — xem `source` (Auth) ngay, leo thang nếu > 5 phút.
 6. DLQ Kafka (`*.dlq`, khác với bảng `notification_request`): nhiều topic dùng chung với service khác (`t.auth.events.dlq`, `t.review.events.dlq`, `t.user.events.dlq`, `t.cart.events.dlq`). Chỉ xử lý message có header `x-dlq-consumer-group` thuộc Notification (`notification-user-lifecycle`, `notification-review-transactional`, `notification-preferences`, `notification-cart-bulk`, `notification-auth-critical`, `notification-{critical,transactional,bulk}`); không redrive cả topic ([10-interfaces.md](./10-interfaces.md) §9).
+7. Khi `notification_kafka_dlq_publish_total{outcome="failed"}` tăng, đối chiếu broker/topic DLQ và offset nguồn trong log trước khi thao tác. Partition tiếp tục sau khi Kafka ACK bản ghi DLQ. Khi republish thủ công, giữ header nguồn để lượt xử lý thành công ở đúng topic và group được đếm trong `notification_kafka_dlq_redrive_total`. Đối chiếu thêm committed offset và kết quả nghiệp vụ. Theo dõi Kafka redrive riêng với redrive delivery trên ops API.
 
 ### R-05 · SES quota (`SesDailyQuotaNearLimit`, Throttling)
 

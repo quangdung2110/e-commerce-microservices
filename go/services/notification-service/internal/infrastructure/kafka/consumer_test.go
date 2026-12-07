@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"github.com/IBM/sarama"
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
 	"github.com/ecommerce/notification-service/internal/common/config"
 	apperr "github.com/ecommerce/notification-service/internal/common/errors"
 	"github.com/ecommerce/notification-service/internal/infrastructure/cloudevents"
+	"github.com/ecommerce/notification-service/internal/telemetry"
 )
 
 func TestFailureAction(t *testing.T) {
@@ -73,16 +77,103 @@ func TestCopyHeaders(t *testing.T) {
 
 // fakeDLQ records dead letters.
 type fakeDLQ struct {
-	topic   string
-	headers map[string]string
-	reason  string
-	calls   int
+	topic     string
+	headers   map[string]string
+	reason    string
+	calls     int
+	failure   error
+	onPublish func()
 }
 
 func (f *fakeDLQ) PublishDeadLetter(_ context.Context, topic string, _, _ []byte, headers map[string]string, reason string) error {
 	f.calls++
 	f.topic, f.headers, f.reason = topic, headers, reason
-	return nil
+	if f.onPublish != nil {
+		f.onPublish()
+	}
+	return f.failure
+}
+
+type recordingSession struct {
+	sarama.ConsumerGroupSession
+	ctx    context.Context
+	marked []int64
+}
+
+func (s *recordingSession) Context() context.Context { return s.ctx }
+func (s *recordingSession) MarkMessage(message *sarama.ConsumerMessage, _ string) {
+	s.marked = append(s.marked, message.Offset)
+}
+
+type recordClaim struct {
+	sarama.ConsumerGroupClaim
+	records <-chan *sarama.ConsumerMessage
+}
+
+func (c recordClaim) Messages() <-chan *sarama.ConsumerMessage { return c.records }
+func (c recordClaim) HighWaterMarkOffset() int64               { return 23 }
+
+func claimFor(messages ...*sarama.ConsumerMessage) recordClaim {
+	ch := make(chan *sarama.ConsumerMessage, len(messages))
+	for _, message := range messages {
+		ch <- message
+	}
+	close(ch)
+	return recordClaim{records: ch}
+}
+
+func TestDLQFailureKeepsSourceOffsetForNextSession(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	dlq := &fakeDLQ{failure: errors.New("broker did not acknowledge DLQ"), onPublish: cancel}
+	metrics := telemetry.New()
+	first := &sarama.ConsumerMessage{Topic: srcCfg().Topic, Offset: 20, Partition: 1}
+	poison := &sarama.ConsumerMessage{Topic: srcCfg().Topic, Offset: 21, Partition: 1}
+	later := &sarama.ConsumerMessage{Topic: srcCfg().Topic, Offset: 22, Partition: 1}
+	var handled []int64
+	h := &groupHandler{src: srcCfg(), dlq: dlq, maxAttempts: 1, metrics: metrics, logger: nopLogger(),
+		handle: func(_ context.Context, msg *sarama.ConsumerMessage) error {
+			handled = append(handled, msg.Offset)
+			if msg.Offset == poison.Offset {
+				return cloudevents.ErrInvalidEnvelope
+			}
+			return nil
+		}}
+	counterValue := func(counter prometheus.Counter) float64 {
+		var value dto.Metric
+		require.NoError(t, counter.Write(&value))
+		return value.GetCounter().GetValue()
+	}
+
+	session := &recordingSession{ctx: ctx}
+	require.NoError(t, h.ConsumeClaim(session, claimFor(first, poison, later)))
+	require.Equal(t, []int64{first.Offset}, session.marked)
+	require.Equal(t, []int64{first.Offset, poison.Offset}, handled)
+	require.Equal(t, float64(0), counterValue(metrics.DeadLetterTotal.WithLabelValues(first.Topic, ReasonInvalidEnvelope)))
+
+	dlq.failure, dlq.onPublish = nil, nil
+	session = &recordingSession{ctx: context.Background()}
+	require.NoError(t, h.ConsumeClaim(session, claimFor(poison, later)))
+	require.Equal(t, []int64{poison.Offset, later.Offset}, session.marked)
+	require.Equal(t, []int64{first.Offset, poison.Offset, poison.Offset, later.Offset}, handled)
+	require.Equal(t, "1", dlq.headers[HeaderDLQPartition])
+	require.Equal(t, "21", dlq.headers[HeaderDLQOffset])
+	require.Equal(t, float64(2), counterValue(metrics.KafkaDLQPublishTotal.WithLabelValues(first.Topic, "attempted")))
+	require.Equal(t, float64(1), counterValue(metrics.KafkaDLQPublishTotal.WithLabelValues(first.Topic, "failed")))
+	require.Equal(t, float64(1), counterValue(metrics.KafkaDLQPublishTotal.WithLabelValues(first.Topic, "acknowledged")))
+	require.Equal(t, float64(1), counterValue(metrics.DeadLetterTotal.WithLabelValues(first.Topic, ReasonInvalidEnvelope)))
+
+	headers := []*sarama.RecordHeader{
+		{Key: []byte(HeaderDLQTopic), Value: []byte(later.Topic)},
+		{Key: []byte(HeaderDLQGroup), Value: []byte("another-group")},
+	}
+	later.Headers = headers
+	require.NoError(t, h.processWithRetry(context.Background(), later))
+	headers[1].Value = []byte(h.src.Group)
+	require.NoError(t, h.processWithRetry(context.Background(), later))
+	poison.Headers = headers
+	require.NoError(t, h.processWithRetry(context.Background(), poison))
+	require.Equal(t, float64(1), counterValue(metrics.KafkaDLQRedriveTotal.WithLabelValues(later.Topic)))
 }
 
 func TestProcessWithRetry(t *testing.T) {

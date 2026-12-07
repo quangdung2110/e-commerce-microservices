@@ -1,6 +1,7 @@
 package router
 
 import (
+	obs "github.com/ecommerce/observability"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
@@ -14,6 +15,7 @@ import (
 type InternalDeps struct {
 	Config   *config.Config
 	Logger   *zap.Logger
+	Metrics  *obs.HTTPMetrics
 	Limiter  port.RateLimiter
 	Checkout *handler.CheckoutHandler
 	Health   *handler.HealthHandler
@@ -29,7 +31,7 @@ type InternalDeps struct {
 // (docs/mesh/runtime-contract.md §5.2). The X-Service-Identity allowlist below
 // is defence in depth, not the enforcement point (docs/user/interfaces.md §2).
 func NewInternal(deps InternalDeps) *gin.Engine {
-	engine := newEngine(deps.Config, deps.Logger)
+	engine := newEngine(deps.Config, deps.Logger, deps.Metrics)
 
 	engine.GET("/health/live", deps.Health.Live)
 

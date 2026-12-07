@@ -2,12 +2,14 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
@@ -62,19 +64,123 @@ type deadLetter struct {
 }
 
 type fakeDLQ struct {
-	mu      sync.Mutex
-	parked  []deadLetter
-	failure error
+	mu        sync.Mutex
+	parked    []deadLetter
+	failure   error
+	onPublish func()
 }
 
-func (f *fakeDLQ) PublishDeadLetter(_ context.Context, dlqTopic string, _, _ []byte, reason string) error {
+func (f *fakeDLQ) PublishDeadLetter(_ context.Context, dlqTopic, _ string, _ *sarama.ConsumerMessage, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onPublish != nil {
+		f.onPublish()
+	}
 	if f.failure != nil {
 		return f.failure
 	}
 	f.parked = append(f.parked, deadLetter{topic: dlqTopic, reason: reason})
 	return nil
+}
+
+type recordingSession struct {
+	sarama.ConsumerGroupSession
+	ctx    context.Context
+	marked []int64
+}
+
+func (s *recordingSession) Context() context.Context { return s.ctx }
+func (s *recordingSession) MarkMessage(message *sarama.ConsumerMessage, _ string) {
+	s.marked = append(s.marked, message.Offset)
+}
+
+type recordClaim struct {
+	sarama.ConsumerGroupClaim
+	records <-chan *sarama.ConsumerMessage
+}
+
+func (c recordClaim) Messages() <-chan *sarama.ConsumerMessage { return c.records }
+
+func claimFor(messages ...*sarama.ConsumerMessage) recordClaim {
+	ch := make(chan *sarama.ConsumerMessage, len(messages))
+	for _, message := range messages {
+		ch <- message
+	}
+	close(ch)
+	return recordClaim{records: ch}
+}
+
+func TestDLQFailureKeepsSourceOffsetForNextSession(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	dlq := &fakeDLQ{failure: errors.New("broker did not acknowledge DLQ"), onPublish: cancel}
+	complaints := &fakeComplaints{}
+	h, _ := newTestHandler(complaints, dlq)
+	registry := prometheus.NewRegistry()
+	h.dlqMetrics = NewDLQMetrics(registry)
+
+	firstUser, laterUser := uuid.New(), uuid.New()
+	first, poison, later := complaintMessage(firstUser.String()), complaintMessage("invalid"), complaintMessage(laterUser.String())
+	first.Offset, poison.Offset, later.Offset = 20, 21, 22
+
+	session := &recordingSession{ctx: ctx}
+	require.NoError(t, h.ConsumeClaim(session, claimFor(first, poison, later)))
+	require.Equal(t, []int64{first.Offset}, session.marked)
+	require.Equal(t, []uuid.UUID{firstUser}, complaints.users)
+	require.Empty(t, dlq.parked)
+
+	dlq.failure, dlq.onPublish = nil, nil
+	session = &recordingSession{ctx: context.Background()}
+	require.NoError(t, h.ConsumeClaim(session, claimFor(poison, later)))
+	require.Equal(t, []int64{poison.Offset, later.Offset}, session.marked)
+	require.Equal(t, []uuid.UUID{firstUser, laterUser}, complaints.users)
+	require.Equal(t, []deadLetter{{topic: outcomesDLQ, reason: apperr.CodeValidationFailed}}, dlq.parked)
+
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	require.Len(t, families, 1)
+	values := make(map[string]float64)
+	for _, metric := range families[0].GetMetric() {
+		for _, label := range metric.GetLabel() {
+			if label.GetName() == "outcome" {
+				values[label.GetValue()] = metric.GetCounter().GetValue()
+			}
+		}
+	}
+	require.Equal(t, map[string]float64{"attempted": 2, "failed": 1, "acknowledged": 1}, values)
+}
+
+func TestOnlySuccessfulRedrivesForThisGroupAreCounted(t *testing.T) {
+	dlq := &fakeDLQ{}
+	handler, _ := newTestHandler(&fakeComplaints{}, dlq)
+	registry := prometheus.NewRegistry()
+	handler.dlqMetrics = NewDLQMetrics(registry)
+	handler.group = "user-service"
+
+	replay := complaintMessage(uuid.NewString())
+	replay.Headers = []*sarama.RecordHeader{
+		{Key: []byte(headerDLQTopic), Value: []byte(replay.Topic)},
+		{Key: []byte(headerDLQGroup), Value: []byte("another-group")},
+	}
+	require.NoError(t, handler.handleWithRetry(context.Background(), replay))
+	replay.Headers[1].Value = []byte(handler.group)
+	require.NoError(t, handler.handleWithRetry(context.Background(), replay))
+
+	invalid := complaintMessage("invalid")
+	invalid.Headers = replay.Headers
+	require.NoError(t, handler.handleWithRetry(context.Background(), invalid))
+	require.Len(t, dlq.parked, 1)
+
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	for _, family := range families {
+		if family.GetName() == "user_kafka_dlq_redrive_total" {
+			require.Len(t, family.GetMetric(), 1)
+			require.Equal(t, float64(1), family.GetMetric()[0].GetCounter().GetValue())
+			return
+		}
+	}
+	t.Fatal("manual redrive outcome was not exported")
 }
 
 func newTestHandler(complaints *fakeComplaints, dlq *fakeDLQ) (*eventHandler, *fakeLifecycle) {

@@ -27,6 +27,8 @@ Prometheus, prefix `notification_`. Label chuẩn: `lane`, `channel`, `template`
 | `kafka_consumer_lag` | gauge | `lane`, `topic`, `partition` | Từ Kafka client; lag critical > 100 là alert |
 | `decide_step_rejections_total` | counter | `lane`, `step` (1–13), `reason_code` | Bước nào từ chối — cho biết producer sai contract hay chính sách chặn |
 | `dead_letter_total` | counter | `topic`, `reason` | Message publish sang topic `*.dlq` (envelope hỏng, DB lỗi quá số lần retry) |
+| `kafka_dlq_publish_total` | counter | `topic`, `outcome` | Tách riêng lần thử `attempted`, broker ACK `acknowledged` và lỗi ghi `failed` |
+| `kafka_dlq_redrive_total` | counter | `topic` | Handler xử lý thành công record replay có header DLQ khớp topic và group hiện tại |
 | `subject_sequence_events_total` | counter | `source`, `outcome` (`advanced`/`duplicate`/`superseded`/`collision`/`missing`) | Sức khoẻ monotonic sequence; `collision`/Order `missing` là producer contract bug |
 
 ### 2.2 Ranh giới 2 — deliver

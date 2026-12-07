@@ -16,12 +16,13 @@ import (
 	"github.com/ecommerce/user-service/internal/domain/port"
 )
 
-var httpMetrics = obs.NewHTTPMetrics()
+var defaultHTTPMetrics = obs.NewHTTPMetrics()
 
 // PublicDeps is everything the public listener needs.
 type PublicDeps struct {
 	Config      *config.Config
 	Logger      *zap.Logger
+	Metrics     *obs.HTTPMetrics
 	Limiter     port.RateLimiter
 	Profile     *handler.ProfileHandler
 	Address     *handler.AddressHandler
@@ -35,7 +36,7 @@ type PublicDeps struct {
 // there is no path parameter naming a user, so a client cannot address somebody
 // else's profile at all (USER-INV-001).
 func NewPublic(deps PublicDeps) *gin.Engine {
-	engine := newEngine(deps.Config, deps.Logger)
+	engine := newEngine(deps.Config, deps.Logger, deps.Metrics)
 
 	limits := deps.Config.Security.RateLimit
 	readLimit := middleware.RateLimitByIdentity(deps.Limiter, "user-read", rule(limits.ReadPerIdentity))
@@ -64,7 +65,7 @@ func NewPublic(deps PublicDeps) *gin.Engine {
 
 // newEngine builds an engine with the shared middleware stack and the problem
 // responses gin would otherwise render as plain text.
-func newEngine(cfg *config.Config, logger *zap.Logger) *gin.Engine {
+func newEngine(cfg *config.Config, logger *zap.Logger, metrics *obs.HTTPMetrics) *gin.Engine {
 	if cfg.App.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -77,9 +78,12 @@ func newEngine(cfg *config.Config, logger *zap.Logger) *gin.Engine {
 		logger.Warn("could not apply the trusted proxy list", zap.Error(err))
 	}
 
-	engine.Use(obsgin.Middleware(httpMetrics), middleware.Correlation(logger), middleware.Recovery(), middleware.AccessLog())
+	if metrics == nil {
+		metrics = defaultHTTPMetrics
+	}
+	engine.Use(obsgin.Middleware(metrics), middleware.Correlation(logger), middleware.Recovery(), middleware.AccessLog())
 
-	engine.GET("/metrics", gin.WrapH(httpMetrics.Handler()))
+	engine.GET("/metrics", gin.WrapH(metrics.Handler()))
 	engine.HandleMethodNotAllowed = true
 	engine.NoRoute(func(c *gin.Context) {
 		httpx.WriteProblem(c, apperr.ErrNotFound)

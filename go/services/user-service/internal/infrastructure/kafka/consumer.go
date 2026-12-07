@@ -9,6 +9,7 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
 	"github.com/ecommerce/user-service/internal/common/config"
@@ -37,14 +38,37 @@ type ComplaintProcessor interface {
 // topic. Nothing is redriven automatically: an operator fixes the cause and
 // replays under approval (docs/user/operations.md §5).
 type DeadLetterSink interface {
-	PublishDeadLetter(ctx context.Context, dlqTopic string, key, value []byte, reason string) error
+	PublishDeadLetter(ctx context.Context, dlqTopic, group string, message *sarama.ConsumerMessage, reason string) error
+}
+
+const deadLetterRetryDelay = 5 * time.Second
+
+type DLQMetrics struct {
+	publish  *prometheus.CounterVec
+	redriven *prometheus.CounterVec
+}
+
+// NewDLQMetrics registers publish and manual redrive observations.
+func NewDLQMetrics(registry prometheus.Registerer) *DLQMetrics {
+	m := &DLQMetrics{
+		publish: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "user_kafka_dlq_publish_total",
+			Help: "Kafka dead-letter publish events by outcome (attempted, acknowledged, failed).",
+		}, []string{"topic", "outcome"}),
+		redriven: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "user_kafka_dlq_redrive_total",
+			Help: "Manually replayed Kafka dead letters handled successfully by the originating consumer group.",
+		}, []string{"topic"}),
+	}
+	registry.MustRegister(m.publish, m.redriven)
+	return m
 }
 
 // Consumer runs the consumer group of t.auth.events (bootstrap and deletion) and
 // t.notification.outcomes.v1 (spam complaints).
 //
-// Offsets are committed only after the domain change is durable, so a crash
-// mid-transaction replays the message instead of losing it. Retries happen
+// Offsets are marked after the domain change is durable or Kafka acknowledges
+// the dead letter, so a crash before either can replay the message. Retries happen
 // inside the partition goroutine, which keeps the per-user ordering both
 // contracts promise.
 type Consumer struct {
@@ -60,13 +84,14 @@ func NewConsumer(
 	lifecycle LifecycleProcessor,
 	complaints ComplaintProcessor,
 	dlq DeadLetterSink,
+	dlqMetrics *DLQMetrics,
 	logger *zap.Logger,
 ) (*Consumer, error) {
 	saramaCfg := sarama.NewConfig()
 	saramaCfg.Version = sarama.V3_5_0_0
 	saramaCfg.ClientID = "user-service"
 	saramaCfg.Consumer.Return.Errors = true
-	// Offsets are committed explicitly after each message is handled.
+	// The auto-commit ticker flushes only the offsets marked by the handler.
 	saramaCfg.Consumer.Offsets.AutoCommit.Enable = true
 	saramaCfg.Consumer.Offsets.AutoCommit.Interval = time.Second
 	saramaCfg.Consumer.Offsets.Initial = sarama.OffsetOldest
@@ -95,6 +120,8 @@ func NewConsumer(
 			lifecycle:  lifecycle,
 			complaints: complaints,
 			dlq:        dlq,
+			dlqMetrics: dlqMetrics,
+			group:      cfg.ConsumerGroup,
 			topics: topicRoutes{
 				auth:         cfg.AuthTopic,
 				authDLQ:      cfg.AuthDLQTopic,
@@ -167,6 +194,8 @@ type eventHandler struct {
 	lifecycle   LifecycleProcessor
 	complaints  ComplaintProcessor
 	dlq         DeadLetterSink
+	dlqMetrics  *DLQMetrics
+	group       string
 	topics      topicRoutes
 	maxAttempts int
 	minBackoff  time.Duration
@@ -181,8 +210,9 @@ func (h *eventHandler) Cleanup(sarama.ConsumerGroupSession) error { return nil }
 // the partition on purpose: skipping ahead would reorder the events of the user
 // currently being retried.
 func (h *eventHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
+	ctx := session.Context()
 	for message := range claim.Messages() {
-		if err := h.handleWithRetry(session.Context(), message); err != nil {
+		if err := h.handleWithRetry(ctx, message); err != nil || ctx.Err() != nil {
 			// The session is going away; the message will be redelivered.
 			return nil
 		}
@@ -205,16 +235,18 @@ func (h *eventHandler) handleWithRetry(ctx context.Context, message *sarama.Cons
 		backoff = time.Second
 	}
 
-	for attempt := 1; ; attempt++ {
+	for attempt := 1; ctx.Err() == nil; attempt++ {
 		err := h.handle(ctx, message)
 		if err == nil {
+			if h.dlqMetrics != nil && ctx.Err() == nil && isDLQRedrive(message, h.group) {
+				h.dlqMetrics.redriven.WithLabelValues(message.Topic).Inc()
+			}
 			return nil
 		}
 
 		permanent := !apperr.Retryable(err)
 		if permanent || attempt >= attempts {
-			h.deadLetter(ctx, message, err, attempt, permanent)
-			return nil
+			return h.deadLetter(ctx, message, err, attempt, permanent)
 		}
 
 		h.logger.Warn("consumed event handling failed, retrying",
@@ -236,6 +268,7 @@ func (h *eventHandler) handleWithRetry(ctx context.Context, message *sarama.Cons
 			backoff = h.maxBackoff
 		}
 	}
+	return ctx.Err()
 }
 
 // handle routes one message by the topic it came from. A message that arrives on
@@ -366,13 +399,14 @@ func (h *eventHandler) contextFor(ctx context.Context, envelope *event.IncomingE
 
 // deadLetter parks the message and records why. The payload itself is not
 // logged: it identifies a user.
-func (h *eventHandler) deadLetter(ctx context.Context, message *sarama.ConsumerMessage, cause error, attempts int, permanent bool) {
+func (h *eventHandler) deadLetter(ctx context.Context, message *sarama.ConsumerMessage, cause error, attempts int, permanent bool) error {
 	reason := apperr.From(cause).Code
 	dlqTopic := h.topics.dlqFor(message.Topic)
 
 	fields := []zap.Field{
 		zap.String("topic", message.Topic),
 		zap.String("dlq_topic", dlqTopic),
+		zap.String("group", h.group),
 		zap.Int32("partition", message.Partition),
 		zap.Int64("offset", message.Offset),
 		zap.Int("attempts", attempts),
@@ -380,19 +414,52 @@ func (h *eventHandler) deadLetter(ctx context.Context, message *sarama.ConsumerM
 		zap.String("reason", reason),
 		zap.Error(cause),
 	}
-
-	// A detached context: the DLQ write must still happen while the session is
-	// shutting down.
-	dlqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-
-	if err := h.dlq.PublishDeadLetter(dlqCtx, dlqTopic, message.Key, message.Value, reason); err != nil {
-		// Nothing else can be done: the message is acknowledged to keep the
-		// partition moving, and the alert on this line is what an operator acts
-		// on.
-		h.logger.Error("consumed event could not be dead-lettered",
-			append(fields, zap.NamedError("dlq_error", err))...)
-		return
+	if h.dlq == nil || dlqTopic == "" {
+		h.logger.Error("DLQ publisher or topic missing, source offset held", fields...)
+		<-ctx.Done()
+		return ctx.Err()
 	}
-	h.logger.Error("consumed event moved to the dead-letter topic", fields...)
+
+	// Keep the partition on this record until a DLQ acknowledgement. Retrying
+	// only the publish avoids rerunning the failed domain command in this claim.
+	for ctx.Err() == nil {
+		if h.dlqMetrics != nil {
+			h.dlqMetrics.publish.WithLabelValues(message.Topic, "attempted").Inc()
+		}
+		dlqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := h.dlq.PublishDeadLetter(dlqCtx, dlqTopic, h.group, message, reason)
+		cancel()
+		if err == nil {
+			if h.dlqMetrics != nil {
+				h.dlqMetrics.publish.WithLabelValues(message.Topic, "acknowledged").Inc()
+			}
+			h.logger.Error("consumed event moved to the dead-letter topic", fields...)
+			return nil
+		}
+		if h.dlqMetrics != nil {
+			h.dlqMetrics.publish.WithLabelValues(message.Topic, "failed").Inc()
+		}
+		h.logger.Error("DLQ publish failed, source offset held",
+			append(fields, zap.NamedError("dlq_error", err))...)
+		if err := sleep(ctx, deadLetterRetryDelay); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func isDLQRedrive(message *sarama.ConsumerMessage, group string) bool {
+	var sourceTopic, sourceGroup []byte
+	for _, header := range message.Headers {
+		if header == nil {
+			continue
+		}
+		switch string(header.Key) {
+		case headerDLQTopic:
+			sourceTopic = header.Value
+		case headerDLQGroup:
+			sourceGroup = header.Value
+		}
+	}
+	return group != "" && string(sourceGroup) == group && string(sourceTopic) == message.Topic
 }

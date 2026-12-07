@@ -34,7 +34,9 @@ const (
 	// HeaderDLQGroup names the Notification consumer group that parked the
 	// message, so a redrive can tell it apart from other consumers sharing the
 	// same DLQ topic (decisions.md D-22).
-	HeaderDLQGroup = "x-dlq-consumer-group"
+	HeaderDLQGroup     = "x-dlq-consumer-group"
+	HeaderDLQPartition = "x-dlq-source-partition"
+	HeaderDLQOffset    = "x-dlq-source-offset"
 )
 
 // Producer is a synchronous, idempotent producer (acks=all).
@@ -94,7 +96,10 @@ func (p *Producer) PublishRaw(_ context.Context, topic, key, ceID, ceType string
 // PublishDeadLetter parks the raw message on the DLQ topic with its original
 // headers plus x-dlq-reason, so an operator can inspect and redrive it
 // (16-operations.md). The payload is never logged.
-func (p *Producer) PublishDeadLetter(_ context.Context, topic string, key, value []byte, headers map[string]string, reason string) error {
+func (p *Producer) PublishDeadLetter(ctx context.Context, topic string, key, value []byte, headers map[string]string, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if topic == "" {
 		return fmt.Errorf("kafka: dead-letter topic not configured")
 	}
