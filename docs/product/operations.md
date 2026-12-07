@@ -16,6 +16,8 @@ evidence:
 Giá trị mặc định lấy từ `application.yml`; profile `prod` chỉ đổi Hikari `maximum-pool-size` lên
 20 và `spring.kafka.listener.concurrency` lên 3. Compose đặt `SPRING_PROFILES_ACTIVE=prod`.
 
+Factory Markdown dùng giá trị concurrency này. Với một partition trên `t.promotion.markdown.events`, mỗi group chỉ có một consumer nhận partition.
+
 | Key (`product.*` nếu không ghi khác) | Biến môi trường | Mặc định |
 |---|---|---|
 | `server.port` | `SERVER_PORT` | `8081` (compose map host `8082:8081`) |

@@ -66,10 +66,15 @@ public class KafkaConsumerConfig {
     public ConcurrentKafkaListenerContainerFactory<String, String> markdownListenerContainerFactory(
             ConsumerFactory<String, String> markdownConsumerFactory,
             KafkaTemplate<String, String> deadLetterKafkaTemplate,
-            ProductProperties productProperties) {
+            ProductProperties productProperties,
+            KafkaProperties kafkaProperties) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(markdownConsumerFactory);
+        Integer concurrency = kafkaProperties.getListener().getConcurrency();
+        if (concurrency != null) {
+            factory.setConcurrency(concurrency);
+        }
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         factory.setCommonErrorHandler(markdownErrorHandler(deadLetterKafkaTemplate, productProperties));
         return factory;
