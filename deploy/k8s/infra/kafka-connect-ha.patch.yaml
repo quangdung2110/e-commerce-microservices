@@ -51,6 +51,9 @@ spec:
               value: "5"
             - name: CONNECT_PRODUCER_COMPRESSION_TYPE
               value: lz4
+            # Rút thời gian chờ rebalance khi 1 Connect worker sập từ mặc định 5 phút (300s) xuống 15s (phát hiện từ Drill 9.2).
+            - name: CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS
+              value: "15000"
             - name: HEAP_OPTS
               value: -Xms1g -Xmx2g
           resources:

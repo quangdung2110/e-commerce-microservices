@@ -1,0 +1,234 @@
+{
+  "verifiedAt": "2026-12-07T17:46:12Z",
+  "environment": "local-docker-staging-rehearsal (single physical NVMe SSD; 3 Kafka brokers + 2 Connect workers + 7 integrated services)",
+  "topology": {
+    "kafkaBrokers": 3,
+    "replicationFactor": 3,
+    "minInsyncReplicas": 2,
+    "connectWorkers": 2,
+    "auth": "SCRAM-SHA-512+ACL",
+    "services": [
+      "inventory-service (OutboxVerifier=ON)",
+      "search-service (concurrency=3)",
+      "order-service (concurrency=3, manual)",
+      "payment-service (OutboxReceiptListener=ON, earliest, 3s timeout)",
+      "notification-service (3-phase lease poller)",
+      "user-service (DLQ offset hold)",
+      "cart-service (8-worker relay)"
+    ]
+  },
+  "initialConnectOwners": {
+    "inventory-outbox-connector": "step9-connect1:8083",
+    "payment-outbox-connector": "step9-connect2:8083"
+  },
+  "partA_mixedBenchmark": {
+    "phase1_sustained": {
+      "elapsedSec": 43.65,
+      "catalog": {
+        "topic": "t.product.events",
+        "sent": 200,
+        "errors": 0,
+        "elapsedMs": 13453.59,
+        "ackP50Ms": 37.54,
+        "ackP95Ms": 170.77,
+        "ackP99Ms": 349.88,
+        "perPartition": {
+          "0": 30,
+          "1": 35,
+          "2": 34,
+          "3": 38,
+          "4": 27,
+          "5": 36
+        }
+      },
+      "stock": {
+        "ok": 100,
+        "errors": 0,
+        "p95Ms": 114.12,
+        "p99Ms": 135.89
+      },
+      "review": {
+        "topic": "t.review.events",
+        "sent": 100,
+        "errors": 0,
+        "elapsedMs": 4431.14,
+        "ackP50Ms": 15.43,
+        "ackP95Ms": 83.0,
+        "ackP99Ms": 250.93,
+        "perPartition": {
+          "0": 28,
+          "1": 28,
+          "2": 44
+        }
+      },
+      "paymentOutboxInserted": 100,
+      "paymentDuplicateReplaysSent": 20,
+      "webhooksOk": 0,
+      "webhookP95Ms": 154.72,
+      "notificationInserted": 300,
+      "cartPushed": 320
+    },
+    "phase2_burst": {
+      "elapsedSec": 20.63,
+      "catalog": {
+        "topic": "t.product.events",
+        "sent": 300,
+        "errors": 0,
+        "elapsedMs": 13554.95,
+        "ackP50Ms": 28.09,
+        "ackP95Ms": 80.35,
+        "ackP99Ms": 163.54,
+        "perPartition": {
+          "0": 52,
+          "1": 51,
+          "2": 44,
+          "3": 44,
+          "4": 60,
+          "5": 49
+        }
+      },
+      "review": {
+        "topic": "t.review.events",
+        "sent": 180,
+        "errors": 0,
+        "elapsedMs": 9255.08,
+        "ackP50Ms": 29.69,
+        "ackP95Ms": 88.47,
+        "ackP99Ms": 142.0,
+        "perPartition": {
+          "0": 48,
+          "1": 72,
+          "2": 60
+        }
+      },
+      "stock": {
+        "ok": 100,
+        "errors": 0,
+        "p95Ms": 103.22,
+        "p99Ms": 174.87
+      },
+      "paymentOutboxInserted": 60,
+      "notificationInserted": 400,
+      "cartPushed": 320
+    },
+    "phase3_drain_and_reconcile": {
+      "drainSec": 7.81,
+      "reserveApi": {
+        "totalRequests": 1036,
+        "statuses": {
+          "200": 1036
+        },
+        "http503": 0,
+        "p50Ms": 38.55,
+        "p95Ms": 89.92,
+        "p99Ms": 147.59,
+        "sloPassed": true
+      },
+      "searchReconciliation": {
+        "totalIndexedDocs": 400,
+        "stockAndCatalogV2Converged": "100/100",
+        "reviewHotRevisionConverged": "100/100",
+        "burstCatalogConverged": "300/300",
+        "skeletonDocs": 0
+      },
+      "inventoryOutboxVerifier": {
+        "maxPublishedSequence": 500,
+        "kafkaVerifiedSequence": 500,
+        "bootstrapGaps": 0,
+        "failureKind": "NONE"
+      },
+      "paymentAndOrderReconciliation": {
+        "paymentDeliveryReceipts": 160,
+        "orderConsumedUnique": 160,
+        "orderWorkflowMessages": 160,
+        "duplicateReplaysDeduped": 20
+      },
+      "notificationReconciliation": {
+        "publishedRows": 700,
+        "leakedOrUnpublishedRows": 0,
+        "maxPgLongIdleInTxOver500ms": 0,
+        "maxPgRawIdleInTxSamples": 0,
+        "pgSamplesCollected": 100
+      },
+      "cartReconciliation": {
+        "kafkaTotalRecords": 640,
+        "perPartition": {
+          "0": 70,
+          "1": 80,
+          "2": 70,
+          "3": 100,
+          "4": 90,
+          "5": 50,
+          "6": 90,
+          "7": 90
+        },
+        "outOfOrderByKey": 0
+      },
+      "clusterHealth": {
+        "underReplicatedPartitions": 0,
+        "maxWalUnconfirmedBytes": 2621456,
+        "groupLags": {
+          "search-indexer": 0,
+          "order-payment-consumer": 0,
+          "payment-outbox-receipts": 0,
+          "payment-webhook-processor": 0
+        }
+      }
+    }
+  },
+  "partB_chaosDrills": {
+    "9_1_broker_restart": {
+      "passed": true,
+      "urpDuringOutage": 148,
+      "stockAdjustmentsAcceptedDuringOutage": "20/20",
+      "ordersAppliedDuringOutage": "10/10",
+      "isrRecoverySec": 38.54
+    },
+    "9_2_connect_worker_failover": {
+      "passed": true,
+      "initialOwners": {
+        "inventory-outbox-connector": "step9-connect1:8083",
+        "payment-outbox-connector": "step9-connect2:8083"
+      },
+      "failoverToSurvivingWorkerSec": 5.07,
+      "ordersRelayedAfterFailover": "10/10",
+      "worker2Rejoined": true
+    },
+    "9_3_consumer_restart": {
+      "passed": true,
+      "ordersConverged": "10/10",
+      "searchCatalogV3Converged": "20/20",
+      "recoverySec": 46.45
+    },
+    "9_4_downstream_faults": {
+      "passed": true,
+      "orderRowLock": {
+        "lockedOrderId": 900191,
+        "lockedOrderAppliedDuringLock": 0,
+        "healthyOrdersCompletedDuringLock": "6/7",
+        "allOrdersConvergedAfterUnlock": "8/8"
+      },
+      "esPause3s": {
+        "reviewRev17SkusConverged": "60/60"
+      }
+    },
+    "9_5_dlq_failure_and_recovery": {
+      "passed": true,
+      "dlqFailedAttemptsObserved": 3.0,
+      "sourceLagHeldWhileDlqDown": 2,
+      "trailingValidUserHeldWhileDlqDown": true,
+      "trailingValidUserBootstrappedAfterRestore": true,
+      "dlqRecordsAfterRestore": 1,
+      "dlqHeaderSample": "p=1,off=0,key=step9-dlq-user-key,hdrs=[content-type=application/cloudevents+json,x-dead-letter-reason=VALIDATION_FAILED,x-dead-letter-service=user-service,x-dlq-consumer-group=user-service,x-dlq-source-topic=t.auth.events,x-dlq-source-partition=1,x-dlq-source-offset=0]"
+    },
+    "9_6_cdc_slot_loss_and_replay": {
+      "passed": true,
+      "expiredEventsPreservedBeforeReplay": 2,
+      "replayCallResult": "requested",
+      "replayedEventAppliedInOrderService": true,
+      "replayedEventTrimmedAfterReceipt": true,
+      "unreplayedExpiredEventStillPreserved": true
+    }
+  },
+  "finalDriftCheckPassed": true
+}
