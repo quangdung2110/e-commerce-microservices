@@ -15,6 +15,8 @@ COPY services/auth-service/ .
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -p 2 -trimpath -ldflags '-w -s' -o auth-service ./cmd/server
 
 FROM alpine:3.23
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r31' 'busybox-binsh>=1.37.0-r31' 'ssl_client>=1.37.0-r31' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 
 RUN apk --no-cache add ca-certificates tzdata wget
 

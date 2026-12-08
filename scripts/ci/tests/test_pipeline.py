@@ -148,6 +148,35 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(checker["images"]["include"][0]["context"], ".")
         self.assertEqual(len(planner.plan(self.root, ["docs/README.md"], force=True)["images"]["include"]), 8)
 
+    def test_published_up_migrations_may_only_be_appended(self):
+        java = "java/services/order/src/main/resources/db/migration/V1__baseline.sql"
+        go = "go/services/auth/migrations/001_baseline.up.sql"
+        for name in (java, go):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text("SELECT 1;\n", encoding="utf-8")
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.root), *args], text=True).strip()
+
+        git("init", "-q")
+        git("config", "user.email", "ci@example.com")
+        git("config", "user.name", "CI Fixture")
+        git("add", ".")
+        git("commit", "-qm", "release")
+        release = git("rev-parse", "HEAD")
+
+        new = self.root / java.replace("V1__baseline", "V2__expand")
+        new.write_text("SELECT 2;\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", "append")
+        self.assertEqual(planner.changed_published_migrations(self.root, release + "..HEAD"), [])
+
+        (self.root / java).write_text("SELECT 3;\n", encoding="utf-8")
+        git("mv", go, go.replace("001_baseline", "001_replaced"))
+        git("add", ".")
+        git("commit", "-qm", "rewrite")
+        self.assertEqual(planner.changed_published_migrations(self.root, release + "..HEAD"), [go, java])
+
     def test_skip_allowed_only_for_unaffected_jobs(self):
         plan = self.selected(["docs/README.md"])
         needs = {name: {"result": "success"} for name in ("plan", "tooling", "security")}
