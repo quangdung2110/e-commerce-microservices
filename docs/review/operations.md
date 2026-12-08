@@ -23,7 +23,7 @@ verified_against_commit: null
 
 # Review Service — Vận hành
 
-## Author edit timestamp rollout (V4)
+## Author edit timestamp rollout (V4–V6)
 
 Deploy migration `V4__review_content_edited_at.sql` with the new Review backend, then
 the regenerated frontend. Existing response fields/statuses and event payloads remain
@@ -39,9 +39,15 @@ only during the backfill under that lock and re-enabled before commit. Other wri
 blocked until commit; quota/status/ratings are not rewritten and no events are emitted.
 Missing or conflicting retained history stays null; do not repair it from `updated_at`.
 
+V6 adds a bridge for the old writer. Its edit and outbox event populate the new timestamp
+in the same transaction, including while old and new replicas overlap. The GitOps
+migration runner then collects retained evidence, repairs and verifies a bounded range
+per transaction before rollout. It can resume from the durable checkpoint. See the
+[database upgrade runbook](../cicd/database-upgrades.md#review-v6).
+
 After deployment verify: a new review has null author-edit time; an accepted author PATCH
 sets it to the `REVIEW_UPDATED` transaction time; report/hide/dismiss/reply/takedown and
-privacy leave it unchanged. Check Flyway version 4 and trigger `trg_review_updated_at`
+privacy leave it unchanged. Check Flyway version 6 and trigger `trg_review_updated_at`
 enabled. Backend rollback may leave this additive column in place; do not drop the column
 or overwrite Flyway history/checksums to roll back application code.
 

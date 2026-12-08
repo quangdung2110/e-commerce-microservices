@@ -2,14 +2,16 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn dependency:go-offline -B -Dos.detected.classifier=linux-x86_64
+RUN mvn dependency:go-offline -B -Dos.detected.classifier=linux-x86_64 \
+    -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000
 COPY proto ./proto
 COPY src ./src
 RUN mvn package -DskipTests -B -Dos.detected.classifier=linux-x86_64
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine
-RUN apk upgrade --no-cache libcrypto3 libssl3 openssl
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'openssl>=3.5.10-r0'
 RUN adduser -D -u 1001 checkout && \
     apk add --no-cache curl
 WORKDIR /app

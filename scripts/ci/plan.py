@@ -5,6 +5,7 @@ import html
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -15,10 +16,20 @@ GLOBAL_FILES = {".gitattributes", ".gitignore", "docker-compose.yml", "init-db.s
 SHARED_GO_FILES = {"go/.dockerignore", "go/go.work", "go/go.work.sum"}
 NON_RELEASE_DIRECTORIES = ("docs/", "note/")
 ROOT_DOCUMENTS = {"README.md", "LICENSE"}
+VERSIONED_UP_MIGRATION = re.compile(
+    r"(?:java/services/[^/]+/src/main/resources/db/migration/V[0-9][^/]*\.sql"
+    r"|go/services/[^/]+/migrations/[0-9]+_[^/]+\.up\.sql)\Z"
+)
+MIGRATION_TEST_PATHS = {"scripts/cd/test_migrations.py", "scripts/cd/migration_compatibility.py"}
 
 
 def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args])
+
+
+def changed_published_migrations(root, revision_range):
+    paths = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=MDT", "-z", revision_range)
+    return sorted(p for p in paths.decode().split("\0") if VERSIONED_UP_MIGRATION.fullmatch(p))
 
 
 def inventory(root):
@@ -79,7 +90,8 @@ def plan(root, paths, force=False, release_snapshot=False):
                 or any(p.startswith(directory) for p in paths)
                 or (name == "database-migrations" and any(
                     (p.startswith("java/services/") and "/db/migration/" in p)
-                    or (p.startswith("go/services/") and "/migrations/" in p) for p in paths))
+                    or (p.startswith("go/services/") and "/migrations/" in p)
+                    or p in MIGRATION_TEST_PATHS or p.startswith("scripts/cd/fixtures/") for p in paths))
                 or (name == "deployment-checks" and any(p.startswith("scripts/cd/") for p in paths))):
                 selected.append(component)
         return selected
@@ -159,7 +171,11 @@ def main():
     else:
         base = git(root, "rev-parse", "--verify", args.base + "^{commit}").decode().strip()
         separator = ".." if args.direct else "..."
-        paths = git(root, "diff", "--name-only", "--no-renames", "-z", base + separator + head).decode().split("\0")
+        revision_range = base + separator + head
+        rewritten = changed_published_migrations(root, revision_range)
+        if rewritten:
+            raise SystemExit("Published up migrations are append-only. Add a new version for:\n" + "\n".join(rewritten))
+        paths = git(root, "diff", "--name-only", "--no-renames", "-z", revision_range).decode().split("\0")
     result = plan(root, paths, force or args.all, args.release_snapshot)
     result["base"] = base
     if args.plan_file:
