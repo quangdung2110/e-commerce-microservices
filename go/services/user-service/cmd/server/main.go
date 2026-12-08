@@ -12,7 +12,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	obs "github.com/ecommerce/observability"
 	"log"
 	"net/http"
 	"os/signal"
@@ -20,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	obs "github.com/ecommerce/observability"
 	"go.uber.org/zap"
 
 	"github.com/ecommerce/user-service/internal/api/handler"
@@ -117,6 +117,9 @@ func run(configPath string) error {
 		profiles, addresses, preferences, deletions, addressCache, txManager, systemClock, logger)
 	reconciliationService := service.NewReconciliationService(projections, emitter, logger)
 
+	metrics := obs.NewHTTPMetrics()
+	dlqMetrics := kafka.NewDLQMetrics(metrics.Registry)
+
 	// HTTP layer.
 	healthHandler := handler.NewHealthHandler(2 * time.Second)
 	healthHandler.AddProbe("postgres", pool.Ping)
@@ -134,6 +137,7 @@ func run(configPath string) error {
 		publicEngine := router.NewPublic(router.PublicDeps{
 			Config:      cfg,
 			Logger:      logger,
+			Metrics:     metrics,
 			Limiter:     limiter,
 			Profile:     handler.NewProfileHandler(profileService),
 			Address:     handler.NewAddressHandler(addressService),
@@ -153,6 +157,7 @@ func run(configPath string) error {
 		internalEngine := router.NewInternal(router.InternalDeps{
 			Config:   cfg,
 			Logger:   logger,
+			Metrics:  metrics,
 			Limiter:  limiter,
 			Checkout: handler.NewCheckoutHandler(addressService),
 			Health:   healthHandler,
@@ -172,7 +177,7 @@ func run(configPath string) error {
 		consumerWG sync.WaitGroup
 	)
 	if cfg.Kafka.ConsumerEnabled {
-		consumer, err = kafka.NewConsumer(cfg.Kafka, lifecycleService, preferencesService, publisher, logger)
+		consumer, err = kafka.NewConsumer(cfg.Kafka, lifecycleService, preferencesService, publisher, dlqMetrics, logger)
 		if err != nil {
 			return err
 		}

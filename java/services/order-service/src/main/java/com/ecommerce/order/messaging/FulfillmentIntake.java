@@ -65,7 +65,8 @@ public class FulfillmentIntake {
         long revision = data == null ? 0 : data.path("reservation_revision").asLong(0);
         String eventId = event.hasUuidId() ? event.id() : "invalid-" + event.sha256();
         tx.executeWithoutResult(s -> {
-            boolean known = orderId != null && orders.lock(orderId).isPresent();
+            Optional<OrderRow> lockedOrder = orderId != null ? orders.lock(orderId) : Optional.empty();
+            boolean known = lockedOrder.isPresent();
             String problem = !event.hasUuidId() || !event.dataIsObject() || revision < 1 ? "INVALID_ENVELOPE"
                     : !known ? "UNKNOWN_ORDER" : null;
             InboxStore.InsertResult inserted = inbox.insert(INVENTORY_SOURCE, eventId, event.type(),
@@ -78,14 +79,14 @@ public class FulfillmentIntake {
                 inbox.setStatus(INVENTORY_SOURCE, eventId, "REJECTED", problem);
                 return;
             }
-            String result = applyDispatch(orderId, lineId, data, UUID.fromString(eventId));
+            String result = applyDispatch(lockedOrder.orElseThrow(), lineId, data, UUID.fromString(eventId));
             inbox.setStatus(INVENTORY_SOURCE, eventId, result.startsWith("REJECTED:") ? "REJECTED" : result,
                     result.startsWith("REJECTED:") ? result.substring(9) : null);
         });
     }
 
-    private String applyDispatch(long orderId, Long lineId, JsonNode data, UUID eventId) {
-        OrderRow order = orders.find(orderId).orElseThrow();
+    private String applyDispatch(OrderRow order, Long lineId, JsonNode data, UUID eventId) {
+        long orderId = order.id();
         if (!SHIPPABLE.contains(order.status())) {
             log.error("Dispatch for order {} in state {} quarantined", orderId, order.status());
             return "REJECTED:ORDER_NOT_SHIPPABLE";

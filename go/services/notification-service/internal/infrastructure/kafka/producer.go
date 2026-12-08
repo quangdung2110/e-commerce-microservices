@@ -6,10 +6,12 @@ package kafka
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/IBM/sarama"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/ecommerce/notification-service/internal/common/config"
@@ -34,7 +36,9 @@ const (
 	// HeaderDLQGroup names the Notification consumer group that parked the
 	// message, so a redrive can tell it apart from other consumers sharing the
 	// same DLQ topic (decisions.md D-22).
-	HeaderDLQGroup = "x-dlq-consumer-group"
+	HeaderDLQGroup     = "x-dlq-consumer-group"
+	HeaderDLQPartition = "x-dlq-source-partition"
+	HeaderDLQOffset    = "x-dlq-source-offset"
 )
 
 // Producer is a synchronous, idempotent producer (acks=all).
@@ -94,7 +98,10 @@ func (p *Producer) PublishRaw(_ context.Context, topic, key, ceID, ceType string
 // PublishDeadLetter parks the raw message on the DLQ topic with its original
 // headers plus x-dlq-reason, so an operator can inspect and redrive it
 // (16-operations.md). The payload is never logged.
-func (p *Producer) PublishDeadLetter(_ context.Context, topic string, key, value []byte, headers map[string]string, reason string) error {
+func (p *Producer) PublishDeadLetter(ctx context.Context, topic string, key, value []byte, headers map[string]string, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if topic == "" {
 		return fmt.Errorf("kafka: dead-letter topic not configured")
 	}
@@ -151,6 +158,69 @@ func (p *Producer) Publish(_ context.Context, topic string, key string, ev *enti
 		zap.String("event_id", ev.ID.String()), zap.String("event_type", ev.Type),
 		zap.String("topic", topic), zap.Int32("partition", partition), zap.Int64("offset", offset))
 	return nil
+}
+
+// PublishBatch sends a batch of outbox rows using sarama's synchronous batch
+// API (acks=all, idempotent, MaxOpenRequests=1). On partial failure it returns
+// the exact event IDs confirmed ACKed by Kafka (excluding any failed event and
+// any subsequent event for a failed aggregate) so the poller can commit partial
+// progress without rolling back already-delivered rows.
+func (p *Producer) PublishBatch(_ context.Context, topic string, events []entity.OutboxEvent) ([]uuid.UUID, error) {
+	if topic == "" {
+		return nil, fmt.Errorf("kafka: outcome topic not configured")
+	}
+	if len(events) == 0 {
+		return nil, nil
+	}
+	msgs := make([]*sarama.ProducerMessage, len(events))
+	for i := range events {
+		ev := &events[i]
+		msgs[i] = &sarama.ProducerMessage{
+			Topic:    topic,
+			Key:      sarama.StringEncoder(ev.AggregateID),
+			Value:    sarama.ByteEncoder(ev.Payload),
+			Metadata: ev.ID,
+			Headers: []sarama.RecordHeader{
+				{Key: []byte(HeaderContentType), Value: []byte(constants.KafkaContentType)},
+				{Key: []byte(HeaderCEID), Value: []byte(ev.ID.String())},
+				{Key: []byte(HeaderCEType), Value: []byte(ev.Type)},
+			},
+		}
+	}
+	err := p.producer.SendMessages(msgs)
+	if err == nil {
+		ids := make([]uuid.UUID, len(events))
+		for i := range events {
+			ids[i] = events[i].ID
+		}
+		return ids, nil
+	}
+	var prodErrs sarama.ProducerErrors
+	if !errors.As(err, &prodErrs) {
+		return nil, fmt.Errorf("kafka: publish batch to %s: %w", topic, err)
+	}
+	failedIDs := make(map[uuid.UUID]struct{}, len(prodErrs))
+	for _, pe := range prodErrs {
+		if pe != nil && pe.Msg != nil {
+			if id, ok := pe.Msg.Metadata.(uuid.UUID); ok {
+				failedIDs[id] = struct{}{}
+			}
+		}
+	}
+	failedAggs := make(map[string]struct{})
+	published := make([]uuid.UUID, 0, len(events))
+	for i := range events {
+		ev := &events[i]
+		if _, failed := failedIDs[ev.ID]; failed {
+			failedAggs[ev.AggregateID] = struct{}{}
+			continue
+		}
+		if _, aggFailed := failedAggs[ev.AggregateID]; aggFailed {
+			continue
+		}
+		published = append(published, ev.ID)
+	}
+	return published, fmt.Errorf("kafka: publish batch to %s (%d/%d failed): %w", topic, len(failedIDs), len(events), err)
 }
 
 // Close shuts the producer down.

@@ -77,6 +77,60 @@ Order separately alerts on pending/recovery/conflict finalization. A financial
 terminal case paired with nonterminal Inventory scope requires Order's durable
 close/cancel recovery, not an Inventory age-based cleanup.
 
+### Worker pool isolation, scheduling and async commit
+
+Inventory isolates HTTP command traffic (`HikariPool-API`, sized by `DB_POOL_SIZE`, default 24)
+from background projection, readiness, sequencing and reconciliation workers (`HikariPool-Worker`,
+sized by `inventory.workers.db-pool-size` / `WORKER_DB_POOL_SIZE`, default 8, range 2–32).
+Scheduled workers share a 6-thread `TaskScheduler`, and hot queues (`readiness`, `sequencer`,
+`fan-out`) drain continuously while full batches are returned instead of sleeping between batches.
+
+`inventory.workers.async-commit` (`INVENTORY_WORKERS_ASYNC_COMMIT`, default `true`) applies
+`SET LOCAL synchronous_commit = off` inside background projection, readiness, fan-out and
+sequencer transactions so worker commits do not contend with synchronous API commits on
+PostgreSQL WAL fsync. Every HTTP command (`Reserve`, `StockAdjustment`, `ReadinessRegister`, etc.)
+continues to run with `synchronous_commit = on`; worker transactions remain atomic and replay from
+the already-durable dirty/readiness/outbox queues after a crash.
+
+### Availability projector commits
+
+`inventory.workers.projector-batch-size` (`INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE`, default 64)
+and `inventory.workers.projector-commit-batch-size` (`INVENTORY_WORKERS_PROJECTOR_COMMIT_BATCH_SIZE`,
+default 32, range 1–128) control how many claimed SKUs are evaluated and committed per transaction
+using set-based SQL (`lockSkus` in ascending SKU order, `evaluateAndPublishBatch`, and
+`finishDirtyBatch`). `inventory.workers.projector-parallelism` (`INVENTORY_WORKERS_PROJECTOR_PARALLELISM`,
+default 2, range 1–8) controls worker threads per batch. The worker processes available claims
+without waiting for a full group. If a lease has been replaced or group processing fails, the
+worker rolls back the group and reprocesses its claims individually. Group transactions limit each
+lock wait to 50 ms before falling back for lock contention.
+
+Use `inventory_projector_commit_batch_duration_seconds` and
+`inventory_projector_commit_batch_fallbacks_total` alongside dirty backlog age and PostgreSQL WAL
+waits to evaluate a change. See the
+[Steps 5 & 6 optimization benchmark](../performance/inventory-steps-5-6-optimization-2026-12-07.md)
+and the earlier [tail analysis](../performance/inventory-projector-tail-2026-12-04.md).
+
+
+### Readiness publication queue
+
+`inventory.workers.readiness-parallelism` (`INVENTORY_WORKERS_READINESS_PARALLELISM`) defaults to
+`2` (range 1–4). Each pass claims up to `inventory.workers.readiness-batch-size` tasks (default 200)
+and commits distinct-SKU chunks of up to `inventory.workers.readiness-commit-batch-size`
+(`INVENTORY_WORKERS_READINESS_COMMIT_BATCH_SIZE`, default 50, range 1–200) via set-based SQL with
+per-task fallback on stale leases or lock contention. When a pass returns a full batch, the
+scheduler drains the next batch immediately without waiting for `inventory.workers.readiness-interval`
+(default 200 ms).
+
+- Use `inventory_readiness_publication_backlog` and `inventory_readiness_publication_oldest_seconds`
+  for open tasks. These database gauges aggregate the queue across workers and refresh with the backlog sampler.
+- Use `inventory_readiness_wait_before_claim_seconds`, `inventory_readiness_wait_after_claim_seconds`,
+  `inventory_readiness_claim_duration_seconds` and `inventory_readiness_publication_duration_seconds`
+  to distinguish time queued, time waiting within a claimed batch, claim SQL and the publication transaction.
+  Read the corresponding task completed, task failed, stale claim and batch fallback counters for throughput and recovery.
+- Compare these with outbox sequence age, CDC/WAL and Search stock-topic lag. Use Search results to
+  verify visibility. Check Reserve latency, pending Hikari connections (`HikariPool-API` vs
+  `HikariPool-Worker`) and PostgreSQL lock waits when tuning.
+
 ## 3. Reconciliation and correction
 
 | Cadence | Check | Result on mismatch |

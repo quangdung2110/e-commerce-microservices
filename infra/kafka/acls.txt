@@ -39,7 +39,9 @@ order-service         group   Read    order-payment-consumer order-inventory-shi
 
 # Inbox webhook Stripe đã verify: Payment vừa ghi vừa đọc. t.payment.events.v2 là của debezium-payment.
 payment-service       topic   Read,Write   t.payment.webhooks.raw
+payment-service       topic   Read    t.payment.events.v2
 payment-service       group   Read    payment-webhook-processor
+payment-service       group   Read    payment-outbox-receipts
 
 # Describe: KafkaCatalogOffsetProvider đọc end offset của topic catalog cho phiên export.
 product-service       topic   Read    t.promotion.markdown.events
@@ -47,8 +49,8 @@ product-service       group   Read    product-markdown-consumer
 product-service       topic   Write   t.promotion.markdown.events.dlq
 product-service       topic   Describe   t.product.events t.category.events
 
-promotion-service     topic   Read    t.product.events
-promotion-service     group   Read    promotion-product-tombstone-consumer
+promotion-service     topic   Read    t.product.events t.promotion.markdown.events
+promotion-service     group   Read    promotion-product-tombstone-consumer promotion-outbox-receipts
 promotion-service     topic   Write   t.product.events.promotion.dlq
 
 review-service        topic   Read    t.order.events t.review.events t.auth.events

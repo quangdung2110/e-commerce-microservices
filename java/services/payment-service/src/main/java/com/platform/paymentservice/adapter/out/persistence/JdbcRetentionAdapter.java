@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 
 @Component
 public final class JdbcRetentionAdapter implements RetentionPort {
@@ -28,7 +27,7 @@ public final class JdbcRetentionAdapter implements RetentionPort {
             jdbc.sql("SET LOCAL statement_timeout = '60s'").update();
             boolean leader = jdbc.sql("SELECT pg_try_advisory_xact_lock(hashtext('payment-retention-trimmer'))")
                     .query(Boolean.class).single();
-            if (!leader) return new Result(0, 0, 0, 0, 0, 0, 0, false);
+            if (!leader) return new Result(0, 0, 0, 0, 0, 0, 0, null);
             jdbc.sql("SET LOCAL payment.retention_mode = 'on'").update();
             int secrets = shredClientSecrets(now, batchSize);
             int raw = shredWebhookPayloads(now.minus(policy.webhookRawDays(), ChronoUnit.DAYS), now, batchSize);
@@ -38,12 +37,10 @@ public final class JdbcRetentionAdapter implements RetentionPort {
                     monthsBefore(now, policy.reconciliationRunMonths()), batchSize);
             int financial = deleteFinancialPayments(
                     yearsBefore(now, policy.financialYears()), now, batchSize);
-            Watermark watermark = outboxWatermark(policy.outboxSlotName());
-            int outbox = watermark.available()
-                    ? deleteOutbox(now.minus(policy.outboxDays(), ChronoUnit.DAYS), watermark.lsn(), batchSize)
-                    : 0;
+            Instant cutoff = now.minus(policy.outboxDays(), ChronoUnit.DAYS);
+            int outbox = deleteOutbox(cutoff, batchSize);
             return new Result(secrets, raw, metadata, idempotency, reconciliation,
-                    financial, outbox, watermark.available());
+                    financial, outbox, oldestExpiredOutboxWithoutReceipt(cutoff));
         });
     }
 
@@ -184,29 +181,28 @@ public final class JdbcRetentionAdapter implements RetentionPort {
                 .param("id", paymentId).update();
     }
 
-    private Watermark outboxWatermark(String slotName) {
-        List<Map<String, Object>> rows = jdbc.sql("""
-                SELECT confirmed_flush_lsn::text AS lsn,active
-                  FROM pg_replication_slots WHERE slot_name=:slot_name
-                """).param("slot_name", slotName).query().listOfRows();
-        if (rows.size() != 1 || !Boolean.TRUE.equals(rows.getFirst().get("active"))
-                || rows.getFirst().get("lsn") == null) return new Watermark(false, null);
-        return new Watermark(true, (String) rows.getFirst().get("lsn"));
+    private Instant oldestExpiredOutboxWithoutReceipt(Instant cutoff) {
+        return jdbc.sql("""
+                SELECT o.created_at FROM outbox_events o
+                 WHERE o.created_at < :cutoff
+                   AND NOT EXISTS (SELECT 1 FROM outbox_delivery_receipts r WHERE r.event_id=o.event_id)
+                 ORDER BY o.created_at LIMIT 1
+                """).param("cutoff", timestamp(cutoff)).query(Timestamp.class).optional()
+                .map(Timestamp::toInstant).orElse(null);
     }
 
-    private int deleteOutbox(Instant cutoff, String lsn, int limit) {
+    private int deleteOutbox(Instant cutoff, int limit) {
         return jdbc.sql("""
                 WITH candidates AS (
-                    SELECT event_id FROM outbox_events
-                     WHERE created_at<:cutoff AND commit_lsn<=CAST(:lsn AS pg_lsn)
-                     ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED
+                    SELECT o.event_id FROM outbox_events o
+                    JOIN outbox_delivery_receipts r ON r.event_id=o.event_id
+                    WHERE o.created_at < :cutoff
+                    ORDER BY o.created_at LIMIT :limit FOR UPDATE OF o SKIP LOCKED
                 )
                 DELETE FROM outbox_events o USING candidates c WHERE o.event_id=c.event_id
-                """).param("cutoff", timestamp(cutoff)).param("lsn", lsn)
+                """).param("cutoff", timestamp(cutoff))
                 .param("limit", limit).update();
     }
-
-    private record Watermark(boolean available, String lsn) {}
 
     private static Instant monthsBefore(Instant value, int months) {
         return value.atOffset(ZoneOffset.UTC).minusMonths(months).toInstant();

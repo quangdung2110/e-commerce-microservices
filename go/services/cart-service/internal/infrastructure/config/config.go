@@ -168,6 +168,7 @@ type RelayWorker struct {
 	Enabled            bool          `mapstructure:"enabled"`
 	IdleInterval       time.Duration `mapstructure:"idle_interval"`
 	BatchSize          int           `mapstructure:"batch_size"`
+	Concurrency        int           `mapstructure:"concurrency"`
 	ClaimMinIdle       time.Duration `mapstructure:"claim_min_idle"`
 	MaxPublishAttempts int           `mapstructure:"max_publish_attempts"`
 	PublishBackoff     time.Duration `mapstructure:"publish_backoff"`

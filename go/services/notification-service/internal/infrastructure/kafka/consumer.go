@@ -29,7 +29,7 @@ type Action int
 const (
 	// ActionRetry waits the backoff and calls the handler again.
 	ActionRetry Action = iota
-	// ActionDeadLetter parks the message on the DLQ and acknowledges it.
+	// ActionDeadLetter holds the record until Kafka acknowledges the DLQ write.
 	ActionDeadLetter
 	// ActionAbort leaves the message unacknowledged: the session is ending
 	// and Kafka will redeliver it.
@@ -40,6 +40,7 @@ const (
 const (
 	ReasonInvalidEnvelope = "invalid_envelope"
 	ReasonMaxAttempts     = "max_attempts_exceeded"
+	deadLetterRetryDelay  = 5 * time.Second
 )
 
 // FailureAction is the pure retry/DLQ decision (02-pipeline.md §4, brief:
@@ -102,8 +103,8 @@ func NewConsumer(cfg config.KafkaConfig, src config.KafkaSourceConfig, lane stri
 		return nil, err
 	}
 	saramaCfg.Consumer.Return.Errors = true
-	// Offsets are marked only after the handler's transaction committed;
-	// the auto-commit ticker then flushes marked offsets (at-least-once).
+	// The auto-commit ticker flushes offsets marked after a durable handling
+	// result or after Kafka acknowledges the dead letter.
 	saramaCfg.Consumer.Offsets.AutoCommit.Enable = true
 	saramaCfg.Consumer.Offsets.AutoCommit.Interval = time.Second
 	saramaCfg.Consumer.Offsets.Initial = sarama.OffsetOldest
@@ -200,9 +201,10 @@ func (h *groupHandler) Cleanup(sarama.ConsumerGroupSession) error { return nil }
 // the partition on purpose: skipping ahead would reorder the aggregate being
 // retried (05-ordering.md).
 func (h *groupHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
+	ctx := session.Context()
 	for msg := range claim.Messages() {
 		h.observeLag(claim, msg)
-		if err := h.processWithRetry(session.Context(), msg); err != nil {
+		if err := h.processWithRetry(ctx, msg); err != nil || ctx.Err() != nil {
 			// Session ending: leave the offset alone, Kafka redelivers.
 			return nil
 		}
@@ -224,9 +226,12 @@ func (h *groupHandler) observeLag(claim sarama.ConsumerGroupClaim, msg *sarama.C
 
 // processWithRetry returns an error only when the session ended.
 func (h *groupHandler) processWithRetry(ctx context.Context, msg *sarama.ConsumerMessage) error {
-	for attempt := 1; ; attempt++ {
+	for attempt := 1; ctx.Err() == nil; attempt++ {
 		err := h.handle(ctx, msg)
 		if err == nil {
+			if h.metrics != nil && ctx.Err() == nil && isDLQRedrive(msg, h.src.Group) {
+				h.metrics.KafkaDLQRedriveTotal.WithLabelValues(h.src.Topic).Inc()
+			}
 			return nil
 		}
 		action, reason := FailureAction(err, attempt, h.maxAttempts, ctx.Err())
@@ -234,8 +239,7 @@ func (h *groupHandler) processWithRetry(ctx context.Context, msg *sarama.Consume
 		case ActionAbort:
 			return ctx.Err()
 		case ActionDeadLetter:
-			h.deadLetter(ctx, msg, err, attempt, reason)
-			return nil
+			return h.deadLetter(ctx, msg, err, attempt, reason)
 		}
 		h.logger.Warn("message handling failed, retrying",
 			zap.Int32("partition", msg.Partition), zap.Int64("offset", msg.Offset),
@@ -246,38 +250,78 @@ func (h *groupHandler) processWithRetry(ctx context.Context, msg *sarama.Consume
 		case <-time.After(Backoff(attempt, h.minBackoff, h.maxBackoff)):
 		}
 	}
+	return ctx.Err()
 }
 
 // deadLetter parks the message with its headers and x-dlq-reason. The payload
 // is not logged: it identifies a user.
-func (h *groupHandler) deadLetter(ctx context.Context, msg *sarama.ConsumerMessage, cause error, attempts int, reason string) {
+func (h *groupHandler) deadLetter(ctx context.Context, msg *sarama.ConsumerMessage, cause error, attempts int, reason string) error {
 	fields := []zap.Field{
 		zap.Int32("partition", msg.Partition), zap.Int64("offset", msg.Offset),
 		zap.Int("attempts", attempts), zap.String("reason", reason), zap.Error(cause),
-	}
-	if h.metrics != nil {
-		h.metrics.DeadLetterTotal.WithLabelValues(h.src.Topic, reason).Inc()
+		zap.String("dlq_topic", h.src.DLQ),
 	}
 	if h.dlq == nil || h.src.DLQ == "" {
-		h.logger.Error("message dropped: no dead-letter topic configured", fields...)
-		return
+		h.logger.Error("DLQ publisher or topic missing, source offset held", fields...)
+		<-ctx.Done()
+		return ctx.Err()
 	}
-	// Detached context: the DLQ write must still happen while shutting down.
-	dlqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
 	headers := CopyHeaders(msg)
 	headers[HeaderDLQTopic] = msg.Topic
 	headers[HeaderDLQGroup] = h.src.Group
-	if err := h.dlq.PublishDeadLetter(dlqCtx, h.src.DLQ, msg.Key, msg.Value, headers, reason); err != nil {
-		h.logger.Error("message could not be dead-lettered", append(fields, zap.NamedError("dlq_error", err))...)
-		return
+	headers[HeaderDLQPartition] = strconv.FormatInt(int64(msg.Partition), 10)
+	headers[HeaderDLQOffset] = strconv.FormatInt(msg.Offset, 10)
+
+	// Keep the partition on this record until a DLQ acknowledgement. Retrying
+	// only the publish avoids rerunning the failed domain handler in this claim.
+	for ctx.Err() == nil {
+		if h.metrics != nil {
+			h.metrics.KafkaDLQPublishTotal.WithLabelValues(h.src.Topic, "attempted").Inc()
+		}
+		dlqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := h.dlq.PublishDeadLetter(dlqCtx, h.src.DLQ, msg.Key, msg.Value, headers, reason)
+		cancel()
+		if err == nil {
+			if h.metrics != nil {
+				h.metrics.KafkaDLQPublishTotal.WithLabelValues(h.src.Topic, "acknowledged").Inc()
+				h.metrics.DeadLetterTotal.WithLabelValues(h.src.Topic, reason).Inc()
+			}
+			h.logger.Error("message moved to the dead-letter topic", fields...)
+			return nil
+		}
+		if h.metrics != nil {
+			h.metrics.KafkaDLQPublishTotal.WithLabelValues(h.src.Topic, "failed").Inc()
+		}
+		h.logger.Error("DLQ publish failed, source offset held",
+			append(fields, zap.NamedError("dlq_error", err))...)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(deadLetterRetryDelay):
+		}
 	}
-	h.logger.Error("message moved to the dead-letter topic", fields...)
+	return ctx.Err()
+}
+
+func isDLQRedrive(msg *sarama.ConsumerMessage, group string) bool {
+	var sourceTopic, sourceGroup []byte
+	for _, header := range msg.Headers {
+		if header == nil {
+			continue
+		}
+		switch string(header.Key) {
+		case HeaderDLQTopic:
+			sourceTopic = header.Value
+		case HeaderDLQGroup:
+			sourceGroup = header.Value
+		}
+	}
+	return group != "" && string(sourceGroup) == group && string(sourceTopic) == msg.Topic
 }
 
 // CopyHeaders flattens sarama record headers into a map.
 func CopyHeaders(msg *sarama.ConsumerMessage) map[string]string {
-	out := make(map[string]string, len(msg.Headers)+2)
+	out := make(map[string]string, len(msg.Headers)+4)
 	for _, hd := range msg.Headers {
 		if hd == nil {
 			continue

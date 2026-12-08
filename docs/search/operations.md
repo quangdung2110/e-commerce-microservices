@@ -69,6 +69,8 @@ phải khi consumer lag cao — lag không ảnh hưởng khả năng phục v�
 
 ## 3. Configuration
 
+`spring.kafka.listener.concurrency` đặt số consumer cho mỗi listener trong một replica Search. Khi kiểm tra hiệu lực, xem assignment theo topic và partition của group `search-indexer`. Mỗi partition chỉ được một consumer trong group xử lý, nên topic một partition chỉ dùng được một consumer. Khi một batch gọi `nack`, các partition cùng được gán cho consumer đó chờ qua lần retry. [Kết quả kiểm chứng Search](../performance/search-kafka-concurrency-2026-12-03.md)
+
 | Nhóm | Nội dung | Bắt buộc | Secret | Cần restart |
 |---|---|---|---|---|
 | Elasticsearch | URI cluster, credential, connection/socket timeout | Có | Credential: có | Có |

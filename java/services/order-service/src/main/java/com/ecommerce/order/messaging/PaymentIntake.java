@@ -96,7 +96,8 @@ public class PaymentIntake {
         long version = event.data() == null ? 0 : event.data().path("financial_state_version").asLong(0);
         String eventId = event.id() == null ? "missing-" + event.sha256() : event.id();
         tx.executeWithoutResult(s -> {
-            boolean known = orderId != null && orders.lock(orderId).isPresent();
+            Optional<OrderRow> lockedOrder = orderId != null ? orders.lock(orderId) : Optional.empty();
+            boolean known = lockedOrder.isPresent();
             String status = problem != null || !known ? "REJECTED" : "RECEIVED";
             InboxStore.InsertResult inserted = inbox.insert(SOURCE, eventId, event.type(), known ? orderId : null, stream, version, digest(event),
                     json.write(event.raw()), status);
@@ -109,7 +110,7 @@ public class PaymentIntake {
                 log.warn("Rejected Payment fact {} {}: {}", event.type(), eventId, problem != null ? problem : "UNKNOWN_ORDER");
                 return;
             }
-            String result = route(orderId, event);
+            String result = route(lockedOrder.orElseThrow(), event);
             inbox.setStatus(SOURCE, eventId, result.startsWith("REJECTED:") ? "REJECTED" : result,
                     result.startsWith("REJECTED:") ? result.substring(9) : null);
         });
@@ -122,8 +123,8 @@ public class PaymentIntake {
             inbox.setStatus(row.source(), row.eventId(), "REJECTED", "UNPARSEABLE_PARKED_EVENT");
             return;
         }
-        orders.lock(row.orderId());
-        String result = route(row.orderId(), event);
+        OrderRow order = orders.lock(row.orderId()).orElseThrow();
+        String result = route(order, event);
         inbox.setStatus(row.source(), row.eventId(), result.startsWith("REJECTED:") ? "REJECTED" : result,
                 result.startsWith("REJECTED:") ? result.substring(9) : null);
     }
@@ -158,18 +159,18 @@ public class PaymentIntake {
     }
 
     /** Returns the inbox status (ROUTED/APPLIED/PENDING_IDENTITY_BIND) or "REJECTED:reason". */
-    private String route(long orderId, CloudEvent event) {
+    private String route(OrderRow order, CloudEvent event) {
         String family = event.type().split("\\.")[3];
         return switch (family) {
-            case "transaction" -> routeTransaction(orderId, event);
-            case "refund" -> routeRefund(orderId, event);
-            case "dispute" -> routeDispute(orderId, event);
+            case "transaction" -> routeTransaction(order, event);
+            case "refund" -> routeRefund(order, event);
+            case "dispute" -> routeDispute(order, event);
             default -> "REJECTED:UNSUPPORTED_TYPE";
         };
     }
 
-    private String routeTransaction(long orderId, CloudEvent event) {
-        OrderRow order = orders.find(orderId).orElseThrow();
+    private String routeTransaction(OrderRow order, CloudEvent event) {
+        long orderId = order.id();
         JsonNode data = event.data();
         String txn = data.path("payment_transaction_id").asText();
         int attemptNumber = data.path("payment_attempt_number").asInt();
@@ -234,8 +235,8 @@ public class PaymentIntake {
         return "ROUTED";
     }
 
-    private String routeRefund(long orderId, CloudEvent event) {
-        OrderRow order = orders.find(orderId).orElseThrow();
+    private String routeRefund(OrderRow order, CloudEvent event) {
+        long orderId = order.id();
         JsonNode data = event.data();
         Optional<RefundStore.CaseRow> found = refunds.find(orderId);
         String txn = data.path("payment_transaction_id").asText();
@@ -282,8 +283,8 @@ public class PaymentIntake {
         return "ROUTED";
     }
 
-    private String routeDispute(long orderId, CloudEvent event) {
-        OrderRow order = orders.find(orderId).orElseThrow();
+    private String routeDispute(OrderRow order, CloudEvent event) {
+        long orderId = order.id();
         JsonNode data = event.data();
         String txn = data.path("payment_transaction_id").asText();
         if (order.capturedTransactionId() == null || !order.capturedTransactionId().equals(txn)) {

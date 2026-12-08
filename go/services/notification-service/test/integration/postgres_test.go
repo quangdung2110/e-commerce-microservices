@@ -1056,27 +1056,39 @@ func TestPostgresPartitions(t *testing.T) {
 
 func TestPostgresMigrateIsIdempotentAndReversible(t *testing.T) {
 	ctx := context.Background()
-	tableExists := func(name string) bool {
+	relationExists := func(name string) bool {
 		var exists bool
 		require.NoError(t, testPool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, name).Scan(&exists))
 		return exists
 	}
+	columnExists := func(table, column string) bool {
+		var exists bool
+		require.NoError(t, testPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`, table, column).Scan(&exists))
+		return exists
+	}
+	t.Cleanup(func() { assert.NoError(t, postgres.Migrate(ctx, testDB.DSN())) })
+
 	require.NoError(t, postgres.Migrate(ctx, testDB.DSN()), "second Up is a no-op")
+	require.NoError(t, postgres.MigrateDown(ctx, testDB.DSN()), "one step down (006 outbox lease)")
+	assert.False(t, columnExists("outbox", "claimed_by"))
+	assert.False(t, columnExists("outbox", "claimed_until"))
+	assert.False(t, relationExists("idx_outbox_unpublished_agg_claimed"))
+	assert.True(t, columnExists("user_preference", "source_revision"), "migration 005 is still applied")
+
 	require.NoError(t, postgres.MigrateDown(ctx, testDB.DSN()), "one step down (005 preference revisions)")
-	var sourceRevisionExists bool
-	checkColumn := `SELECT EXISTS (SELECT 1 FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name = 'user_preference' AND column_name = 'source_revision')`
-	require.NoError(t, testPool.QueryRow(ctx, checkColumn).Scan(&sourceRevisionExists))
-	assert.False(t, sourceRevisionExists)
+	assert.False(t, columnExists("user_preference", "source_revision"))
 	require.NoError(t, postgres.MigrateDown(ctx, testDB.DSN()), "one step down (004 ordering/privacy)")
 	for _, table := range []string{"notification_subject_sequence", "notification_ordering_lease", "deleted_user_tombstone"} {
-		assert.False(t, tableExists(table), table)
+		assert.False(t, relationExists(table), table)
 	}
 	require.NoError(t, postgres.Migrate(ctx, testDB.DSN()))
-	require.NoError(t, testPool.QueryRow(ctx, checkColumn).Scan(&sourceRevisionExists))
-	assert.True(t, sourceRevisionExists)
+	assert.True(t, columnExists("outbox", "claimed_by"))
+	assert.True(t, columnExists("outbox", "claimed_until"))
+	assert.True(t, relationExists("idx_outbox_unpublished_agg_claimed"))
+	assert.True(t, columnExists("user_preference", "source_revision"))
 	for _, table := range []string{"notification_subject_sequence", "notification_ordering_lease", "deleted_user_tombstone"} {
-		assert.True(t, tableExists(table), table)
+		assert.True(t, relationExists(table), table)
 	}
 	var exists bool
 	require.NoError(t, testPool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'notification_outbox_publication')`).Scan(&exists))

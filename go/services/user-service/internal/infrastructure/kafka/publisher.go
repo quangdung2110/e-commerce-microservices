@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/IBM/sarama"
@@ -28,6 +29,11 @@ var _ port.EventPublisher = (*Publisher)(nil)
 
 // contentType marks the payload as a structured CloudEvent.
 const contentType = "application/cloudevents+json"
+
+const (
+	headerDLQTopic = "x-dlq-source-topic"
+	headerDLQGroup = "x-dlq-consumer-group"
+)
 
 // Publisher sends CloudEvents to t.user.events with bounded retry.
 type Publisher struct {
@@ -157,20 +163,27 @@ func (p *Publisher) Publish(ctx context.Context, envelope *event.Envelope) error
 // PublishDeadLetter forwards a message the consumer could not process to the
 // DLQ topic of the topic it came from, keeping the original key and value so an
 // operator can replay it after fixing the cause.
-func (p *Publisher) PublishDeadLetter(_ context.Context, dlqTopic string, key, value []byte, reason string) error {
+func (p *Publisher) PublishDeadLetter(ctx context.Context, dlqTopic, group string, source *sarama.ConsumerMessage, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if dlqTopic == "" {
 		return apperr.ErrInternal.WithDetail("The dead-letter topic is not configured.")
 	}
 
 	message := &sarama.ProducerMessage{
 		Topic: dlqTopic,
-		Key:   sarama.ByteEncoder(key),
-		Value: sarama.ByteEncoder(value),
+		Key:   sarama.ByteEncoder(source.Key),
+		Value: sarama.ByteEncoder(source.Value),
 		Headers: []sarama.RecordHeader{
 			{Key: []byte("content-type"), Value: []byte(contentType)},
 			// The reason is a short error class, never the payload itself.
 			{Key: []byte("x-dead-letter-reason"), Value: []byte(reason)},
 			{Key: []byte("x-dead-letter-service"), Value: []byte("user-service")},
+			{Key: []byte(headerDLQGroup), Value: []byte(group)},
+			{Key: []byte(headerDLQTopic), Value: []byte(source.Topic)},
+			{Key: []byte("x-dlq-source-partition"), Value: []byte(strconv.FormatInt(int64(source.Partition), 10))},
+			{Key: []byte("x-dlq-source-offset"), Value: []byte(strconv.FormatInt(source.Offset, 10))},
 		},
 	}
 
@@ -223,9 +236,9 @@ func (p *LoggingPublisher) Publish(_ context.Context, envelope *event.Envelope) 
 }
 
 // PublishDeadLetter logs what would have been dead-lettered.
-func (p *LoggingPublisher) PublishDeadLetter(_ context.Context, dlqTopic string, _, _ []byte, reason string) error {
+func (p *LoggingPublisher) PublishDeadLetter(_ context.Context, dlqTopic, _ string, _ *sarama.ConsumerMessage, reason string) error {
 	p.logger.Warn("kafka is disabled, skipping a dead-letter message",
 		zap.String("dlq_topic", dlqTopic),
 		zap.String("reason", reason))
-	return nil
+	return apperr.ErrDependencyUnavailable.WithDetail("Kafka is disabled; the dead letter was not published.")
 }

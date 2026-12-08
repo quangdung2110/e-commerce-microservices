@@ -208,10 +208,7 @@ ký các fact đó; thêm sau là thay đổi additive theo
   voucher `USED` and budget consumed, so it has no refund surface.
 - Emergency revocation voucher đã lưu chưa được thiết kế; campaign end/pause/cancel không
   được ngầm dùng làm revocation.
-- Retention mặc định: outbox 14 ngày (`promotion.outbox.retention`), command receipt 90 ngày
-  (`promotion.receipt.retention`, không xóa receipt còn `redis_finalized_at IS NULL`); outbox
-  trimmer chưa đọc CDC watermark từ connector nên chỉ trim theo thời gian. SLO/dashboard/alert
-  chưa có.
+- Retention mặc định của outbox là 14 ngày (`promotion.outbox.retention`) và chỉ xóa event có Kafka receipt. Command receipt hết hạn sau 90 ngày (`promotion.receipt.retention`) khi đã finalize Redis. [Runbook phục hồi outbox](../observability/outbox-receipt-recovery.md)
 - Gateway đã có middleware `rate-limit-promotion-discovery` (20 request/user/phút theo
   `X-User-Id`) và router cho admin/discovery/wallet trong docker-compose, nhưng rateLimit của
   Traefik CE là in-memory per replica; production nhiều replica cần shared state theo

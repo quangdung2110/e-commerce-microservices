@@ -411,6 +411,9 @@ type OutboxConfig struct {
 	Publisher    string        `mapstructure:"publisher"`
 	PollInterval time.Duration `mapstructure:"poll_interval"`
 	Batch        int           `mapstructure:"batch"`
+	// LeaseTTL bounds how long a poller claim stays reserved if the worker crashes
+	// between claiming rows and confirming Kafka publication. Defaults to 30s.
+	LeaseTTL time.Duration `mapstructure:"lease_ttl"`
 }
 
 type JobsConfig struct {

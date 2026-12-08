@@ -152,7 +152,7 @@ Mọi lỗi là `application/problem+json` theo [`problem.schema.json`](../../co
 
 ## 9. DLQ của consumer: topic dùng chung và cách phân biệt
 
-Mỗi nguồn Kafka có DLQ theo cấu hình `kafka.sources.<nguồn>.dlq` (tên topic nguồn + `.dlq`). Message vào đó là **bản gốc nguyên văn** kèm header của nó cộng ba header của Notification: `x-dlq-reason` (`invalid_envelope`, `invalid_payload`, `max_attempts_exceeded`), `x-dlq-source-topic` và `x-dlq-consumer-group` (group của Notification đã đẩy message, D-22). Lỗi contract của producer không đi Kafka DLQ mà nằm ở bảng `notification_request` ([02-pipeline.md](./02-pipeline.md) §4).
+Mỗi nguồn Kafka có DLQ theo cấu hình `kafka.sources.<nguồn>.dlq` (tên topic nguồn + `.dlq`). Message vào đó là **bản gốc nguyên văn** kèm header của nó và lý do `x-dlq-reason` (`invalid_envelope`, `invalid_payload`, `max_attempts_exceeded`). Các header `x-dlq-consumer-group`, `x-dlq-source-topic`, `x-dlq-source-partition` và `x-dlq-source-offset` xác định bản ghi nguồn. Dùng bộ bốn giá trị này để nhận diện bản trùng nếu DLQ được ACK trước khi offset nguồn được commit. Lỗi contract của producer nằm ở bảng `notification_request` ([02-pipeline.md](./02-pipeline.md) §4).
 
 Phần lớn các DLQ này là **topic dùng chung** với service khác:
 

@@ -9,7 +9,10 @@ import com.ecommerce.search.worker.handler.CatalogProjection;
 import com.ecommerce.search.worker.handler.EventBatch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
+import org.springframework.test.context.TestPropertySource;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -28,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Kafka gửi lại"). Every other test calls {@code BatchExecutor} directly and checks only the
  * boolean it returns, so none of them can tell whether Kafka really delivers the batch again.
  */
+@TestPropertySource(properties = "spring.kafka.listener.concurrency=1")
 class ConsumerRedeliveryIT extends AbstractSearchIntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-10-10T00:00:00.000Z");
@@ -40,6 +44,9 @@ class ConsumerRedeliveryIT extends AbstractSearchIntegrationTest {
 
     @Autowired
     private BatchExecutor executor;
+
+    @Autowired
+    private KafkaListenerEndpointRegistry listeners;
 
     @Test
     void anUnacknowledgedAvailabilityBatchIsDeliveredAgainOnceTheDocumentExists() throws Exception {
@@ -65,6 +72,9 @@ class ConsumerRedeliveryIT extends AbstractSearchIntegrationTest {
 
     @Test
     void consumerLagComesFromTheStandardKafkaClientMetrics() throws Exception {
+        assertThat(listeners.getListenerContainers()).isNotEmpty()
+                .extracting(container -> ((ConcurrentMessageListenerContainer<?, ?>) container).getConcurrency())
+                .containsOnly(1);
         // docs/search/operations.md §4: lag is read from the Kafka client metrics the consumer
         // factory binds, not from a metric of Search's own.
         java.util.List<String> names = meters.getMeters().stream()

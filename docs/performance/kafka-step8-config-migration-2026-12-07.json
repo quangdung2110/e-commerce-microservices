@@ -1,0 +1,114 @@
+{
+  "verifiedAt": "2026-12-07T16:20:45Z",
+  "clusterTopology": {
+    "brokers": 3,
+    "replicationFactor": 3,
+    "minInsyncReplicas": 2,
+    "auth": "SCRAM-SHA-512+ACL"
+  },
+  "scenarios": {
+    "1_initial_provision": {
+      "passed": true,
+      "managedTopicsVerified": 40,
+      "brokerCount": 3,
+      "inventoryRetentionMs": "2592000000",
+      "inventoryMinIsr": "2",
+      "dlqMaxMessageBytes": "2097152",
+      "connectOffsetsPartitions": 25
+    },
+    "2_clean_drift_check": {
+      "passed": true,
+      "exitCode": 0,
+      "adminOnlyCredentials": true
+    },
+    "3_drift_detect_and_heal": {
+      "passed": true,
+      "driftCheckDetectedExitCode": 2,
+      "detectedRetentionDrift": true,
+      "detectedAclDrift": true,
+      "healExitCode": 0,
+      "postHealDriftCheckExitCode": 0
+    },
+    "4_partition_expansion_and_hotkey_migration": {
+      "passed": true,
+      "expansionBlockedWhenDisallowedExitCode": 2,
+      "expansionAllowedExitCode": 0,
+      "shrinkRejectedExitCode": 2,
+      "phaseA_preExpansion": {
+        "produced": 1000,
+        "consumed": 1000
+      },
+      "phaseB_postExpansion": {
+        "produced": 2000,
+        "consumed": 2000,
+        "perPartitionProduced": {
+          "0": 341,
+          "1": 211,
+          "2": 440,
+          "3": 186,
+          "4": 237,
+          "5": 585
+        },
+        "firstOffsetByPartition": {
+          "0": 1000,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0
+        },
+        "outOfOrderFenced": 0,
+        "hotKeySkewRatioMaxOverAvg": 1.76
+      },
+      "totalProduced": 3000,
+      "totalConsumed": 3000,
+      "finalKeyRevisionExactMatches": "50/50"
+    }
+  },
+  "finalClusterSummary": {
+    "clusterId": "Titj3iItQ7Ouqou2WjZxlQ",
+    "brokerIds": [
+      "1",
+      "2",
+      "3"
+    ],
+    "brokerSettingsSample": {
+      "auto.create.topics.enable": {
+        "value": "false",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "default.replication.factor": {
+        "value": "3",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "offsets.topic.replication.factor": {
+        "value": "3",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "min.insync.replicas": {
+        "value": "2",
+        "source": "STATIC_BROKER_CONFIG"
+      },
+      "log.retention.ms": {
+        "value": null,
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.minutes": {
+        "value": null,
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.hours": {
+        "value": "168",
+        "source": "DEFAULT_CONFIG"
+      },
+      "log.retention.bytes": {
+        "value": "-1",
+        "source": "DEFAULT_CONFIG"
+      }
+    },
+    "totalTopics": 42,
+    "consumerGroups": [
+      "step8-migration-consumer"
+    ]
+  }
+}

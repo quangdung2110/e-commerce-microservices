@@ -1,0 +1,82 @@
+# CronJob kiểm tra drift cấu hình Kafka chỉ đọc (Bước 10 - GitOps Governance).
+# Chạy định kỳ mỗi 6 giờ trên Staging/Production để phát hiện sai lệch giữa broker thực tế và
+# SSoT trong Git (topics.{staging,production}.txt + acls.txt) mà KHÔNG bao giờ tự sửa cluster.
+#
+# Yêu cầu overlay Staging/Production:
+# - Gắn TOPICS_FILE thành /scripts/topics.staging.txt hoặc /scripts/topics.production.txt.
+# - Cung cấp secret ít đặc quyền `kafka-admin-credentials` CHỈ chứa SCRAM_ADMIN_USERNAME và
+#   SCRAM_ADMIN_PASSWORD (không mount full `kafka-credentials` chứa mật khẩu mọi service).
+# - Với cụm bật TLS/mTLS, đổi SECURITY_PROTOCOL thành SASL_SSL và mount truststore nếu cần.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kafka-drift-check
+  namespace: data
+  labels:
+    app: kafka-drift-check
+    app.kubernetes.io/part-of: ecommerce
+    app.kubernetes.io/component: kafka-governance
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: kafka-drift-check
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          containers:
+            - name: kafka-drift-check
+              image: confluentinc/cp-kafka:7.5.0
+              command: ["/bin/sh", "/scripts/init.sh"]
+              env:
+                - name: MODE
+                  value: drift-check
+                - name: ALLOW_PARTITION_EXPANSION
+                  value: "false"
+                - name: BOOTSTRAP_SERVER
+                  value: kafka.data.svc.cluster.local:9092
+                - name: SECURITY_PROTOCOL
+                  value: SASL_PLAINTEXT
+                - name: REPLICATION_FACTOR
+                  value: "3"
+                - name: DEFAULT_MIN_INSYNC_REPLICAS
+                  value: "2"
+                - name: DEFAULT_UNCLEAN_LEADER_ELECTION
+                  value: "false"
+                - name: TOPICS_FILE
+                  value: /scripts/topics.production.txt
+                - name: ACLS_FILE
+                  value: /scripts/acls.txt
+                - name: SCRAM_ADMIN_USERNAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: kafka-admin-credentials
+                      key: SCRAM_ADMIN_USERNAME
+                - name: SCRAM_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: kafka-admin-credentials
+                      key: SCRAM_ADMIN_PASSWORD
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 256Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: kafka-topics

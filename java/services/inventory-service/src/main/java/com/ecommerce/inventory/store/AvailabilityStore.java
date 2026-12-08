@@ -103,9 +103,86 @@ public class AvailabilityStore {
                 """, Timestamp.from(claim.claimStartedAt()), claim.skuId(), claim.token(), claim.claimedSeq()) == 1;
     }
 
+    public void limitProjectorBatchLockWait() {
+        jdbc.execute("SET LOCAL lock_timeout = '50ms'");
+    }
+
+    public void enableLocalAsyncCommit() {
+        jdbc.execute("SET LOCAL synchronous_commit = off");
+    }
+
+    /**
+     * Finishes a sorted batch of dirty claims in one statement. Returns the number of claims
+     * still owned by this worker; a count smaller than {@code sortedClaims.size()} signals a
+     * replaced lease or concurrent mark race and requires rollback plus per-SKU fallback.
+     */
+    public int finishDirtyBatch(List<DirtyClaim> sortedClaims) {
+        if (sortedClaims.isEmpty()) {
+            return 0;
+        }
+        String[] skuIds = new String[sortedClaims.size()];
+        UUID[] tokens = new UUID[sortedClaims.size()];
+        Long[] seqs = new Long[sortedClaims.size()];
+        Timestamp[] startedAts = new Timestamp[sortedClaims.size()];
+        for (int i = 0; i < sortedClaims.size(); i++) {
+            DirtyClaim c = sortedClaims.get(i);
+            skuIds[i] = c.skuId();
+            tokens[i] = c.token();
+            seqs[i] = c.claimedSeq();
+            startedAts[i] = Timestamp.from(c.claimStartedAt());
+        }
+        Integer count = jdbc.execute((ConnectionCallback<Integer>) con -> {
+            Array skuArr = con.createArrayOf("varchar", skuIds);
+            Array tokenArr = con.createArrayOf("uuid", tokens);
+            Array seqArr = con.createArrayOf("bigint", seqs);
+            Array startedArr = con.createArrayOf("timestamptz", startedAts);
+            try (var stmt = con.prepareStatement("""
+                    WITH input AS MATERIALIZED (
+                        SELECT u.sku_id, u.claim_token, u.claimed_seq, u.claim_started_at
+                        FROM unnest(?::varchar[], ?::uuid[], ?::bigint[], ?::timestamptz[])
+                             AS u(sku_id, claim_token, claimed_seq, claim_started_at)
+                        ORDER BY u.sku_id
+                    ), deleted AS (
+                        DELETE FROM sku_availability_dirty d
+                        USING input i
+                        WHERE d.sku_id = i.sku_id AND d.claim_token = i.claim_token AND d.mark_seq = i.claimed_seq
+                        RETURNING d.sku_id
+                    ), released AS (
+                        UPDATE sku_availability_dirty d
+                        SET first_marked_at = GREATEST(d.first_marked_at, i.claim_started_at),
+                            claimed_until = NULL, claimed_seq = NULL, claim_started_at = NULL, claim_token = NULL
+                        FROM input i
+                        WHERE d.sku_id = i.sku_id AND d.claim_token = i.claim_token AND d.mark_seq > i.claimed_seq
+                        RETURNING d.sku_id
+                    )
+                    SELECT (SELECT count(*) FROM deleted) + (SELECT count(*) FROM released)
+                    """)) {
+                stmt.setArray(1, skuArr);
+                stmt.setArray(2, tokenArr);
+                stmt.setArray(3, seqArr);
+                stmt.setArray(4, startedArr);
+                try (var rs = stmt.executeQuery()) {
+                    return rs.next() ? rs.getInt(1) : 0;
+                }
+            } finally {
+                skuArr.free();
+                tokenArr.free();
+                seqArr.free();
+                startedArr.free();
+            }
+        });
+        return count == null ? 0 : count;
+    }
+
     // ── State ─────────────────────────────────────────────────────────────────
 
     public record State(String skuId, boolean inStock, long revision, Instant evaluatedAt) {
+    }
+
+    public record Evaluation(State state, boolean changed) {
+    }
+
+    public record BatchEvaluationItem(String skuId, UUID eventId, String correlationId, String causationId) {
     }
 
     private static final RowMapper<State> STATE = (rs, i) -> new State(rs.getString("sku_id"),
@@ -118,32 +195,177 @@ public class AvailabilityStore {
                 Object.class, skuId);
     }
 
-    /** The warehouse-aware rule: an active, non-OUTAGE warehouse with sellable stock. */
-    public boolean computeInStock(String skuId) {
-        Boolean inStock = jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM stock_position p JOIN warehouse w ON w.warehouse_id = p.warehouse_id
-                    WHERE p.sku_id = ? AND p.available_to_sell > 0
-                      AND w.is_active AND w.operational_state <> 'OUTAGE')
-                """, Boolean.class, skuId);
-        return Boolean.TRUE.equals(inStock);
+    /**
+     * Acquires transaction-scoped SKU advisory locks in strict ascending {@code sku_id} order
+     * in a single round trip. Must run as its own statement before {@link #evaluateAndPublishBatch}
+     * so the evaluation statement takes a fresh {@code READ COMMITTED} snapshot after locks are held.
+     */
+    public void lockSkus(List<String> sortedSkuIds) {
+        if (sortedSkuIds.isEmpty()) {
+            return;
+        }
+        jdbc.execute((ConnectionCallback<Void>) con -> {
+            Array skuArr = con.createArrayOf("varchar", sortedSkuIds.toArray());
+            try (var stmt = con.prepareStatement("""
+                    SELECT count(pg_advisory_xact_lock(hashtextextended('sku-availability:' || u.sku_id, 0)))
+                    FROM (SELECT unnest(?::varchar[]) AS sku_id ORDER BY 1) u
+                    """)) {
+                stmt.setArray(1, skuArr);
+                try (var rs = stmt.executeQuery()) {
+                    rs.next();
+                }
+            } finally {
+                skuArr.free();
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Set-based availability recomputation and outbox insertion for a batch of distinct SKUs
+     * whose advisory locks have already been acquired via {@link #lockSkus}.
+     */
+    public int evaluateAndPublishBatch(List<BatchEvaluationItem> sortedItems, boolean forcePublish,
+                                       String stockTopic, String eventType, Instant now) {
+        if (sortedItems.isEmpty()) {
+            return 0;
+        }
+        String[] skuIds = new String[sortedItems.size()];
+        UUID[] eventIds = new UUID[sortedItems.size()];
+        String[] correlationIds = new String[sortedItems.size()];
+        String[] causationIds = new String[sortedItems.size()];
+        for (int i = 0; i < sortedItems.size(); i++) {
+            BatchEvaluationItem item = sortedItems.get(i);
+            skuIds[i] = item.skuId();
+            eventIds[i] = item.eventId();
+            correlationIds[i] = item.correlationId();
+            causationIds[i] = item.causationId();
+        }
+        String isoNow = now.toString();
+        Timestamp tsNow = Timestamp.from(now);
+        Integer published = jdbc.execute((ConnectionCallback<Integer>) con -> {
+            Array skuArr = con.createArrayOf("varchar", skuIds);
+            Array eventArr = con.createArrayOf("uuid", eventIds);
+            Array corrArr = con.createArrayOf("varchar", correlationIds);
+            Array causeArr = con.createArrayOf("varchar", causationIds);
+            try (var stmt = con.prepareStatement("""
+                    WITH input AS MATERIALIZED (
+                        SELECT u.sku_id, u.event_id, u.correlation_id, u.causation_id
+                        FROM unnest(?::varchar[], ?::uuid[], ?::varchar[], ?::varchar[])
+                             AS u(sku_id, event_id, correlation_id, causation_id)
+                        ORDER BY u.sku_id
+                    ), computed AS MATERIALIZED (
+                        SELECT i.sku_id, i.event_id, i.correlation_id, i.causation_id,
+                               EXISTS (
+                                   SELECT 1 FROM stock_position p
+                                   JOIN warehouse w ON w.warehouse_id = p.warehouse_id
+                                   WHERE p.sku_id = i.sku_id AND p.available_to_sell > 0
+                                     AND w.is_active AND w.operational_state <> 'OUTAGE'
+                               ) AS next_in_stock,
+                               s.is_in_stock AS prev_in_stock
+                        FROM input i
+                        LEFT JOIN sku_availability_state s ON s.sku_id = i.sku_id
+                    ), upserted AS (
+                        INSERT INTO sku_availability_state AS current_state
+                            (sku_id, is_in_stock, availability_revision, evaluated_at)
+                        SELECT c.sku_id, c.next_in_stock, 1, ?
+                        FROM computed c
+                        ORDER BY c.sku_id
+                        ON CONFLICT (sku_id) DO UPDATE
+                        SET is_in_stock = EXCLUDED.is_in_stock,
+                            availability_revision = current_state.availability_revision
+                                + CASE WHEN current_state.is_in_stock <> EXCLUDED.is_in_stock THEN 1 ELSE 0 END,
+                            evaluated_at = EXCLUDED.evaluated_at
+                        RETURNING sku_id, is_in_stock, availability_revision
+                    ), to_publish AS (
+                        SELECT c.event_id, u.sku_id, u.is_in_stock, u.availability_revision,
+                               c.correlation_id, c.causation_id
+                        FROM upserted u
+                        JOIN computed c ON c.sku_id = u.sku_id
+                        JOIN search_projection_readiness r ON r.sku_id = u.sku_id AND r.revoked_at IS NULL
+                        WHERE (? OR c.prev_in_stock IS NULL OR c.prev_in_stock <> u.is_in_stock)
+                        ORDER BY u.sku_id
+                    )
+                    INSERT INTO outbox_event (event_id, topic, message_key, event_type, sku_id, payload, created_at)
+                    SELECT tp.event_id, ?, tp.sku_id, ?, tp.sku_id,
+                           jsonb_build_object(
+                               'specversion', '1.0',
+                               'id', tp.event_id::text,
+                               'type', ?,
+                               'source', '/services/inventory',
+                               'subject', 'sku-availability/' || tp.sku_id,
+                               'time', ?,
+                               'datacontenttype', 'application/json',
+                               'dataschema', '/contracts/events/inventory/v1/schemas/sku-availability-changed.schema.json',
+                               'correlationid', tp.correlation_id,
+                               'causationid', tp.causation_id,
+                               'aggregatetype', 'sku-availability',
+                               'aggregateid', tp.sku_id,
+                               'aggregaterevision', tp.availability_revision,
+                               'data', jsonb_build_object(
+                                   'sku_id', tp.sku_id,
+                                   'is_in_stock', tp.is_in_stock,
+                                   'availability_revision', tp.availability_revision,
+                                   'observed_at', ?
+                               )
+                           ),
+                           ?
+                    FROM to_publish tp
+                    """)) {
+                stmt.setArray(1, skuArr);
+                stmt.setArray(2, eventArr);
+                stmt.setArray(3, corrArr);
+                stmt.setArray(4, causeArr);
+                stmt.setTimestamp(5, tsNow);
+                stmt.setBoolean(6, forcePublish);
+                stmt.setString(7, stockTopic);
+                stmt.setString(8, eventType);
+                stmt.setString(9, eventType);
+                stmt.setString(10, isoNow);
+                stmt.setString(11, isoNow);
+                stmt.setTimestamp(12, tsNow);
+                return stmt.executeUpdate();
+            } finally {
+                skuArr.free();
+                eventArr.free();
+                corrArr.free();
+                causeArr.free();
+            }
+        });
+        return published == null ? 0 : published;
+    }
+
+    /** Recalculates availability after the caller has taken the SKU lock. */
+    public Evaluation evaluateState(String skuId, Instant now) {
+        return jdbc.queryForObject("""
+                WITH previous AS (
+                    SELECT is_in_stock FROM sku_availability_state WHERE sku_id = ?
+                ), evaluated AS (
+                    INSERT INTO sku_availability_state AS current_state
+                        (sku_id, is_in_stock, availability_revision, evaluated_at)
+                    VALUES (?, EXISTS (
+                        SELECT 1 FROM stock_position p JOIN warehouse w ON w.warehouse_id = p.warehouse_id
+                        WHERE p.sku_id = ? AND p.available_to_sell > 0
+                          AND w.is_active AND w.operational_state <> 'OUTAGE'
+                    ), 1, ?)
+                    ON CONFLICT (sku_id) DO UPDATE
+                    SET is_in_stock = EXCLUDED.is_in_stock,
+                        availability_revision = current_state.availability_revision
+                            + CASE WHEN current_state.is_in_stock <> EXCLUDED.is_in_stock THEN 1 ELSE 0 END,
+                        evaluated_at = EXCLUDED.evaluated_at
+                    RETURNING sku_id, is_in_stock, availability_revision, evaluated_at
+                )
+                SELECT evaluated.*, NOT EXISTS (
+                    SELECT 1 FROM previous WHERE previous.is_in_stock = evaluated.is_in_stock
+                ) AS changed
+                FROM evaluated
+                """, (rs, row) -> new Evaluation(STATE.mapRow(rs, row), rs.getBoolean("changed")),
+                skuId, skuId, skuId, Timestamp.from(now));
     }
 
     public Optional<State> findState(String skuId) {
         return jdbc.query("SELECT sku_id, is_in_stock, availability_revision, evaluated_at "
                 + "FROM sku_availability_state WHERE sku_id = ?", STATE, skuId).stream().findFirst();
-    }
-
-    public void insertState(State state) {
-        jdbc.update("INSERT INTO sku_availability_state (sku_id, is_in_stock, availability_revision, evaluated_at) "
-                + "VALUES (?, ?, ?, ?)", state.skuId(), state.inStock(), state.revision(),
-                Timestamp.from(state.evaluatedAt()));
-    }
-
-    public void updateState(State state) {
-        jdbc.update("UPDATE sku_availability_state SET is_in_stock = ?, availability_revision = ?, evaluated_at = ? "
-                + "WHERE sku_id = ?", state.inStock(), state.revision(), Timestamp.from(state.evaluatedAt()),
-                state.skuId());
     }
 
     /** One row per requested SKU, with the age-defining pending work (ADR-025). */
@@ -306,24 +528,87 @@ public class AvailabilityStore {
                 + "WHERE sku_id = ?", catalogRevision, Timestamp.from(now), skuId);
     }
 
-    public record PublicationTask(String skuId, long catalogRevision) {
+    public record PublicationTask(String skuId, long catalogRevision, UUID claimToken, Instant createdAt,
+                                  Instant claimedUntil) {
     }
 
     public List<PublicationTask> claimPublicationTasks(int limit, Instant now, Instant claimUntil) {
         return jdbc.query("""
-                UPDATE readiness_publication_task t SET claimed_until = ?
-                FROM (SELECT sku_id, catalog_revision FROM readiness_publication_task
-                      WHERE completed_at IS NULL AND (claimed_until IS NULL OR claimed_until < ?)
-                      ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED) c
-                WHERE t.sku_id = c.sku_id AND t.catalog_revision = c.catalog_revision
-                RETURNING t.sku_id, t.catalog_revision
-                """, (rs, i) -> new PublicationTask(rs.getString("sku_id"), rs.getLong("catalog_revision")),
-                Timestamp.from(claimUntil), Timestamp.from(now), limit);
+                WITH candidates AS MATERIALIZED (
+                    SELECT sku_id, catalog_revision FROM readiness_publication_task
+                    WHERE completed_at IS NULL AND (claimed_until IS NULL OR claimed_until <= ?)
+                    ORDER BY created_at, sku_id, catalog_revision LIMIT ? FOR UPDATE SKIP LOCKED
+                ), claimed AS (
+                    UPDATE readiness_publication_task t
+                    SET claimed_until = ?, claimed_at = ?, claim_token = gen_random_uuid()
+                    FROM candidates c
+                    WHERE t.sku_id = c.sku_id AND t.catalog_revision = c.catalog_revision
+                    RETURNING t.sku_id, t.catalog_revision, t.claim_token, t.created_at, t.claimed_until
+                )
+                SELECT * FROM claimed ORDER BY created_at, sku_id, catalog_revision
+                """, (rs, i) -> new PublicationTask(rs.getString("sku_id"), rs.getLong("catalog_revision"),
+                rs.getObject("claim_token", UUID.class), rs.getTimestamp("created_at").toInstant(),
+                rs.getTimestamp("claimed_until").toInstant()),
+                Timestamp.from(now), limit, Timestamp.from(claimUntil), Timestamp.from(now));
     }
 
-    public void completePublicationTask(PublicationTask task, Instant now) {
-        jdbc.update("UPDATE readiness_publication_task SET completed_at = ? WHERE sku_id = ? AND catalog_revision = ?",
-                Timestamp.from(now), task.skuId(), task.catalogRevision());
+    public boolean completePublicationTask(PublicationTask task, Instant now) {
+        return jdbc.update("""
+                UPDATE readiness_publication_task SET completed_at = ?
+                WHERE sku_id = ? AND catalog_revision = ? AND claim_token = ?
+                    AND completed_at IS NULL AND claimed_until > ?
+                """, Timestamp.from(now), task.skuId(), task.catalogRevision(), task.claimToken(),
+                Timestamp.from(now)) == 1;
+    }
+
+    /**
+     * Completes a sorted batch of claimed readiness publication tasks in one statement.
+     * Returns the number of owned unexpired tasks completed.
+     */
+    public int completePublicationTasksBatch(List<PublicationTask> sortedTasks, Instant now) {
+        if (sortedTasks.isEmpty()) {
+            return 0;
+        }
+        String[] skuIds = new String[sortedTasks.size()];
+        Long[] revisions = new Long[sortedTasks.size()];
+        UUID[] tokens = new UUID[sortedTasks.size()];
+        for (int i = 0; i < sortedTasks.size(); i++) {
+            PublicationTask t = sortedTasks.get(i);
+            skuIds[i] = t.skuId();
+            revisions[i] = t.catalogRevision();
+            tokens[i] = t.claimToken();
+        }
+        Timestamp tsNow = Timestamp.from(now);
+        Integer updated = jdbc.execute((ConnectionCallback<Integer>) con -> {
+            Array skuArr = con.createArrayOf("varchar", skuIds);
+            Array revArr = con.createArrayOf("bigint", revisions);
+            Array tokenArr = con.createArrayOf("uuid", tokens);
+            try (var stmt = con.prepareStatement("""
+                    WITH input AS MATERIALIZED (
+                        SELECT u.sku_id, u.catalog_revision, u.claim_token
+                        FROM unnest(?::varchar[], ?::bigint[], ?::uuid[])
+                             AS u(sku_id, catalog_revision, claim_token)
+                        ORDER BY u.sku_id, u.catalog_revision
+                    )
+                    UPDATE readiness_publication_task t
+                    SET completed_at = ?
+                    FROM input i
+                    WHERE t.sku_id = i.sku_id AND t.catalog_revision = i.catalog_revision
+                      AND t.claim_token = i.claim_token AND t.completed_at IS NULL AND t.claimed_until > ?
+                    """)) {
+                stmt.setArray(1, skuArr);
+                stmt.setArray(2, revArr);
+                stmt.setArray(3, tokenArr);
+                stmt.setTimestamp(4, tsNow);
+                stmt.setTimestamp(5, tsNow);
+                return stmt.executeUpdate();
+            } finally {
+                skuArr.free();
+                revArr.free();
+                tokenArr.free();
+            }
+        });
+        return updated == null ? 0 : updated;
     }
 
     // ── Snapshot export ───────────────────────────────────────────────────────

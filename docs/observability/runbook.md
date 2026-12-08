@@ -372,6 +372,14 @@ Drill độc lập được chạy bằng `python scripts/ops/tests/verify_outbo
 dùng sáu slot và consumer Kafka thật rồi tự dọn fixture. Order/Search runtime và thông lượng nghiệp vụ đồng thời
 cần được xác nhận thêm trước production.
 
+## Runbooks & Rollout Kafka Event Pipeline (Steps 8–10)
+
+Các alert nhóm `kafka-event-pipeline-alerts` (partition lag/skew, DLQ offset hold, outbox receipt lag, Payment webhook timeout, Notification outbox backlog, broker URP) và quy trình rollout 4 Wave / GitOps drift-check được duy trì tập trung tại:
+
+- **Incident Runbooks (RB-01 → RB-07):** [docs/operations/kafka-runbooks.md](../operations/kafka-runbooks.md)
+- **4-Wave Production Rollout & Rollback Gates:** [docs/operations/kafka-rollout-plan.md](../operations/kafka-rollout-plan.md)
+- **GitOps Expand-Contract & Drift Policy:** [docs/operations/kafka-gitops-policy.md](../operations/kafka-gitops-policy.md)
+
 ## Tài liệu nền
 
 Spring Boot 3.3 cần bridge và exporter riêng cho OTLP; custom HTTP client phải dùng builder/registry được instrument: [Spring tracing](https://docs.spring.io/spring-boot/3.3/reference/actuator/tracing.html). Collector Docker log source dùng metadata và persisted positions: [Alloy Docker logs](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.docker/). Badger phù hợp cấu hình Jaeger local một node có persistence: [Jaeger Badger](https://www.jaegertracing.io/docs/2.20/storage/badger/).

@@ -105,7 +105,7 @@ partition count hoặc capacity baseline được xác minh.
 
 | Tác vụ | Trigger | Concurrency/idempotency | Quan sát hệ thống |
 |---|---|---|---|
-| `user-event-consumer` (group `user-service`) | Kafka `t.auth.events` (`USER_VERIFIED_SUCCESS`, `USER_DELETED`) và `t.notification.outcomes.v1` (`complaint-received`) liên tục | Keyed `user_id`; PK/unique business key hoặc UPDATE có điều kiện; ACK chỉ sau commit; retry tối đa 10 lần theo exponential backoff 1s→5m, sau đó DLQ của topic nguồn: `t.auth.events.dlq` hoặc `t.notification.outcomes.v1.dlq` | Log `processed ...` (duplicate/skipped_deleted/no_change), retry, DLQ; lag và metric chưa export |
+| `user-event-consumer` (group `user-service`) | Kafka `t.auth.events` (`USER_VERIFIED_SUCCESS`, `USER_DELETED`) và `t.notification.outcomes.v1` (`complaint-received`) liên tục | Keyed `user_id`. Đánh dấu offset sau khi xử lý thành công hoặc broker ACK bản ghi DLQ. Retry nghiệp vụ tối đa 10 lần theo backoff 1s→5m, sau đó chuyển sang DLQ của topic nguồn | Log kết quả xử lý và retry. `user_kafka_dlq_publish_total{topic,outcome}` đếm `attempted`, `acknowledged` và `failed` |
 | `user-retention-purge` | Mỗi giờ theo UTC | Batch tối đa 100; `FOR UPDATE SKIP LOCKED`; deadline check và transaction từng record | Due/processed/failed/oldest due, lock contention |
 | `user-projection-reconciliation` | Mỗi ngày ngoài giờ cao điểm | Một run active; full sweep active profile/preferences theo batch; event corrective có ID mới, `updated_at` giữ nguyên | Scanned/published/failed/duration, Kafka throttle |
 | DLQ redrive | Thao tác vận hành có phê duyệt | Không tự động redrive; sửa nguyên nhân, đánh giá poison message rồi replay có kiểm soát | DLQ age/count, replay result |
@@ -117,9 +117,14 @@ partition count hoặc capacity baseline được xác minh.
   `t.auth.events.dlq` còn nhận message lỗi của Notification (consumer group riêng của họ
   cũng đẩy vào đó), nên khi redrive chỉ replay các message có header
   `x-dead-letter-service=user-service`. `t.notification.outcomes.v1.dlq` chỉ chứa complaint
-  mà User không xử lý được. Sau khi sửa nguyên nhân, đánh giá poison message và replay có
-  phê duyệt: mọi command đều idempotent nên replay an toàn. Xác nhận lag/DLQ giảm và
-  profile/deletion/marketing được reconcile.
+  mà User không xử lý được. Khi ghi DLQ lỗi, consumer giữ offset và chỉ thử lại việc ghi
+  DLQ sau 5 giây trên partition đó. Nếu session kết thúc trước ACK, Kafka phát lại từ offset
+  chưa commit. Nếu Kafka đã nhận bản ghi DLQ nhưng offset nguồn chưa commit, DLQ có thể
+  nhận bản trùng. Đối chiếu theo các header `x-dlq-consumer-group`, `x-dlq-source-topic`,
+  `x-dlq-source-partition` và `x-dlq-source-offset`. Sau khi sửa nguyên nhân, đánh giá
+  record và replay có phê duyệt, giữ các header nguồn khi republish. `user_kafka_dlq_redrive_total`
+  đếm lần handler xử lý thành công record được replay về đúng topic và group. Đối chiếu
+  thêm committed offset và trạng thái profile/deletion/marketing khi xác nhận redrive.
 - **Internal API:** `401` nghĩa là caller thiếu `X-Service-Identity` (lỗi contract phía
   caller); `403` là service ngoài `internal.allowed_callers` (kiểm tra cấu hình và
   AuthorizationPolicy của mesh); `429` là một cặp (caller, user) vượt

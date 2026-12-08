@@ -8,6 +8,9 @@ import com.platform.productservice.web.dto.ProductDtos;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
+import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -21,10 +24,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * WF-PRODUCT-005: consumer markdown là idempotent qua {@code source_revision},
  * không cần inbox table. Test gọi thẳng listener nên không cần broker.
  */
+@TestPropertySource(properties = "spring.kafka.listener.concurrency=3")
 class MarkdownConsumerIntegrationTest extends AbstractCatalogIntegrationTest {
 
     @Autowired
     private MarkdownSnapshotConsumer consumer;
+
+    @Autowired
+    private KafkaListenerEndpointRegistry listeners;
+
+    @Test
+    void markdownListenerUsesConfiguredConcurrency() {
+        assertThat(listeners.getListenerContainers()).hasSize(1)
+                .extracting(container -> ((ConcurrentMessageListenerContainer<?, ?>) container).getConcurrency())
+                .containsExactly(3);
+    }
 
     @Test
     @DisplayName("Snapshot ACTIVE reprice mọi SKU và phát MARKDOWN_REPRICED cùng revision mới")

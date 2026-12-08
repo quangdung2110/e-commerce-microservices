@@ -19,7 +19,30 @@ function inventoryQueues(){
     'dirtyOldestSeconds',(SELECT coalesce(extract(epoch FROM (now()-min(first_marked_at))),0) FROM sku_availability_dirty),
     'unsequenced',(SELECT count(*) FROM outbox_event WHERE sequence IS NULL),
     'unsequencedOldestSeconds',(SELECT coalesce(extract(epoch FROM (now()-min(created_at))),0) FROM outbox_event WHERE sequence IS NULL),
-    'retainedWalBytes',(SELECT pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn) FROM pg_replication_slots WHERE slot_name='${slot}'))`));
+    'retainedWalBytes',(SELECT pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn) FROM pg_replication_slots WHERE slot_name='${slot}'),
+    'unconfirmedWalBytes',(SELECT pg_wal_lsn_diff(pg_current_wal_lsn(),confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='${slot}'),
+    'slotActive',(SELECT active FROM pg_replication_slots WHERE slot_name='${slot}'))`));
+}
+
+function stageTrace(name, output, timeline) {
+  const samples=read(path.join(output,'stage-samples.json'));
+  const projected=read(path.join(output,'projection-samples.json'));
+  const tracksDbCommit=sql('SHOW track_commit_timestamp')==='on';
+  const committed=tracksDbCommit?JSON.parse(sql(`SELECT coalesce(json_object_agg(e.event_id,json_build_object(
+    'sourceCommitAtMs',floor(extract(epoch FROM pg_xact_commit_timestamp(m.xmin))*1000)::bigint,
+    'outboxCommitAtMs',floor(extract(epoch FROM pg_xact_commit_timestamp(e.xmin))*1000)::bigint
+    )), '{}'::json)
+    FROM published_event e JOIN stock_movement m ON m.command_id=e.payload->>'correlationid'
+    WHERE e.payload->>'correlationid' LIKE '${name}-%'`)):{};
+  return samples.map(sample=>{
+    const observed=timeline.find(point=>point.committedOffset>sample.offset);
+    return {...sample,
+      sourceCommitAtMs:committed[sample.eventId]?.sourceCommitAtMs??null,
+      outboxCommitAtMs:committed[sample.eventId]?.outboxCommitAtMs??null,
+      brokerAppendAtMs:sample.timestampType==='LogAppendTime'?sample.recordTimestampMs:null,
+      consumerCommitObservedAtMs:observed?.commitObservedAtMs??null,
+      projectionObservedAtMs:projected[sample.eventId]??null};
+  });
 }
 
 async function reconcile(name,s,expectedStock){
@@ -85,6 +108,9 @@ export async function inventoryRun(opt){
   const reconciliation=await reconcile(name,s,read(path.join(output,'stock-after-accepted-actions.json')));write(path.join(output,'reconciliation.json'),reconciliation);
   const counterDelta=delta(before,await searchCounters());write(path.join(output,'search-metrics-delta.json'),counterDelta);
   const timeline=readTimeline(output),steady=timeline.filter(x=>x.steady);
+  if(read(path.join(gen,'compose.json')).services.driver.environment.BENCH_STAGE_TRACE==='1'){
+    write(path.join(output,'stage-trace.json'),stageTrace(name,output,timeline));
+  }
   const checkedBacklog=Object.fromEntries(['pendingHttp','awaitingKafka','committedLag'].map(k=>[k,backlog(steady,k,rate)]));
   const es=s.es.publishToRealtimeGetMsUpperBound;
   const checks={

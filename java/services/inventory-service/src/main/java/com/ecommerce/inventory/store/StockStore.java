@@ -194,6 +194,112 @@ public class StockStore {
         return changed != null && changed == 1;
     }
 
+    /**
+     * Single-statement sellable increase (receipt or positive adjustment): creates or updates
+     * {@code stock_position}, appends {@code stock_movement}, and marks {@code sku_availability_dirty}
+     * in one round trip while preserving lock order ({@code stock_position} before dirty row).
+     *
+     * @return buckets before the mutation
+     */
+    public Buckets applySellableIncrease(PositionKey key, long quantity, String movementId,
+                                         MovementSpec movement, CommandContext context) {
+        Timestamp now = Timestamp.from(context.now());
+        return jdbc.queryForObject("""
+                WITH changed AS (
+                    INSERT INTO stock_position (warehouse_id, sku_id, on_hand, available_to_sell, reserved,
+                                                committed, quarantine, revision, updated_at)
+                    VALUES (?, ?, ?, ?, 0, 0, 0, 1, ?)
+                    ON CONFLICT (warehouse_id, sku_id) DO UPDATE
+                    SET on_hand = stock_position.on_hand + EXCLUDED.on_hand,
+                        available_to_sell = stock_position.available_to_sell + EXCLUDED.available_to_sell,
+                        revision = stock_position.revision + 1,
+                        updated_at = EXCLUDED.updated_at
+                    RETURNING on_hand - ? AS before_on_hand,
+                              available_to_sell - ? AS before_available,
+                              reserved AS before_reserved,
+                              committed AS before_committed,
+                              quarantine AS before_quarantine
+                ), moved AS (
+                    INSERT INTO stock_movement (movement_id, warehouse_id, sku_id, source_operation_type,
+                        source_operation_id, reverses_movement_id, reversal_sequence, delta_on_hand, delta_available,
+                        delta_reserved, delta_committed, delta_quarantine, command_id, recorded_at)
+                    SELECT ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 0, 0, 0, ?, ?
+                    FROM changed
+                ), marked AS (
+                    INSERT INTO sku_availability_dirty (sku_id, first_marked_at, mark_seq, last_correlation_id,
+                                                        last_causation_id)
+                    SELECT ?, ?, 1, ?, ?
+                    FROM changed
+                    ON CONFLICT (sku_id) DO UPDATE
+                    SET mark_seq = sku_availability_dirty.mark_seq + 1,
+                        first_marked_at = LEAST(sku_availability_dirty.first_marked_at, EXCLUDED.first_marked_at),
+                        last_correlation_id = EXCLUDED.last_correlation_id,
+                        last_causation_id = EXCLUDED.last_causation_id
+                )
+                SELECT before_on_hand, before_available, before_reserved, before_committed, before_quarantine
+                FROM changed
+                """, (rs, i) -> new Buckets(rs.getLong("before_on_hand"), rs.getLong("before_available"),
+                        rs.getLong("before_reserved"), rs.getLong("before_committed"),
+                        rs.getLong("before_quarantine")),
+                key.warehouseId(), key.skuId(), quantity, quantity, now,
+                quantity, quantity,
+                movementId, key.warehouseId(), key.skuId(), movement.sourceOperationType(),
+                movement.sourceOperationId(), quantity, quantity, context.commandId(), now,
+                key.skuId(), now, context.correlationId(), context.commandId());
+    }
+
+    /**
+     * Single-statement guarded sellable decrease (negative adjustment): atomically checks
+     * {@code available_to_sell >= quantity}, updates {@code stock_position}, appends
+     * {@code stock_movement}, and marks {@code sku_availability_dirty} in one round trip.
+     *
+     * @return buckets before the mutation, or empty when position is missing or short
+     */
+    public Optional<Buckets> applySellableDecrease(PositionKey key, long quantity, String movementId,
+                                                   MovementSpec movement, CommandContext context) {
+        Timestamp now = Timestamp.from(context.now());
+        List<Buckets> rows = jdbc.query("""
+                WITH changed AS (
+                    UPDATE stock_position
+                    SET on_hand = on_hand - ?, available_to_sell = available_to_sell - ?,
+                        revision = revision + 1, updated_at = ?
+                    WHERE warehouse_id = ? AND sku_id = ?
+                      AND available_to_sell >= ? AND on_hand >= ?
+                    RETURNING on_hand + ? AS before_on_hand,
+                              available_to_sell + ? AS before_available,
+                              reserved AS before_reserved,
+                              committed AS before_committed,
+                              quarantine AS before_quarantine
+                ), moved AS (
+                    INSERT INTO stock_movement (movement_id, warehouse_id, sku_id, source_operation_type,
+                        source_operation_id, reverses_movement_id, reversal_sequence, delta_on_hand, delta_available,
+                        delta_reserved, delta_committed, delta_quarantine, command_id, recorded_at)
+                    SELECT ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 0, 0, 0, ?, ?
+                    FROM changed
+                ), marked AS (
+                    INSERT INTO sku_availability_dirty (sku_id, first_marked_at, mark_seq, last_correlation_id,
+                                                        last_causation_id)
+                    SELECT ?, ?, 1, ?, ?
+                    FROM changed
+                    ON CONFLICT (sku_id) DO UPDATE
+                    SET mark_seq = sku_availability_dirty.mark_seq + 1,
+                        first_marked_at = LEAST(sku_availability_dirty.first_marked_at, EXCLUDED.first_marked_at),
+                        last_correlation_id = EXCLUDED.last_correlation_id,
+                        last_causation_id = EXCLUDED.last_causation_id
+                )
+                SELECT before_on_hand, before_available, before_reserved, before_committed, before_quarantine
+                FROM changed
+                """, (rs, i) -> new Buckets(rs.getLong("before_on_hand"), rs.getLong("before_available"),
+                        rs.getLong("before_reserved"), rs.getLong("before_committed"),
+                        rs.getLong("before_quarantine")),
+                quantity, quantity, now, key.warehouseId(), key.skuId(), quantity, quantity,
+                quantity, quantity,
+                movementId, key.warehouseId(), key.skuId(), movement.sourceOperationType(),
+                movement.sourceOperationId(), -quantity, -quantity, context.commandId(), now,
+                key.skuId(), now, context.correlationId(), context.commandId());
+        return rows.stream().findFirst();
+    }
+
     /** Positions that exist, read without a lock; rows are never deleted, so absence is final. */
     public Set<PositionKey> existing(Collection<PositionKey> keys) {
         Set<PositionKey> found = new TreeSet<>();

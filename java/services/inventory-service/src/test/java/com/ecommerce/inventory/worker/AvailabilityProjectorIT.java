@@ -2,6 +2,7 @@ package com.ecommerce.inventory.worker;
 
 import com.ecommerce.inventory.config.InventoryProperties;
 import com.ecommerce.inventory.integration.AbstractIntegrationTest;
+import com.ecommerce.inventory.service.AvailabilityProjection;
 import com.ecommerce.inventory.store.AvailabilityStore;
 import com.ecommerce.inventory.store.AvailabilityStore.DirtyClaim;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -15,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +31,8 @@ class AvailabilityProjectorIT extends AbstractIntegrationTest {
     @Autowired
     private AvailabilityProjector projector;
     @Autowired
+    private AvailabilityProjection projection;
+    @Autowired
     private AvailabilityStore store;
     @Autowired
     private TransactionTemplate transactions;
@@ -36,6 +40,33 @@ class AvailabilityProjectorIT extends AbstractIntegrationTest {
     private InventoryProperties properties;
     @Autowired
     private MeterRegistry meters;
+
+    @Test
+    void recomputationUpdatesFreshnessAndOnlyAdvancesRevisionOnStockChanges() throws Exception {
+        String sku = "sku-revision";
+        String warehouse = createWarehouse("Main", 0);
+        receive(warehouse, sku, 1);
+        jdbc.update("INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at) VALUES (?, 1, now())",
+                sku);
+
+        var initial = transactions.execute(status -> projection.evaluate(sku, false, "trace-init", "trace-init", START));
+        assertThat(initial.inStock()).isTrue();
+        assertThat(initial.revision()).isEqualTo(1);
+
+        Instant refreshedAt = START.plusSeconds(1);
+        var unchanged = transactions.execute(status ->
+                projection.evaluate(sku, false, "trace-refresh", "trace-refresh", refreshedAt));
+        assertThat(unchanged.revision()).isEqualTo(1);
+        assertThat(unchanged.evaluatedAt()).isEqualTo(refreshedAt);
+        assertThat(outboxCount(sku)).isEqualTo(1);
+
+        assertThat(reserve("order-revision", "line-1", warehouse, sku, "1").status()).isEqualTo(200);
+        var changed = transactions.execute(status ->
+                projection.evaluate(sku, false, "trace-change", "trace-change", refreshedAt.plusSeconds(1)));
+        assertThat(changed.inStock()).isFalse();
+        assertThat(changed.revision()).isEqualTo(2);
+        assertThat(outboxCount(sku)).isEqualTo(2);
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -147,6 +178,50 @@ class AvailabilityProjectorIT extends AbstractIntegrationTest {
         } finally {
             runner.stop();
         }
+    }
+
+    @Test
+    void commitsGroupTogetherAndLeavesNewerMarkClaimable() throws Exception {
+        String warehouse = createWarehouse("Main", 0);
+        for (String sku : List.of("sku-a", "sku-b")) {
+            mark(sku, START);
+            receive(warehouse, sku, 1);
+            jdbc.update("INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at) VALUES (?, 1, now())", sku);
+        }
+        var claims = store.claimDirty(2, START.plusSeconds(1), START.plusSeconds(1).plus(LEASE));
+        mark("sku-b", START.plusSeconds(2));
+
+        assertThat(projector.recomputeBatch(claims, System.nanoTime())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT xmin::text) FROM outbox_event", Integer.class)).isEqualTo(1);
+        assertThat(outboxCount("sku-a")).isEqualTo(1);
+        assertThat(outboxCount("sku-b")).isEqualTo(1);
+        assertThat(claimAt(START.plusSeconds(3)).skuId()).isEqualTo("sku-b");
+    }
+
+    @Test
+    void groupWithReplacedLeaseFallsBackWithoutCommittingStaleFact() throws Exception {
+        String warehouse = createWarehouse("Main", 0);
+        mark("sku-a", START);
+        receive(warehouse, "sku-a", 1);
+        var stale = claimAt(START);
+        mark("sku-b", START.plusSeconds(1));
+        receive(warehouse, "sku-b", 1);
+        for (String sku : List.of("sku-a", "sku-b")) {
+            jdbc.update("INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at) VALUES (?, 1, now())", sku);
+        }
+        var reclaimedAt = START.plus(LEASE).plusSeconds(1);
+        var replacement = claimAt(reclaimedAt);
+        var valid = claimAt(reclaimedAt);
+        assertThat(replacement.skuId()).isEqualTo("sku-a");
+        assertThat(valid.skuId()).isEqualTo("sku-b");
+
+        assertThat(projector.recomputeBatch(List.of(stale, valid), System.nanoTime())).isEqualTo(1);
+        assertThat(store.findState("sku-a")).isEmpty();
+        assertThat(outboxCount("sku-a")).isZero();
+        assertThat(leaseToken("sku-a")).isEqualTo(replacement.token());
+        assertThat(outboxCount("sku-b")).isEqualTo(1);
+        assertThat(recompute(replacement)).isTrue();
+        assertThat(outboxCount("sku-a")).isEqualTo(1);
     }
 
     private DirtyClaim claimAt(Instant now) {

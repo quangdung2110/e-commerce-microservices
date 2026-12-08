@@ -1,0 +1,9 @@
+{
+  "observedAt": "2026-12-03T06:00:03.389Z",
+  "input": "phase1-inventory-25",
+  "query": "inv-p-00000",
+  "inStockFilter": true,
+  "httpStatus": 200,
+  "skuId": "inv-00000",
+  "productId": "inv-p-00000"
+}

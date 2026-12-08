@@ -54,6 +54,8 @@ public class Reconciliation {
     private volatile RelaySample relaySample;
     private final AtomicLong dirtyBacklog = new AtomicLong();
     private final AtomicLong oldestPendingSeconds = new AtomicLong();
+    private final AtomicLong readinessPublicationBacklog = new AtomicLong();
+    private final AtomicLong readinessPublicationOldestSeconds = new AtomicLong();
     private final AtomicLong orphanReservations = new AtomicLong();
     private final AtomicLong bucketViolations = new AtomicLong();
     private final AtomicLong ledgerMismatches = new AtomicLong();
@@ -103,6 +105,8 @@ public class Reconciliation {
         meters.gauge("inventory_outbox_oldest_unverified_seconds", oldestUnverifiedSeconds);
         meters.gauge("inventory_availability_dirty_backlog", dirtyBacklog);
         meters.gauge("inventory_availability_oldest_pending_seconds", oldestPendingSeconds);
+        meters.gauge("inventory_readiness_publication_backlog", readinessPublicationBacklog);
+        meters.gauge("inventory_readiness_publication_oldest_seconds", readinessPublicationOldestSeconds);
         meters.gauge("inventory_reservations_orphaned", orphanReservations);
         meters.gauge("inventory_integrity_bucket_violations", bucketViolations);
         meters.gauge("inventory_integrity_ledger_mismatches", ledgerMismatches);
@@ -130,6 +134,12 @@ public class Reconciliation {
                 "SELECT min(created_at) FROM availability_fanout_job WHERE completed_at IS NULL", Timestamp.class);
         Instant oldest = earliest(oldestDirty, oldestFanout);
         oldestPendingSeconds.set(age(oldest, now));
+        jdbc.query("SELECT count(*), min(created_at) FROM readiness_publication_task WHERE completed_at IS NULL",
+                row -> {
+                    readinessPublicationBacklog.set(row.getLong(1));
+                    Timestamp first = row.getTimestamp(2);
+                    readinessPublicationOldestSeconds.set(age(first == null ? null : first.toInstant(), now));
+                });
     }
 
     /**

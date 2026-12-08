@@ -1,5 +1,6 @@
 package com.ecommerce.inventory.worker;
 
+import com.ecommerce.inventory.config.PoolContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +26,7 @@ public class BacklogScheduler {
     @Scheduled(fixedDelayString = "${inventory.workers.backlog-refresh-interval}")
     public void refreshBacklog() {
         try {
-            reconciliation.refreshBacklog();
+            PoolContext.useWorker(reconciliation::refreshBacklog);
         } catch (RuntimeException e) {
             log.warn("backlog refresh failed; the previous value stays in force", e);
         }

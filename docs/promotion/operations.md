@@ -79,7 +79,7 @@ timeout request Redis/Promotion/Checkout giữ nguyên.
 | `promotion.schedule.loop-interval` / `fallback-interval` / `fallback-lookback` | 500ms / 15s / 1d |
 | `promotion.finalizer.scan-interval` / `stale-after` / `batch-size` | 60s / 30s / 200 |
 | `promotion.reconciliation.interval` / `recent-window` / `lock-ttl` | 5m / 15m / 30s (chỉ promotion có wallet/receipt thay đổi trong recent window; chưa có off-peak full scan) |
-| `promotion.outbox.retention` / `trim-interval` | 14d / 1h (trim theo thời gian; chưa đọc CDC watermark) |
+| `promotion.outbox.retention` / `trim-interval` | 14d / 1h. Chỉ dọn event có Kafka receipt sau khi quá hạn. |
 | `promotion.receipt.retention` / `trim-interval` | 90d / 1h; không xóa receipt còn `redis_finalized_at IS NULL` |
 | `promotion.kafka.product-topic` / `product-dlq-topic` / `group-id` | `t.product.events` / `t.product.events.promotion.dlq` / `promotion-product-tombstone-consumer` |
 | `promotion.internal.calculation-clients` / `options-clients` | `checkout-service` / `checkout-service` |
@@ -240,8 +240,7 @@ Không xóa offset, outbox, pending claim, reservation hoặc ZSET thủ công t
   timeout, rule/product hỏng), sửa dữ liệu hoặc invalidate rule hỏng rồi để vòng sau chạy lại; không xóa
   member thủ công và không chèn outbox tay. Đối chiếu `promotion_outbox_events` theo
   `dedup_key LIKE '%:trigger:{START|END}'` với số rule chưa invalidated của campaign để biết còn thiếu product nào.
-- **RB-06 Outbox/CDC:** dừng trimmer → kiểm tra WAL/connector/offset/topic → resume/replay
-  latest current-state snapshot → xác nhận Product source revision.
+- **RB-06 Outbox/CDC**. Kiểm tra WAL, connector, offset và Kafka receipt. Phát lại theo event ID đã xác nhận thiếu, rồi đối chiếu source revision ở Product. [Runbook phục hồi outbox](../observability/outbox-receipt-recovery.md)
 - **RB-07 Reconciliation:** dựng expected từ DB + valid reservations → lock/re-read →
   repair Redis một chiều, audit before/after.
 - **RB-08 Legacy technical cleanup:** authenticate only as `promotion-legacy-migrator` (mọi caller khác, kể cả
@@ -274,7 +273,7 @@ Không xóa offset, outbox, pending claim, reservation hoặc ZSET thủ công t
 | Budget reconciliation | mỗi 5m cho promotion có wallet/receipt đổi trong 15m (chưa có off-peak full scan) | DB→Redis, per-promotion `reconcile_lock` |
 | Snapshot monitor | chưa implement | metric only, không auto-warm hàng loạt |
 | Wallet expiry normalization | lazy/optional batch | eligibility luôn đọc `expired_at` |
-| Outbox trimmer | policy schedule | CDC watermark + replay horizon guard |
+| Outbox trimmer | policy schedule | Chỉ xóa event quá hạn có Kafka receipt |
 | Command receipt trimmer | policy schedule | `retain_until` + Temporal retry/late-recovery guard |
 
 Không có Order refund consumer, Auth consumer hay coupon producer. Command receipt cleanup

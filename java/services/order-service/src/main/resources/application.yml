@@ -56,7 +56,10 @@ spring:
       max-poll-records: 50
     listener:
       observation-enabled: true
-      ack-mode: manual_immediate
+      # Batch-end manual commit (1 broker OffsetCommit per poll instead of per-record commitSync);
+      # durable inbox (order_consumed_events) guarantees idempotency on crash/redelivery.
+      ack-mode: manual
+      concurrency: ${ORDER_KAFKA_LISTENER_CONCURRENCY:3}
 
 
     template:

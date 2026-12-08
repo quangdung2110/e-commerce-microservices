@@ -158,7 +158,7 @@ Kiểm tra bằng ArchUnit trong CI (§7).
 | Refund Status Poller | `Refund.retrieve` cho `PROCESSING` | Gọi khi không có lock; xử lý reversal (thuộc reconciliation) |
 | Reconciliation | So DB ↔ Stripe theo cửa sổ (refund `SUCCESS` tới 35 ngày, `RULE-PAY-024`); `CORR` khi không freeze; `reconciliation_runs` | Sửa ngoài transition hợp lệ; chạy nhiều instance |
 | Webhook Retry / Manual Replay | Claim trực tiếp verified inbox DB, lease takeover, actor/cause; không re-publish/re-verify timestamp | Replay payload chưa verify; stale worker commit |
-| Retention Trimmer | Xóa theo `data.md §7` | Xóa outbox trên CDC watermark; xóa bảng audit |
+| Retention Trimmer | Xóa theo `data.md §7` | Xóa outbox thiếu Kafka receipt hoặc xóa bảng audit |
 | Dispute + Ledger modules | Dispute FSM/deadline, immutable balanced journals, balance/fee/payout reconciliation | Đổi Payment status theo dispute; mutable/unbalanced journal |
 | PostgreSQL | Source of truth 12 bảng; một schema | Shared DB cho service khác |
 | Redis | Hạ tầng tùy chọn cho accelerator tương lai; Gate 3 không đọc/ghi Redis | Source of truth; cấp quyền side effect |

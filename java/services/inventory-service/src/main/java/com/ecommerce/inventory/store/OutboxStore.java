@@ -28,10 +28,6 @@ public class OutboxStore {
         this.objectMapper = objectMapper;
     }
 
-    public record OutboxEvent(long outboxId, UUID eventId, String topic, String messageKey, String eventType,
-                              String skuId, ObjectNode payload) {
-    }
-
     public void append(UUID eventId, String topic, String messageKey, String eventType, String skuId,
                        ObjectNode payload, Instant now) {
         jdbc.update("""
@@ -40,30 +36,41 @@ public class OutboxStore {
                 """, eventId, topic, messageKey, eventType, skuId, json(payload), Timestamp.from(now));
     }
 
-    /** Committed, unsequenced rows in {@code outbox_id} order, locked for this sequencer batch. */
-    public List<OutboxEvent> lockUnsequenced(int limit) {
-        return jdbc.query("""
-                SELECT outbox_id, event_id, topic, message_key, event_type, sku_id, payload::text AS payload
-                FROM outbox_event WHERE sequence IS NULL ORDER BY outbox_id LIMIT ? FOR UPDATE
-                """, (rs, i) -> new OutboxEvent(rs.getLong("outbox_id"), rs.getObject("event_id", UUID.class),
-                rs.getString("topic"), rs.getString("message_key"), rs.getString("event_type"),
-                rs.getString("sku_id"), (ObjectNode) parse(rs.getString("payload"))), limit);
+    /**
+     * Atomically moves a bounded batch of unsequenced staging rows from {@code outbox_event} into
+     * {@code published_event} inside the transaction holding the fenced sequencer lease.
+     * Deleting from {@code outbox_event} keeps the staging table tiny and prevents update-driven
+     * dead-tuple bloat and autovacuum WAL storms.
+     */
+    public int sequenceBatch(int limit, Instant now) {
+        // Allocate each sequence once, after sorting by outbox_id, then insert in sequence order for CDC.
+        Timestamp timestamp = Timestamp.from(now);
+        return jdbc.update("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT outbox_id
+                    FROM outbox_event WHERE sequence IS NULL
+                    ORDER BY outbox_id LIMIT ? FOR UPDATE
+                ), removed AS (
+                    DELETE FROM outbox_event o
+                    USING candidates c
+                    WHERE o.outbox_id = c.outbox_id
+                    RETURNING o.outbox_id, o.event_id, o.topic, o.message_key, o.event_type, o.sku_id, o.payload
+                ), numbered AS MATERIALIZED (
+                    SELECT removed.*, nextval('export_sequence') AS sequence
+                    FROM removed ORDER BY outbox_id
+                )
+                INSERT INTO published_event (sequence, event_id, topic, message_key, event_type, sku_id,
+                                             payload, created_at)
+                SELECT sequence, event_id, topic, message_key, event_type, sku_id,
+                       jsonb_set(payload, '{sequence}', to_jsonb(sequence)), ?
+                FROM numbered ORDER BY sequence
+                """, limit, timestamp);
     }
 
-    public long nextSequence() {
-        Long value = jdbc.queryForObject("SELECT nextval('export_sequence')", Long.class);
-        return value == null ? 0 : value;
-    }
-
-    public void publish(OutboxEvent event, long sequence, ObjectNode finalized, Instant now) {
-        jdbc.update("""
-                INSERT INTO published_event (sequence, event_id, topic, message_key, event_type, sku_id, payload,
-                                             created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?)
-                """, sequence, event.eventId(), event.topic(), event.messageKey(), event.eventType(), event.skuId(),
-                json(finalized), Timestamp.from(now));
-        jdbc.update("UPDATE outbox_event SET sequence = ?, sequenced_at = ? WHERE outbox_id = ?", sequence,
-                Timestamp.from(now), event.outboxId());
+    public boolean hasUnsequenced() {
+        Boolean exists = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM outbox_event WHERE sequence IS NULL)", Boolean.class);
+        return Boolean.TRUE.equals(exists);
     }
 
     public long unsequencedCount() {

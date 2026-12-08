@@ -356,7 +356,7 @@ Không phát delta `MARKDOWN_CREATED/UPDATED/ENDED`; Product không cần safety
   chiều.
 - Wallet expiry: lazy transition; có thể thêm batch normalization nhưng không ảnh hưởng
   eligibility dựa trực tiếp `expired_at`.
-- Outbox retention: chỉ trim theo CDC watermark/replay horizon; không xóa row chưa relay.
+- Outbox retention chỉ xóa event quá hạn có receipt ghi nhận record trên Kafka. [Runbook phục hồi outbox](../observability/outbox-receipt-recovery.md)
 - Command receipt retention: cleanup chỉ sau `retain_until` và maximum Temporal
   retry/late-recovery horizon; độc lập outbox retention.
 - Claim cleanup: chỉ sau campaign end và retention/audit window được duyệt. Chưa triển khai: Redis

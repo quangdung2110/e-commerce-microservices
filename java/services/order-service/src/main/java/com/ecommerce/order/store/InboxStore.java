@@ -37,15 +37,31 @@ public class InboxStore {
      */
     public InsertResult insert(String source, String eventId, String eventType, Long orderId, String streamId,
                                long revision, String sha256, String payloadJson, String status) {
+        // Fast path for non-REJECTED facts: let the PK and uq_order_consumed_events_semantic
+        // partial unique index enforce uniqueness in a single DB roundtrip, falling back to
+        // classification queries only when a conflict actually occurs.
+        if (!"REJECTED".equals(status)) {
+            if (insertRow(source, eventId, eventType, orderId, streamId, revision, sha256, payloadJson, status, null)) {
+                return InsertResult.INSERTED;
+            }
+            if (find(source, eventId).isPresent()) {
+                return InsertResult.DUPLICATE_EVENT;
+            }
+            Optional<InboxRow> semantic = findSemantic(source, eventType, streamId, revision);
+            if (semantic.isPresent()) {
+                if (semantic.get().payloadSha256().equals(sha256)) {
+                    return InsertResult.SEMANTIC_DUPLICATE;
+                }
+                insertRow(source, eventId, eventType, orderId, streamId, revision, sha256, payloadJson, "REJECTED",
+                        "SEMANTIC_COLLISION");
+                return InsertResult.SEMANTIC_COLLISION;
+            }
+            return InsertResult.DUPLICATE_EVENT;
+        }
         if (find(source, eventId).isPresent()) {
             return InsertResult.DUPLICATE_EVENT;
         }
-        Optional<InboxRow> semantic = jdbc.query("""
-                SELECT * FROM order_consumed_events
-                WHERE source = :source AND event_type = :type AND stream_id = :stream AND source_revision = :revision
-                  AND status <> 'REJECTED'
-                """, Map.of("source", source, "type", eventType, "stream", streamId, "revision", revision), ROW)
-                .stream().findFirst();
+        Optional<InboxRow> semantic = findSemantic(source, eventType, streamId, revision);
         if (semantic.isPresent()) {
             if (semantic.get().payloadSha256().equals(sha256)) {
                 return InsertResult.SEMANTIC_DUPLICATE;
@@ -57,6 +73,15 @@ public class InboxStore {
         // ON CONFLICT keeps the surrounding transaction usable when a concurrent consumer won.
         return insertRow(source, eventId, eventType, orderId, streamId, revision, sha256, payloadJson, status, null)
                 ? InsertResult.INSERTED : InsertResult.DUPLICATE_EVENT;
+    }
+
+    private Optional<InboxRow> findSemantic(String source, String eventType, String streamId, long revision) {
+        return jdbc.query("""
+                SELECT * FROM order_consumed_events
+                WHERE source = :source AND event_type = :type AND stream_id = :stream AND source_revision = :revision
+                  AND status <> 'REJECTED'
+                """, Map.of("source", source, "type", eventType, "stream", streamId, "revision", revision), ROW)
+                .stream().findFirst();
     }
 
     private boolean insertRow(String source, String eventId, String eventType, Long orderId, String streamId,
