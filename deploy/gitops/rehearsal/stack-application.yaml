@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ecommerce-staging-local
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/quangdung2110/e-commerce-microservices.git
+    targetRevision: codex/staging-verification
+    path: deploy/gitops/rehearsal/stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ecommerce
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - ServerSideApply=true
