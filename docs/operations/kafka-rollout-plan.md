@@ -56,7 +56,7 @@ flowchart LR
    - Triển khai CronJob kiểm tra drift định kỳ [kafka-drift-check-cronjob.yaml](../../deploy/k8s/infra/kafka-drift-check-cronjob.yaml).
 3. **Expand-Only DB Migrations (tương thích ngược với binary cũ):**
    - `inventory-service`: V3 (`export_retention.kafka_verified_sequence`), V6 (checkpoint/evidence/verifier status).
-   - `payment-service` & `promotion-service`: V4 (`debezium_heartbeat`), V5 (`outbox_delivery_receipts`, `cdc_replay_request_id`, trigger `trg_protect_unobserved_outbox`, hàm `public.request_outbox_replay`).
+   - `payment-service` & `promotion-service`: V4 (`debezium_heartbeat`). Bằng chứng Kafka delivery nằm ở V5 của Payment và V6 của Promotion (`outbox_delivery_receipts`, `cdc_replay_request_id`, trigger `trg_protect_unobserved_outbox`, hàm `public.request_outbox_replay`).
    - `notification-service`: `006_outbox_lease.up.sql` (thêm cột nullable `claimed_by`, `claimed_until`, `publish_attempts`, `last_error`).
    - Xác minh service bản cũ vẫn đọc/ghi bình thường sau migration.
 4. **Kafka Connect HA (3 replicas):**
