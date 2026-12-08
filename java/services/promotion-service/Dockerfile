@@ -16,7 +16,8 @@ RUN mvn clean package -DskipTests -q
 # Stage 2: Runtime with JRE only (slim image)
 # ============================================================
 FROM eclipse-temurin:21-jre-alpine AS runtime
-RUN apk upgrade --no-cache libcrypto3 libssl3 openssl
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'openssl>=3.5.10-r0'
 
 RUN apk add --no-cache wget && \
     addgroup -S appgroup && adduser -S appuser -G appgroup
