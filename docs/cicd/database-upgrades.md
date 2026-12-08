@@ -64,3 +64,34 @@ Cờ `--compatibility-only` chạy riêng fixture nâng cấp. Trên staging, ki
 và reader mới trong cùng đợt rollout. Khi thay đổi cần backfill, đối soát trước khi bật
 reader mới. Tiếp tục giữ cột cũ đồng bộ trong khoảng rollback rồi mới dừng ghi và xóa
 nó ở release sau.
+
+## Ma trận kiểm thử nâng cấp trong CI
+
+Mỗi service có migration PostgreSQL trong GitOps catalog phải có một fixture.
+Fixture tạo schema ở mốc bắt đầu, nạp dữ liệu mẫu, rồi chạy image migration
+ứng viên bằng role chủ database không có quyền superuser. Báo cáo
+`migration-tests.json` ghi mốc đầu, mốc đích và loại kiểm thử cho từng service.
+
+| Service | Mốc kiểm thử | Điều được kiểm tra |
+|---|---|---|
+| Auth | 0001 → 0001 | Chạy lại trên database đã có tài khoản và role. Tài khoản vẫn đọc và cập nhật được. Hiện chỉ có migration baseline. |
+| Inventory | V6 → V7 | Giữ dữ liệu đăng ký và thu hồi cũ. Câu SQL đăng ký vẫn chạy và schema mới lưu được revocation đến trước đăng ký. |
+| Notification | 003 → 005 | Chặn khi chưa xác nhận dừng writer cũ. Giữ nguồn của delivery và hàng rào phiên bản marketing trên dữ liệu cũ. |
+| Order | V1 → V8 | Chặn khi chưa xác nhận dừng writer cũ. Giữ thời điểm và tham chiếu giao hàng, đồng thời đánh dấu bản ghi lịch sử. |
+| Payment | V2 → V4 | Giữ tổng đối soát dương. Câu SQL tạo kỳ đối soát cũ vẫn chạy và schema mới chấp nhận tiền hoàn hoặc phí âm. |
+| Product | V1 catalog → V4 | Chặn khi chưa xác nhận dừng writer cũ. Chuyển markdown hết hạn thành tombstone và giữ rule còn hoạt động. |
+| Promotion | V1 → V5 | Chặn khi chưa xác nhận dừng writer cũ. Receipt cũ vẫn cập nhật được trạng thái, receipt mới vẫn phải có bằng chứng hợp lệ. |
+| Review | V5 → V6 | Câu SQL của writer cũ vẫn điền được timestamp qua outbox. Backfill tiếp tục sau rollback và đối soát trước rollout. |
+| User | 0001 → 0003 | Chặn khi chưa xác nhận dừng writer cũ. Tắt marketing khi dữ liệu cho thấy giá trị mặc định cũ, giữ hàng đã được cập nhật và kiểm tra revision. |
+
+CI còn kiểm tra các đường phải dừng của Product/User lịch sử, lock timeout và
+xung đột backfill của Review. Ma trận ghi các mốc có fixture đại diện. Những hàng
+kiểm tra rolling dùng câu SQL đại diện của writer hoặc reader. Xác minh hai
+phiên bản ứng dụng chạy song song trên staging trước khi rollout thật.
+
+Khi thêm migration, cập nhật fixture của service trong
+`scripts/cd/migration_compatibility.py` để kiểm tra dữ liệu liên quan và nâng
+mốc đích. Suite thất bại nếu service trong catalog thiếu fixture hoặc migration
+trên fixture không đạt mốc đích đã khai báo. Khi thêm service có migration,
+đăng ký cả GitOps catalog, migration runner và fixture. Với thay đổi không tương
+thích, fixture phải kiểm tra lệnh nâng cấp bị chặn trước khi xác nhận dừng writer.
