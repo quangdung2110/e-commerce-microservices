@@ -174,6 +174,8 @@ def notification_upgrade(f, start):
         INSERT INTO user_preference (user_id, email_enabled, in_app_enabled, marketing_enabled, version)
         VALUES ('00000000-0000-0000-0000-000000000001', true, true, false, 7),
                ('00000000-0000-0000-0000-000000000002', true, true, true, 8);
+        INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'Notification', 'order-1', 'event', '{}');
         SELECT version, dirty FROM schema_migrations;
     """, expected="3|f")
     f.run("notification-service", MIGRATION_LEGACY_WRITERS_QUIESCED="true")
@@ -182,11 +184,31 @@ def notification_upgrade(f, start):
         SELECT marketing_enabled, source_revision, marketing_complaint_version
         FROM user_preference ORDER BY user_id;
     """, expected="f|0|7\nt|0|0")
+    f.sql("""
+        SELECT aggregateid, claimed_by IS NULL, claimed_until IS NULL FROM outbox;
+    """, expected="order-1|t|t")
+
+
+def verify_outbox_replay(f, table, setting):
+    f.sql(f"""
+        BEGIN;
+        SELECT public.request_outbox_replay('00000000-0000-0000-0000-000000000010',
+                                           '00000000-0000-0000-0000-000000000020');
+        SELECT COALESCE(current_setting('{setting}', true), '') = '';
+        DELETE FROM {table} WHERE event_id = '00000000-0000-0000-0000-000000000010' RETURNING event_id;
+        SELECT cdc_replay_request_id FROM {table} WHERE event_id = '00000000-0000-0000-0000-000000000010';
+        ROLLBACK;
+    """, expected="requested\nt\n00000000-0000-0000-0000-000000000020")
 
 
 def promotion_receipts(f, start):
     f.old_flyway("promotion-service", start)
     f.sql((ROOT / "fixtures/promotion-legacy-receipt.sql").read_text(encoding="utf-8"))
+    f.sql("""
+        INSERT INTO promotion_outbox_events (event_id, event_type, aggregate_type, aggregate_id,
+                                             partition_key, dedup_key, payload)
+        VALUES ('00000000-0000-0000-0000-000000000010', 'event', 'Promotion', '1', '1', 'legacy-event', '{}');
+    """)
     f.run("promotion-service", failure="promotion-service: pending migration is incompatible")
     f.run("promotion-service", MIGRATION_LEGACY_WRITERS_QUIESCED="true")
     f.sql("""
@@ -214,6 +236,7 @@ def promotion_receipts(f, start):
                   repeat('a', 64), 100, 'APPLIED', 'SAVED', '{}', now(), now() + interval '1 day',
                   gen_random_uuid(), repeat('b', 64));
     """)
+    verify_outbox_replay(f, "promotion_outbox_events", "promotion.outbox_replay_event")
 
 
 def review_lock_timeout(f):
@@ -364,12 +387,19 @@ def inventory_readiness_upgrade(f, start):
     f.sql("""
         INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at, revoked_at)
         VALUES ('registered', 5, '2025-01-01', NULL), ('revoked', 7, '2025-01-01', '2025-01-02');
+        INSERT INTO readiness_publication_task (sku_id, catalog_revision, created_at)
+        VALUES ('registered', 5, '2025-01-01');
     """)
     f.run("inventory-service")
     f.sql("""
         SELECT sku_id, catalog_revision, registered_at IS NOT NULL, revoked_at IS NOT NULL
         FROM search_projection_readiness ORDER BY sku_id;
     """, expected="registered|5|t|f\nrevoked|7|t|t")
+    f.sql("""
+        SELECT sku_id, catalog_revision, claimed_at IS NULL, claim_token IS NULL
+        FROM readiness_publication_task;
+        SELECT to_regclass('public.idx_readiness_publication_task_claimable') IS NOT NULL;
+    """, expected="registered|5|t|t\nt")
     f.sql("""
         INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at)
         VALUES ('registered', 6, '2025-01-03')
@@ -394,6 +424,8 @@ def payment_signed_reconciliation_upgrade(f, start):
             refunded_amount_minor, fee_amount_minor, finished_at
         ) VALUES ('BALANCE_LEDGER', '2025-01-01', '2025-01-02', 'COMPLETED',
                   9000, 300, 50, '2025-01-02');
+        INSERT INTO outbox_events (event_id, aggregate_id, event_type, partition_key, headers, payload)
+        VALUES ('00000000-0000-0000-0000-000000000010', '1', 'event', '1', '{}', '{}');
     """)
     f.run("payment-service")
     f.sql("""
@@ -412,18 +444,19 @@ def payment_signed_reconciliation_upgrade(f, start):
         RETURNING refunded_amount_minor, fee_amount_minor;
     """, expected="-300|-50")
     f.sql("UPDATE reconciliation_runs SET captured_amount_minor = -1;", failure="23514")
+    verify_outbox_replay(f, "outbox_events", "payment.outbox_replay_event")
 
 
 # The version on the right must match the schema reached on the populated fixture.
 # Update its assertions for the new behavior whenever a migration advances that version.
 UPGRADE_CASES = {
     "auth-service": (1, 1, "repeat", auth_existing_accounts),
-    "inventory-service": (6, 7, "rolling-sql", inventory_readiness_upgrade),
-    "notification-service": (3, 5, "maintenance", notification_upgrade),
+    "inventory-service": (6, 9, "rolling-sql", inventory_readiness_upgrade),
+    "notification-service": (3, 6, "maintenance", notification_upgrade),
     "order-service": (1, 8, "maintenance", order_upgrade),
-    "payment-service": (2, 4, "rolling-sql", payment_signed_reconciliation_upgrade),
+    "payment-service": (2, 5, "rolling-sql", payment_signed_reconciliation_upgrade),
     "product-service": (1, 4, "maintenance", product_tombstone_upgrade),
-    "promotion-service": (1, 5, "maintenance", promotion_receipts),
+    "promotion-service": (1, 6, "maintenance", promotion_receipts),
     "review-service": (5, 6, "rolling-sql", review_upgrade),
     "user-service": (1, 3, "maintenance", user_consent_upgrade),
 }

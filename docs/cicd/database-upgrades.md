@@ -75,12 +75,12 @@ Fixture tạo schema ở mốc bắt đầu, nạp dữ liệu mẫu, rồi ch�
 | Service | Mốc kiểm thử | Điều được kiểm tra |
 |---|---|---|
 | Auth | 0001 → 0001 | Chạy lại trên database đã có tài khoản và role. Tài khoản vẫn đọc và cập nhật được. Hiện chỉ có migration baseline. |
-| Inventory | V6 → V7 | Giữ dữ liệu đăng ký và thu hồi cũ. Câu SQL đăng ký vẫn chạy và schema mới lưu được revocation đến trước đăng ký. |
-| Notification | 003 → 005 | Chặn khi chưa xác nhận dừng writer cũ. Giữ nguồn của delivery và hàng rào phiên bản marketing trên dữ liệu cũ. |
+| Inventory | V6 → V9 | Giữ dữ liệu đăng ký, thu hồi và tác vụ readiness cũ. Tác vụ hiện có chưa có claim và index mới sẵn sàng. |
+| Notification | 003 → 006 | Chặn khi chưa xác nhận dừng writer cũ. Giữ nguồn của delivery, hàng rào phiên bản marketing và sự kiện outbox cũ. |
 | Order | V1 → V8 | Chặn khi chưa xác nhận dừng writer cũ. Giữ thời điểm và tham chiếu giao hàng, đồng thời đánh dấu bản ghi lịch sử. |
-| Payment | V2 → V4 | Giữ tổng đối soát dương. Câu SQL tạo kỳ đối soát cũ vẫn chạy và schema mới chấp nhận tiền hoàn hoặc phí âm. |
+| Payment | V2 → V5 | Giữ tổng đối soát dương, chấp nhận tiền hoàn hoặc phí âm và replay được sự kiện outbox cũ bằng quyền chủ database. |
 | Product | V1 catalog → V4 | Chặn khi chưa xác nhận dừng writer cũ. Chuyển markdown hết hạn thành tombstone và giữ rule còn hoạt động. |
-| Promotion | V1 → V5 | Chặn khi chưa xác nhận dừng writer cũ. Receipt cũ vẫn cập nhật được trạng thái, receipt mới vẫn phải có bằng chứng hợp lệ. |
+| Promotion | V1 → V6 | Chặn khi chưa xác nhận dừng writer cũ. Receipt cũ vẫn cập nhật được, receipt mới cần bằng chứng hợp lệ và sự kiện outbox cũ có thể replay. |
 | Review | V5 → V6 | Câu SQL của writer cũ vẫn điền được timestamp qua outbox. Backfill tiếp tục sau rollback và đối soát trước rollout. |
 | User | 0001 → 0003 | Chặn khi chưa xác nhận dừng writer cũ. Tắt marketing khi dữ liệu cho thấy giá trị mặc định cũ, giữ hàng đã được cập nhật và kiểm tra revision. |
 

@@ -30,10 +30,10 @@ CREATE FUNCTION public.request_outbox_replay(
     p_event_id UUID, p_request_id UUID, p_previous_request_id UUID DEFAULT NULL
 ) RETURNS TEXT
 LANGUAGE plpgsql
-SET payment.outbox_replay_event = ''
 AS $$
 DECLARE
     pending public.outbox_events%ROWTYPE;
+    previous_replay_event TEXT;
 BEGIN
     IF p_request_id IS NULL THEN
         RAISE EXCEPTION 'recovery request ID is required';
@@ -54,8 +54,10 @@ BEGIN
         RETURN 'request_changed';
     END IF;
 
+    previous_replay_event := current_setting('payment.outbox_replay_event', TRUE);
     PERFORM set_config('payment.outbox_replay_event', p_event_id::text, TRUE);
     DELETE FROM public.outbox_events WHERE event_id = p_event_id;
+    PERFORM set_config('payment.outbox_replay_event', COALESCE(previous_replay_event, ''), TRUE);
     pending.cdc_replay_request_id := p_request_id;
     INSERT INTO public.outbox_events SELECT pending.*;
     RETURN 'requested';
