@@ -125,7 +125,6 @@ public class WalletService {
         }
     }
 
-    @Transactional(readOnly = true)
     public CheckoutDtos.VoucherEvaluation evaluateWallet(UserCouponWalletEntity wallet, UUID userId,
                                                          CheckoutDtos.CheckoutContext context, Instant now) {
         PromotionView view = snapshots.find(wallet.getPromotionId())

@@ -147,7 +147,7 @@ public class ProductCatalogGrpcService extends ProductServiceGrpc.ProductService
                         .collect(Collectors.toMap(ProductEntity::getProductId, Function.identity()));
         Map<UUID, List<ProductMediaEntity>> mediaByProduct = productIds.isEmpty()
                 ? Map.of()
-                : mediaRepository.findByProductIdInOrderBySortOrderAscMediaIdAsc(productIds).stream()
+                : mediaRepository.findBatchThumbnails(productIds).stream()
                         .collect(Collectors.groupingBy(ProductMediaEntity::getProductId));
 
         Map<UUID, String> names = variantNames.resolve(skus.values());

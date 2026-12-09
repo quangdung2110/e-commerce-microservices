@@ -57,15 +57,19 @@ public interface UserCouponWalletRepository extends JpaRepository<UserCouponWall
         Instant getExpiredAt();
     }
 
-    /** Projection keeps wallet discovery bounded too; status is always SAVED. */
+    /** Projection keeps wallet discovery bounded too; status is always SAVED and not expired. */
     @Query("""
             select w.id as id, w.promotionId as promotionId, w.expiredAt as expiredAt
             from UserCouponWalletEntity w
-            where w.userId = :userId and w.status = 'SAVED' and w.id > :afterId
+            where w.userId = :userId and w.status = 'SAVED' and w.expiredAt > :now and w.id > :afterId
             order by w.id asc
             """)
-    List<SavedCandidate> findSavedAfter(@Param("userId") UUID userId, @Param("afterId") long afterId,
-                                        Pageable pageable);
+    List<SavedCandidate> findSavedAfter(@Param("userId") UUID userId, @Param("now") Instant now,
+                                        @Param("afterId") long afterId, Pageable pageable);
+
+    /** Fast index-only lookup of all promotion IDs a user already owns (any status), for public discovery exclusion. */
+    @Query("select w.promotionId from UserCouponWalletEntity w where w.userId = :userId")
+    List<Long> findOwnedPromotionIds(@Param("userId") UUID userId);
 
     @Query("select w from UserCouponWalletEntity w where w.promotionId = :promotionId and w.usedOrderId = :orderId")
     Optional<UserCouponWalletEntity> findUsedByOrder(@Param("promotionId") long promotionId,

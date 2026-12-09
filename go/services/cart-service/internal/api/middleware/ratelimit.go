@@ -63,12 +63,18 @@ type bucket struct {
 	lastSeen time.Time
 }
 
-type bucketLimiter struct {
-	cfg RateLimitConfig
-	now func() time.Time
+const limiterShardCount = 32
 
-	mu      sync.Mutex
-	buckets map[string]*bucket
+type bucketShard struct {
+	mu          sync.Mutex
+	buckets     map[string]*bucket
+	lastSweepAt time.Time
+}
+
+type bucketLimiter struct {
+	cfg    RateLimitConfig
+	now    func() time.Time
+	shards [limiterShardCount]bucketShard
 }
 
 func newBucketLimiter(cfg RateLimitConfig) *bucketLimiter {
@@ -78,18 +84,35 @@ func newBucketLimiter(cfg RateLimitConfig) *bucketLimiter {
 	if cfg.IdleTimeout <= 0 {
 		cfg.IdleTimeout = 10 * time.Minute
 	}
-	return &bucketLimiter{cfg: cfg, now: time.Now, buckets: make(map[string]*bucket)}
+	l := &bucketLimiter{cfg: cfg, now: time.Now}
+	for i := range l.shards {
+		l.shards[i].buckets = make(map[string]*bucket)
+	}
+	return l
+}
+
+func shardIndex(key string) uint32 {
+	var h uint32 = 2166136261
+	for i := 0; i < len(key); i++ {
+		h ^= uint32(key[i])
+		h *= 16777619
+	}
+	return h & (limiterShardCount - 1)
 }
 
 func (l *bucketLimiter) allow(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	shard := &l.shards[shardIndex(key)]
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
 
 	now := l.now()
-	entry, ok := l.buckets[key]
+	entry, ok := shard.buckets[key]
 	if !ok {
-		l.evictIdle(now)
-		l.buckets[key] = &bucket{tokens: float64(l.cfg.Burst) - 1, lastSeen: now}
+		if now.Sub(shard.lastSweepAt) >= l.cfg.IdleTimeout/2 {
+			l.evictShardIdle(shard, now)
+			shard.lastSweepAt = now
+		}
+		shard.buckets[key] = &bucket{tokens: float64(l.cfg.Burst) - 1, lastSeen: now}
 		return true
 	}
 
@@ -107,12 +130,12 @@ func (l *bucketLimiter) allow(key string) bool {
 	return true
 }
 
-// evictIdle drops buckets nobody has touched recently, so the map cannot grow
-// without bound across the lifetime of the process.
-func (l *bucketLimiter) evictIdle(now time.Time) {
-	for key, entry := range l.buckets {
+// evictShardIdle drops buckets nobody has touched recently within one shard,
+// avoiding O(N) global lock stalls across unrelated users.
+func (l *bucketLimiter) evictShardIdle(shard *bucketShard, now time.Time) {
+	for key, entry := range shard.buckets {
 		if now.Sub(entry.lastSeen) > l.cfg.IdleTimeout {
-			delete(l.buckets, key)
+			delete(shard.buckets, key)
 		}
 	}
 }

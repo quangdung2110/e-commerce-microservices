@@ -219,7 +219,6 @@ public class CampaignScheduleService {
      * boundary trong lookback. Boundary đã qua mà outbox chưa có causal row được ZADD với
      * score cũ để worker xử lý ngay; dedup key chặn phát trùng.
      */
-    @Transactional(readOnly = true)
     public int rebuildSchedule() {
         Instant now = clock.instant();
         Instant since = now.minus(properties.getSchedule().getFallbackLookback());
@@ -228,7 +227,7 @@ public class CampaignScheduleService {
             List<MarkdownRuleEntity> campaignRules = rules.findByCampaignIdOrderByIdAsc(campaign.getId());
             boolean hasStart = schedule.contains(campaign.getId(), campaign.getRevision(), ScheduleTrigger.START);
             boolean startDue = !campaign.getStartTime().isAfter(now);
-            boolean needStart = !hasStart && (startDue ? needsEmission(campaign, campaignRules, now) : true);
+            boolean needStart = !hasStart && (!startDue || needsEmission(campaign, campaignRules, now));
             if (needStart) {
                 schedule.add(campaign.getId(), campaign.getRevision(), ScheduleTrigger.START,
                         campaign.getStartTime().toEpochMilli());
@@ -244,19 +243,28 @@ public class CampaignScheduleService {
         return added;
     }
 
-    /** In-window START còn thiếu nếu chưa có row START lẫn PUBLISH cho một product nào đó. */
+    /** In-window START còn thiếu nếu chưa có row START lẫn PUBLISH cho một product nào đó (1 batch query). */
     private boolean needsEmission(CampaignEntity campaign, List<MarkdownRuleEntity> campaignRules, Instant now) {
         if (!now.isBefore(campaign.getEndTime())) {
             return false;
         }
-        for (MarkdownRuleEntity rule : campaignRules) {
-            if (rule.isInvalidated()) {
-                continue;
-            }
-            boolean started = outbox.findByDedupKey(MarkdownSnapshotEvents.dedupKey(rule.getProductId(),
-                    campaign.getId(), campaign.getRevision(), ScheduleTrigger.START)).isPresent();
-            boolean published = outbox.findByDedupKey(MarkdownSnapshotEvents.dedupKey(rule.getProductId(),
-                    campaign.getId(), campaign.getRevision(), ScheduleTrigger.PUBLISH)).isPresent();
+        List<MarkdownRuleEntity> active = campaignRules.stream().filter(r -> !r.isInvalidated()).toList();
+        if (active.isEmpty()) {
+            return false;
+        }
+        List<String> keys = new java.util.ArrayList<>(active.size() * 2);
+        for (MarkdownRuleEntity rule : active) {
+            keys.add(MarkdownSnapshotEvents.dedupKey(rule.getProductId(), campaign.getId(), campaign.getRevision(),
+                    ScheduleTrigger.START));
+            keys.add(MarkdownSnapshotEvents.dedupKey(rule.getProductId(), campaign.getId(), campaign.getRevision(),
+                    ScheduleTrigger.PUBLISH));
+        }
+        java.util.Set<String> existing = new java.util.HashSet<>(outbox.findExistingDedupKeys(keys));
+        for (MarkdownRuleEntity rule : active) {
+            boolean started = existing.contains(MarkdownSnapshotEvents.dedupKey(rule.getProductId(),
+                    campaign.getId(), campaign.getRevision(), ScheduleTrigger.START));
+            boolean published = existing.contains(MarkdownSnapshotEvents.dedupKey(rule.getProductId(),
+                    campaign.getId(), campaign.getRevision(), ScheduleTrigger.PUBLISH));
             if (!started && !published) {
                 return true;
             }
@@ -265,15 +273,15 @@ public class CampaignScheduleService {
     }
 
     private boolean missingCause(CampaignEntity campaign, List<MarkdownRuleEntity> campaignRules, ScheduleTrigger trigger) {
-        for (MarkdownRuleEntity rule : campaignRules) {
-            if (rule.isInvalidated()) {
-                continue;
-            }
-            if (outbox.findByDedupKey(MarkdownSnapshotEvents.dedupKey(rule.getProductId(), campaign.getId(),
-                    campaign.getRevision(), trigger)).isEmpty()) {
-                return true;
-            }
+        List<String> keys = campaignRules.stream()
+                .filter(r -> !r.isInvalidated())
+                .map(rule -> MarkdownSnapshotEvents.dedupKey(rule.getProductId(), campaign.getId(),
+                        campaign.getRevision(), trigger))
+                .toList();
+        if (keys.isEmpty()) {
+            return false;
         }
-        return false;
+        java.util.Set<String> existing = new java.util.HashSet<>(outbox.findExistingDedupKeys(keys));
+        return existing.size() < keys.size();
     }
 }

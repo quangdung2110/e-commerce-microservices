@@ -1,4 +1,11 @@
 spring:
+  threads:
+    virtual:
+      enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 4
   grpc:
     server:
       health:
@@ -30,8 +37,8 @@ spring:
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 10
-      minimum-idle: 5
+      maximum-pool-size: ${DB_POOL_SIZE:16}
+      minimum-idle: 4
       idle-timeout: 300000
       connection-timeout: 3000
       max-lifetime: 1200000

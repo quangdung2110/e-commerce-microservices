@@ -1,4 +1,11 @@
 spring:
+  threads:
+    virtual:
+      enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 6
   http:
     converters:
       preferred-json-mapper: jackson2
@@ -43,8 +50,8 @@ spring:
         max.partition.fetch.bytes: 393216
     listener:
       observation-enabled: true
-      ack-mode: manual_immediate
-      concurrency: ${PAYMENT_KAFKA_LISTENER_CONCURRENCY:1}
+      ack-mode: manual
+      concurrency: ${PAYMENT_KAFKA_LISTENER_CONCURRENCY:3}
 
     template:
       observation-enabled: true
@@ -94,7 +101,8 @@ payment:
     webhook-max-bytes: 262144
     timeout:
       connect: PT5S
-      read: PT15S
+      # Keep Stripe read timeout (8s) strictly under Order's payment-read-timeout (10s).
+      read: PT8S
     max-network-retries: 2
     decline:
       max-per-attempt: 5

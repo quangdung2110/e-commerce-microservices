@@ -8,14 +8,22 @@ import com.platform.productservice.infrastructure.persistence.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Giá trị dẫn xuất của cây category: {@code path}, {@code is_leaf} và root
  * ancestor. Schema không lưu các giá trị này (docs/product/data.md §3.1).
+ *
+ * <p>Short-TTL L1 snapshot of the category table eliminates N+1 {@code findById(parentId)}
+ * SQL round trips on PDP and gRPC {@code GetBatchSkus}. Unknown IDs fall back to DB so
+ * freshly created categories remain immediately visible.
  */
 @Component
 @RequiredArgsConstructor
@@ -23,25 +31,61 @@ public class CategoryTreeService {
 
     /** Trùng maxItems của category.path trong catalog-common.schema.json. */
     private static final int MAX_DEPTH = 64;
+    private static final long CACHE_TTL_NANOS = Duration.ofSeconds(30).toNanos();
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
 
+    private record CategorySnapshot(Map<UUID, CategoryEntity> byId, long expiresAtNanos) {
+    }
+
+    private volatile CategorySnapshot snapshot;
+
+    public void evictCache() {
+        snapshot = null;
+    }
+
+    private Map<UUID, CategoryEntity> categoriesById() {
+        long now = System.nanoTime();
+        CategorySnapshot cached = snapshot;
+        if (cached != null && now < cached.expiresAtNanos()) {
+            return cached.byId();
+        }
+        Map<UUID, CategoryEntity> loaded = categoryRepository.findAll().stream()
+                .collect(Collectors.toUnmodifiableMap(CategoryEntity::getCategoryId, Function.identity()));
+        snapshot = new CategorySnapshot(loaded, now + CACHE_TTL_NANOS);
+        return loaded;
+    }
+
     public CategoryEntity require(UUID categoryId) {
+        CategoryEntity cached = categoriesById().get(categoryId);
+        if (cached != null) {
+            return cached;
+        }
         return categoryRepository.findById(categoryId)
+                .map(found -> {
+                    snapshot = null; // refresh snapshot after write
+                    return found;
+                })
                 .orElseThrow(() -> DomainException.of(ErrorCode.CATEGORY_NOT_FOUND,
                         "Category " + categoryId + " does not exist"));
     }
 
-    /** Path từ root tới chính category, dùng cho Category snapshot và export. */
+    /** Path từ root tới chính category, dùng cho Category snapshot và export (0 SQL on warm L1). */
     public List<CategoryEntity> path(CategoryEntity category) {
+        Map<UUID, CategoryEntity> byId = categoriesById();
         List<CategoryEntity> path = new ArrayList<>();
         CategoryEntity current = category;
         int depth = 0;
         while (current != null && depth < MAX_DEPTH) {
             path.add(current);
             UUID parentId = current.getParentId();
-            current = parentId == null ? null : categoryRepository.findById(parentId).orElse(null);
+            if (parentId == null) {
+                current = null;
+            } else {
+                CategoryEntity parent = byId.get(parentId);
+                current = parent != null ? parent : categoryRepository.findById(parentId).orElse(null);
+            }
             depth++;
         }
         Collections.reverse(path);

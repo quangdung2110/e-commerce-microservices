@@ -16,16 +16,17 @@ import com.platform.promotionservice.web.dto.MoneyDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -88,7 +89,6 @@ public class DiscoveryService {
         }
     }
 
-    @Transactional
     public CheckoutDtos.VoucherSuggestionResponse suggest(UUID userId, CheckoutDtos.SuggestionRequest request) {
         Instant now = clock.instant();
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), userId, null);
@@ -98,7 +98,6 @@ public class DiscoveryService {
         return respond(ranked, now);
     }
 
-    @Transactional
     public CheckoutDtos.VoucherSuggestionResponse discover(UUID userId, CheckoutDtos.DiscoveryRequest request) {
         Instant now = clock.instant();
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), userId, null);
@@ -110,17 +109,14 @@ public class DiscoveryService {
 
     /**
      * Voucher tray of the checkout page (Promotion ADR-018, Checkout ADR-017): wallet and public vouchers
-     * evaluated on the trusted context Checkout built from its own quotation. Same logic and ranking as
-     * suggest/discover, plus the display data of each voucher. A safe query apart from the lazy
-     * normalization of expired SAVED vouchers: it saves, claims and reserves nothing.
+     * evaluated on the trusted context Checkout built from its own quotation. Pure read path: never holds
+     * a DB transaction across Redis/JSON and never runs write UPDATEs on GET/POST read paths.
      */
-    @Transactional
     public CheckoutDtos.VoucherOptionList options(CheckoutDtos.VoucherOptionRequest request) {
-        return options(request, true);
+        return options(request, false);
     }
 
     /** Same query/evaluation/DTO path, without lazy wallet mutations. Startup only, no HTTP route. */
-    @Transactional(readOnly = true)
     public CheckoutDtos.VoucherOptionList warmupOptions(CheckoutDtos.VoucherOptionRequest request) {
         // Also prime pipeline/projection on an empty catalog or a completely warm snapshot cache.
         snapshots.findAll(List.of(-1L));
@@ -170,13 +166,20 @@ public class DiscoveryService {
 
     /** Active public campaigns the user does not already own, evaluated without a wallet. */
     private void addPublic(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now) {
-        long afterId = 0;
+        List<Long> allPublicIds = snapshots.findActivePublicIds(now);
+        if (allPublicIds.isEmpty()) {
+            return;
+        }
+        Set<Long> owned = new HashSet<>(wallets.findOwnedPromotionIds(userId));
+        List<Long> unowned = owned.isEmpty()
+                ? allPublicIds
+                : allPublicIds.stream().filter(id -> !owned.contains(id)).toList();
+        if (unowned.isEmpty()) {
+            return;
+        }
         int batchSize = properties.getDiscovery().getBatchSize();
-        while (true) {
-            List<Long> ids = promotions.findPublicActiveAfter(userId, now, afterId, PageRequest.of(0, batchSize));
-            if (ids.isEmpty()) {
-                return;
-            }
+        for (int start = 0; start < unowned.size(); start += batchSize) {
+            List<Long> ids = unowned.subList(start, Math.min(unowned.size(), start + batchSize));
             Map<Long, PromotionView> views = snapshots.findAll(ids);
             List<VoucherEvaluationService.Candidate> candidates = ids.stream().filter(views::containsKey)
                     .map(id -> new VoucherEvaluationService.Candidate(views.get(id), null)).toList();
@@ -185,16 +188,10 @@ public class DiscoveryService {
                 ranked.add(new Ranked(evaluator.toDto(evaluation, VoucherSource.PUBLIC, null), view.promotionId(), view,
                         view.endTime()));
             }
-            // Advance using the scanned IDs, even when snapshots are absent or all rules reject.
-            afterId = ids.get(ids.size() - 1);
-            if (ids.size() < batchSize) {
-                return;
-            }
         }
     }
 
-    /** Checkout tính lại 0/1 voucher từ trusted context; pure/replay-safe. */
-    @Transactional(readOnly = true)
+    /** Checkout tính lại 0/1 voucher từ trusted context; pure/replay-safe without holding a DB tx across Redis. */
     public CheckoutDtos.DiscountCalculationResult calculate(CheckoutDtos.DiscountCalculationRequest request) {
         RuleFactsBuilder.requireCheckoutChannel(request.context());
         Instant now = clock.instant();
@@ -224,9 +221,9 @@ public class DiscoveryService {
                 view.get().campaignRevision(), evaluation.budgetGuard(), now);
     }
 
-    /** Lazy-normalize SAVED đã hết hạn rồi evaluate từng voucher SAVED còn lại. */
+    /** Read-only evaluation of unexpired SAVED wallet vouchers without write-on-read UPDATE locks. */
     private void evaluateWallet(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now) {
-        evaluateWallet(ranked, userId, context, now, true);
+        evaluateWallet(ranked, userId, context, now, false);
     }
 
     private void evaluateWallet(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now,
@@ -237,7 +234,7 @@ public class DiscoveryService {
         long afterId = 0;
         int batchSize = properties.getDiscovery().getBatchSize();
         while (true) {
-            List<UserCouponWalletRepository.SavedCandidate> page = wallets.findSavedAfter(userId, afterId,
+            List<UserCouponWalletRepository.SavedCandidate> page = wallets.findSavedAfter(userId, now, afterId,
                     PageRequest.of(0, batchSize));
             if (page.isEmpty()) {
                 return;

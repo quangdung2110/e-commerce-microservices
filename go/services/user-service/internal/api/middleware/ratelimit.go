@@ -1,6 +1,9 @@
 package middleware
 
 import (
+	"sync"
+	"time"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/ecommerce/user-service/internal/api/httpx"
@@ -40,19 +43,73 @@ func RateLimitByIdentity(limiter port.RateLimiter, scope string, rule port.RateL
 	}
 }
 
+type localWindow struct {
+	count   int
+	resetAt time.Time
+}
+
+const internalLimiterShards = 32
+
+type localWindowShard struct {
+	mu      sync.Mutex
+	entries map[string]*localWindow
+}
+
+type localFixedWindowLimiter struct {
+	shards [internalLimiterShards]localWindowShard
+}
+
+func newLocalFixedWindowLimiter() *localFixedWindowLimiter {
+	l := &localFixedWindowLimiter{}
+	for i := range l.shards {
+		l.shards[i].entries = make(map[string]*localWindow)
+	}
+	return l
+}
+
+func (l *localFixedWindowLimiter) allow(subject string, rule port.RateLimitRule) (bool, time.Duration) {
+	var h uint32 = 2166136261
+	for i := 0; i < len(subject); i++ {
+		h ^= uint32(subject[i])
+		h *= 16777619
+	}
+	shard := &l.shards[h&(internalLimiterShards-1)]
+	now := time.Now()
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
+
+	if len(shard.entries) > 2048 {
+		for k, v := range shard.entries {
+			if !now.Before(v.resetAt) {
+				delete(shard.entries, k)
+			}
+		}
+	}
+	entry, ok := shard.entries[subject]
+	if !ok || !now.Before(entry.resetAt) {
+		shard.entries[subject] = &localWindow{count: 1, resetAt: now.Add(rule.Window)}
+		return true, 0
+	}
+	if entry.count >= rule.Limit {
+		retryAfter := entry.resetAt.Sub(now)
+		if retryAfter < time.Second {
+			retryAfter = time.Second
+		}
+		return false, retryAfter
+	}
+	entry.count++
+	return true, 0
+}
+
 // RateLimitByServiceUser applies a rule to one (calling service, user) pair on
-// the internal listener. It must run after ServiceIdentity.
-//
-// A client IP is the wrong subject there: behind the mesh waypoint every pod of
-// the caller arrives from the same few addresses, so a per-IP budget is one
-// bucket shared by all of Checkout and turns ordinary traffic into 429s. The
-// user id taken from the path keeps one noisy user from spending the budget of
-// the others, which is the abuse this limiter exists for; admission of the
-// caller itself is the mesh's job.
-func RateLimitByServiceUser(limiter port.RateLimiter, scope, userParam string, rule port.RateLimitRule) gin.HandlerFunc {
+// the internal listener using a sharded in-memory fixed window (eliminating a
+// fail-closed Redis Lua RTT from the internal Checkout Preview hot path while
+// preserving per-(caller, user) abuse protection).
+func RateLimitByServiceUser(_ port.RateLimiter, _ string, userParam string, rule port.RateLimitRule) gin.HandlerFunc {
 	if !rule.Enabled() {
 		return func(c *gin.Context) { c.Next() }
 	}
+	local := newLocalFixedWindowLimiter()
 
 	return func(c *gin.Context) {
 		caller, ok := ServiceIdentityFrom(c)
@@ -62,13 +119,9 @@ func RateLimitByServiceUser(limiter port.RateLimiter, scope, userParam string, r
 		}
 
 		subject := caller + ":" + c.Param(userParam)
-		result, err := limiter.Allow(c.Request.Context(), scope, subject, rule)
-		if err != nil {
-			httpx.WriteProblem(c, err)
-			return
-		}
-		if !result.Allowed {
-			httpx.WriteProblem(c, apperr.ErrRateLimited.WithRetryAfter(result.RetryAfter))
+		allowed, retryAfter := local.allow(subject, rule)
+		if !allowed {
+			httpx.WriteProblem(c, apperr.ErrRateLimited.WithRetryAfter(retryAfter))
 			return
 		}
 		c.Next()

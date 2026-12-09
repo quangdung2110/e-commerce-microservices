@@ -17,12 +17,14 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.text.Collator;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -46,6 +48,15 @@ public class BuyerDetailAssembler {
     private final AttributeRepository attributeRepository;
     private final AttributeOptionRepository attributeOptionRepository;
     private final CatalogAssembler catalogAssembler;
+
+    private static final long MAPPED_CACHE_TTL_NANOS = Duration.ofSeconds(30).toNanos();
+    private record CachedMapped(List<Mapped> items, long expiresAtNanos) {
+    }
+    private final ConcurrentHashMap<UUID, CachedMapped> mappedCache = new ConcurrentHashMap<>();
+
+    public void evictCache() {
+        mappedCache.clear();
+    }
 
     /** Attribute được map vào category của Product, kèm option theo thứ tự hiển thị. */
     private record Mapped(AttributeEntity attribute,
@@ -113,10 +124,16 @@ public class BuyerDetailAssembler {
                 catalogAssembler.toPath(categoryTree.path(category)));
     }
 
-    /** Mapping của category, sắp theo tên (collation tiếng Việt) rồi {@code code}. */
+    /** Mapping của category, sắp theo tên (collation tiếng Việt) rồi {@code code} (30s L1 cache). */
     private List<Mapped> mappedAttributes(UUID categoryId) {
+        long now = System.nanoTime();
+        CachedMapped cached = mappedCache.get(categoryId);
+        if (cached != null && now < cached.expiresAtNanos()) {
+            return cached.items();
+        }
         List<CategoryAttributeEntity> mappings = categoryAttributeRepository.findByIdCategoryId(categoryId);
         if (mappings.isEmpty()) {
+            mappedCache.put(categoryId, new CachedMapped(List.of(), now + MAPPED_CACHE_TTL_NANOS));
             return List.of();
         }
         List<UUID> attributeIds = mappings.stream().map(mapping -> mapping.getId().getAttributeId()).toList();
@@ -127,7 +144,7 @@ public class BuyerDetailAssembler {
                 .collect(Collectors.groupingBy(AttributeOptionEntity::getAttributeId));
 
         Collator collator = vietnameseCollator();
-        return mappings.stream()
+        List<Mapped> resolved = mappings.stream()
                 .filter(mapping -> attributes.containsKey(mapping.getId().getAttributeId()))
                 .map(mapping -> {
                     UUID attributeId = mapping.getId().getAttributeId();
@@ -137,6 +154,11 @@ public class BuyerDetailAssembler {
                 .sorted(Comparator.<Mapped, String>comparing(item -> item.attribute().getName(), collator)
                         .thenComparing(Mapped::code))
                 .toList();
+        if (mappedCache.size() >= 1024) {
+            mappedCache.clear();
+        }
+        mappedCache.put(categoryId, new CachedMapped(resolved, now + MAPPED_CACHE_TTL_NANOS));
+        return resolved;
     }
 
     /**

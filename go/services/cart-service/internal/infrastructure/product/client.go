@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"sort"
 	"strings"
 	"time"
 
@@ -234,8 +235,8 @@ func (c *Client) GetSku(ctx context.Context, skuID string) (domain.ProductSnapsh
 
 // GetBatchSkus enriches a cart read with live prices and availability.
 //
-// The caller degrades rather than fails on error, so this method reports the
-// failure and leaves the policy decision upstream.
+// Uses the bounded validation cache and singleflight coalescing for missing SKU sets
+// so concurrent cart reads for overlapping SKUs avoid stampeding Product gRPC.
 func (c *Client) GetBatchSkus(ctx context.Context, skuIDs []string) (map[string]domain.ProductSnapshot, error) {
 	if len(skuIDs) == 0 {
 		return map[string]domain.ProductSnapshot{}, nil
@@ -244,42 +245,74 @@ func (c *Client) GetBatchSkus(ctx context.Context, skuIDs []string) (map[string]
 		return nil, fmt.Errorf("batch lookup of %d skus exceeds the provider cap of %d", len(skuIDs), domain.MaxBatchSkuLookup)
 	}
 
+	snapshots := make(map[string]domain.ProductSnapshot, len(skuIDs))
+	missing := make([]string, 0, len(skuIDs))
+	seen := make(map[string]struct{}, len(skuIDs))
+	for _, skuID := range skuIDs {
+		if _, dup := seen[skuID]; dup {
+			continue
+		}
+		seen[skuID] = struct{}{}
+		if snap, ok := c.cache.get(skuID); ok {
+			c.observeCache(true)
+			snapshots[skuID] = snap
+		} else {
+			missing = append(missing, skuID)
+		}
+	}
+	if len(missing) == 0 {
+		return snapshots, nil
+	}
+
 	if !c.breaker.allow() {
 		c.observeBreaker("GetBatchSkus")
 		return nil, unavailable(ErrBreakerOpen)
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, c.cfg.GetBatchSkusTimeout)
-	defer cancel()
+	sort.Strings(missing)
+	batchKey := "batch:" + strings.Join(missing, ",")
 
-	response, err := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: skuIDs})
-	c.observeCall("GetBatchSkus", err)
-	if err != nil {
-		callerDeadline, hasCallerDeadline := ctx.Deadline()
-		rpcDeadline, _ := callCtx.Deadline()
-		// The peer can report an expired inherited deadline before Go runs the caller's timer.
-		callerDeadlineExpired := hasCallerDeadline && callerDeadline.Equal(rpcDeadline) &&
-			status.Code(err) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
-		if ctx.Err() != nil || callerDeadlineExpired {
-			// The caller gave up; Product did not misbehave.
-			c.breaker.release()
-			return nil, unavailable(err)
+	fetchedVal, err, _ := c.group.Do(batchKey, func() (any, error) {
+		callCtx, cancel := context.WithTimeout(ctx, c.cfg.GetBatchSkusTimeout)
+		defer cancel()
+
+		response, rpcErr := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: missing})
+		c.observeCall("GetBatchSkus", rpcErr)
+		if rpcErr != nil {
+			callerDeadline, hasCallerDeadline := ctx.Deadline()
+			rpcDeadline, _ := callCtx.Deadline()
+			callerDeadlineExpired := hasCallerDeadline && callerDeadline.Equal(rpcDeadline) &&
+				status.Code(rpcErr) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
+			if ctx.Err() != nil || callerDeadlineExpired {
+				// The caller gave up; Product did not misbehave.
+				c.breaker.release()
+				return nil, unavailable(rpcErr)
+			}
+			return nil, c.failed(rpcErr)
 		}
-		return nil, c.failed(err)
-	}
-	c.breaker.success()
+		c.breaker.success()
 
-	snapshots := make(map[string]domain.ProductSnapshot, len(response.GetSkus()))
-	for skuID, sku := range response.GetSkus() {
-		snapshots[skuID] = snapshotFromSku(skuID, sku)
+		batch := make(map[string]domain.ProductSnapshot, len(missing))
+		for skuID, sku := range response.GetSkus() {
+			snap := snapshotFromSku(skuID, sku)
+			batch[skuID] = snap
+			if snap.IsAvailable {
+				c.cache.put(skuID, snap)
+			}
+		}
+		for _, skuID := range response.GetNotFoundSkuIds() {
+			batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+		}
+		for _, skuID := range response.GetUnavailableSkuIds() {
+			batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+		}
+		return batch, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	// A SKU Product reports as missing or unavailable still needs an entry, so
-	// the read renders it as unavailable rather than silently as degraded.
-	for _, skuID := range response.GetNotFoundSkuIds() {
-		snapshots[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
-	}
-	for _, skuID := range response.GetUnavailableSkuIds() {
-		snapshots[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+	for skuID, snap := range fetchedVal.(map[string]domain.ProductSnapshot) {
+		snapshots[skuID] = snap
 	}
 	return snapshots, nil
 }

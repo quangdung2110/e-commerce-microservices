@@ -35,16 +35,16 @@ class DiscoveryBatchTest {
         Instant now = Instant.parse("2026-10-10T00:00:00Z");
         UUID user = UUID.randomUUID();
         var page = PageRequest.of(0, 2);
-        when(wallets.findSavedAfter(user, 0, page)).thenReturn(List.of());
-        when(promotions.findPublicActiveAfter(user, now, 0, page)).thenReturn(List.of(1L, 2L));
-        when(promotions.findPublicActiveAfter(user, now, 2, page)).thenReturn(List.of(3L, 4L));
-        when(promotions.findPublicActiveAfter(user, now, 4, page)).thenReturn(List.of());
+        when(wallets.findSavedAfter(user, now, 0, page)).thenReturn(List.of());
+        when(wallets.findOwnedPromotionIds(user)).thenReturn(List.of());
+        when(snapshots.findActivePublicIds(now)).thenReturn(List.of(1L, 2L, 3L, 4L));
         when(snapshots.findAll(List.of(1L, 2L))).thenReturn(Map.of());
         when(snapshots.findAll(List.of(3L, 4L))).thenReturn(Map.of(3L, VoucherEvaluationBatchTest.candidate(3, 0).view()));
         when(snapshots.parseRule("{}")).thenReturn(
                 ConditionNode.of(RuleOperator.GREATER_THAN_OR_EQUAL, RuleFields.CART_TOTAL_AMOUNT, 100000));
         when(runtime.readAll(List.of(3L))).thenReturn(Map.of());
-        var discovery = new DiscoveryService(wallets, promotions, mock(PromotionJdbc.class), snapshots,
+        var jdbc = mock(PromotionJdbc.class);
+        var discovery = new DiscoveryService(wallets, promotions, jdbc, snapshots,
                 new VoucherEvaluationService(snapshots, runtime), Clock.fixed(now, ZoneOffset.UTC), properties);
         var context = new CheckoutDtos.CheckoutContext(MoneyDto.vnd(350000), "STRIPE", "CHECKOUT",
                 List.of(new CheckoutDtos.CheckoutItem(UUID.randomUUID(), "SKU-1", 1, MoneyDto.vnd(350000), List.of())), Map.of());
@@ -52,9 +52,9 @@ class DiscoveryBatchTest {
         var result = discovery.discover(user, new CheckoutDtos.DiscoveryRequest(context, 1, false));
         assertThat(result.items()).extracting(CheckoutDtos.VoucherEvaluation::promotionId).containsExactly("3");
         assertThat(result.evaluatedAt()).isEqualTo(now);
-        verify(promotions).findPublicActiveAfter(user, now, 0, page);
-        verify(promotions).findPublicActiveAfter(user, now, 2, page);
-        verify(promotions).findPublicActiveAfter(user, now, 4, page);
-        verifyNoMoreInteractions(promotions);
+        verify(snapshots).findActivePublicIds(now);
+        verify(snapshots).findAll(List.of(1L, 2L));
+        verify(snapshots).findAll(List.of(3L, 4L));
+        verify(jdbc, never()).lazyExpireWallets(any(), any());
     }
 }

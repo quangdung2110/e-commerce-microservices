@@ -16,6 +16,21 @@ public interface ProductMediaRepository extends JpaRepository<ProductMediaEntity
     List<ProductMediaEntity> findByProductIdInOrderBySortOrderAscMediaIdAsc(Collection<UUID> productIds);
 
     /**
+     * Targeted batch thumbnail query for gRPC GetBatchSkus: returns at most 1 IMAGE row per
+     * (product_id, sku_id) (with sku_id NULL for product-level thumbnail) instead of scanning
+     * every gallery image/video of every product.
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (product_id, sku_id)
+                   media_id, product_id, sku_id, media_type, storage_key, alt_text,
+                   sort_order, created_at, updated_at
+            FROM product_media
+            WHERE product_id IN (:productIds) AND media_type = 'IMAGE'
+            ORDER BY product_id, sku_id NULLS FIRST, sort_order, media_id
+            """, nativeQuery = true)
+    List<ProductMediaEntity> findBatchThumbnails(@Param("productIds") Collection<UUID> productIds);
+
+    /**
      * Gallery của buyer-read (ADR-018): tối đa {@code productLimit} media cấp Product
      * và {@code skuLimit} media cho mỗi SKU {@code ACTIVE}, mỗi nhóm lấy theo
      * {@code sort_order} rồi {@code media_id}. Media của SKU {@code INACTIVE} không có
