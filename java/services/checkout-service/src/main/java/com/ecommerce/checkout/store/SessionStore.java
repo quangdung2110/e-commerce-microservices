@@ -394,6 +394,12 @@ public class SessionStore {
                             .tag("operation", operation)
                             .register(meters)
                             .record(Duration.ofNanos(System.nanoTime() - started)))
+                    .doOnError(error -> meters.counter("checkout.redis.failures",
+                            "operation", operation,
+                            "kind", error instanceof java.util.concurrent.TimeoutException
+                                    || error instanceof org.springframework.dao.QueryTimeoutException
+                                    || error instanceof io.lettuce.core.RedisCommandTimeoutException
+                                    ? "timeout" : "other").increment())
                     .onErrorMap(error -> new RedisUnavailableException(operation, error));
         });
         return spans.in("checkout.redis", timed, "operation", operation);

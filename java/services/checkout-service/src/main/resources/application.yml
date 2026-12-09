@@ -47,6 +47,8 @@ checkout:
     order-base-url: ${CHECKOUT_ORDER_BASE_URL:}
   voucher-options-enabled: ${CHECKOUT_VOUCHER_OPTIONS_ENABLED:false}
   submission-poll-control-enabled: ${CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED:false}
+  preview:
+    early-inventory: ${CHECKOUT_PREVIEW_EARLY_INVENTORY:false}
   deadlines:
     preview: 5000ms
     voucher-options: 1500ms
