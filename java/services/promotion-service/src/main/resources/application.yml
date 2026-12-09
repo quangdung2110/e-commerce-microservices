@@ -14,7 +14,7 @@ spring:
       maximum-pool-size: 16
       minimum-idle: 4
       idle-timeout: 300000
-      connection-timeout: 20000
+      connection-timeout: 3000
       max-lifetime: 1200000
 
   jpa:
@@ -71,6 +71,8 @@ server:
   shutdown: graceful
   tomcat:
     connection-timeout: 5000
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
     threads:
       max: 200
       min-spare: 10

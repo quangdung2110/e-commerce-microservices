@@ -57,7 +57,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: DB_URL
@@ -89,7 +89,7 @@ spec:
         - name: ORDER_FRONTEND_BASE_URL
           value: http://localhost:3000
         - name: JAVA_OPTS
-          value: -Xms256m -Xmx768m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
         ports:
         - name: http
           containerPort: 8080
@@ -115,7 +115,7 @@ spec:
           failureThreshold: 3
         resources:
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 512Mi
           limits:
             memory: 1280Mi

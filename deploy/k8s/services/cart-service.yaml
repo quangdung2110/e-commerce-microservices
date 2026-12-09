@@ -49,9 +49,9 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: APP_ENV
-          value: development
+          value: production
         - name: CART_REDIS_ADDRS
           value: redis:6379
         - name: CART_REDIS_PASSWORD
@@ -71,7 +71,7 @@ spec:
         - name: CART_MEDIA_REQUIRE_HTTPS
           value: 'false'
         - name: CART_LOGGING_LEVEL
-          value: debug
+          value: info
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs
@@ -81,14 +81,14 @@ spec:
           containerPort: 8080
         startupProbe:
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
           failureThreshold: 120
         readinessProbe:
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 5

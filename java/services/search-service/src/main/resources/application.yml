@@ -38,6 +38,9 @@ spring:
 server:
   port: 8080
   shutdown: graceful
+  tomcat:
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
   # The OpenAPI allows a 16384-character cursor, up to 50 filter tokens of 256 characters and a
   # 256-character q on one GET. Tomcat's default 8KB request line would reject such a request
   # before it reaches the controller, so the limit follows the contract.

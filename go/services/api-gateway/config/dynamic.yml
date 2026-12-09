@@ -284,11 +284,12 @@ http:
   # Servers Transport
   # =============================================================================
   serversTransports:
-    # Default transport
+    # Default transport: keep idleConnTimeout (45s) strictly below upstream keep-alive (65s Tomcat / 120s Go)
+    # so Traefik closes idle sockets before backends do and avoids stale-connection 502 resets.
     default:
       maxIdleConnsPerHost: 200
       forwardingTimeouts:
-        idleConnTimeout: 200s
+        idleConnTimeout: 45s
         responseHeaderTimeout: 60s
 
     # Insecure transport (for internal services)
@@ -301,7 +302,7 @@ http:
       forwardingTimeouts:
         dialTimeout: 3s
         responseHeaderTimeout: 25s
-        idleConnTimeout: 120s
+        idleConnTimeout: 45s
 
     # Product Detail BFF - runtime-contract.md muc 5.1: cho response header toi da 3 giay;
     # BFF co deadline noi bo 1 giay nen gioi han nay chi cham khi BFF loi.
@@ -310,7 +311,7 @@ http:
       forwardingTimeouts:
         dialTimeout: 3s
         responseHeaderTimeout: 3s
-        idleConnTimeout: 120s
+        idleConnTimeout: 45s
 
 # =============================================================================
 # TCP Services (for non-HTTP protocols)

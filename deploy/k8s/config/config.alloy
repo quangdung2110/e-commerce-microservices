@@ -3,6 +3,18 @@
 otelcol.receiver.otlp "backend" {
   grpc { endpoint = "0.0.0.0:4317" }
   http { endpoint = "0.0.0.0:4318" }
+  output { traces = [otelcol.processor.filter.drop_probes.input] }
+}
+otelcol.processor.filter "drop_probes" {
+  error_mode = "ignore"
+  traces {
+    span = [
+      `IsMatch(name, "^(GET|HEAD) /(actuator|health|readyz|livez|metrics)")`,
+      `IsMatch(attributes["http.route"], "^/(actuator|health|readyz|livez|metrics)")`,
+      `IsMatch(attributes["url.path"], "^/(actuator|health|readyz|livez|metrics)")`,
+      `IsMatch(attributes["http.target"], "^/(actuator|health|readyz|livez|metrics)")`,
+    ]
+  }
   output { traces = [otelcol.processor.transform.privacy.input] }
 }
 otelcol.processor.transform "privacy" {

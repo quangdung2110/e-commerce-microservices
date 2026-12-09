@@ -43,16 +43,16 @@ GO = ("32Mi", "256Mi")
 #   volumes  thay danh sách volumes của compose
 #   env      biến thêm (hoặc đè) sau environment của compose, chỉ có ở cụm này
 WORKLOADS = {
-    "product-service": dict(ns="ecommerce", mem=J1024),
-    "search-service": dict(ns="ecommerce", mem=JPCT, probe=("/actuator/health", "http")),
+    "product-service": dict(ns="ecommerce", mem=J1024, cpu="100m"),
+    "search-service": dict(ns="ecommerce", mem=JPCT, probe=("/actuator/health/readiness", "http")),
     "review-service": dict(ns="ecommerce", mem=J1024),
-    "product-detail-bff": dict(ns="ecommerce", mem=JPCT),
-    "promotion-service": dict(ns="ecommerce", mem=J1024),
-    "inventory-service": dict(ns="ecommerce", mem=J768),
-    "order-service": dict(ns="ecommerce", mem=J768),
+    "product-detail-bff": dict(ns="ecommerce", mem=JPCT, cpu="150m"),
+    "promotion-service": dict(ns="ecommerce", mem=J1024, cpu="100m"),
+    "inventory-service": dict(ns="ecommerce", mem=J768, cpu="100m"),
+    "order-service": dict(ns="ecommerce", mem=J768, cpu="100m"),
     "payment-service": dict(ns="ecommerce", mem=JPCT),
-    "checkout-service": dict(ns="ecommerce", mem=JPCT),
-    "cart-service": dict(ns="ecommerce", mem=GO, probe=("/health/live", "http")),
+    "checkout-service": dict(ns="ecommerce", mem=JPCT, cpu="150m"),
+    "cart-service": dict(ns="ecommerce", mem=GO, probe=("/health/ready", "http")),
     # Pod IP của Traefik không cố định: Auth tin X-Real-Ip từ pod CIDR của Docker Desktop kubeadm (mesh ADR-004);
     # compose dùng địa chỉ cố định 10.89.3.2 của api-gateway.
     "auth-service": dict(ns="ecommerce", mem=GO, probe=("/health/live", "http"), init="auth-migrate",
@@ -62,11 +62,12 @@ WORKLOADS = {
     # Giả lập SES/SNS/SQS cho Notification (profile notification của compose).
     "mailpit": dict(ns="ecommerce", mem=("32Mi", "128Mi"), ports={"smtp": 1025, "http": 8025}, mesh_l4=True),
     "localstack": dict(ns="ecommerce", mem=("256Mi", "1Gi"), ports={"http": 4566}, mesh_l4=True),
-    "gateway-auth": dict(ns="edge", mem=GO, probe=("/health/live", "http")),
+    "gateway-auth": dict(ns="edge", mem=GO, cpu="100m", probe=("/health/ready", "http")),
     "api-gateway": dict(
         ns="edge",
         name="traefik",
         mem=("64Mi", "256Mi"),
+        cpu="150m",
         # Chỉ hai entrypoint của config/traefik.yml; topology còn khai báo websecure 443.
         ports={"web": 80, "metrics": 8090},
         probe=("tcp", "web"),
@@ -339,7 +340,8 @@ class Build:
         container["readinessProbe"] = {**handler, "periodSeconds": 10, "timeoutSeconds": 5, "failureThreshold": 3}
         container["livenessProbe"] = {"tcpSocket": {"port": port}, "periodSeconds": 20, "timeoutSeconds": 5, "failureThreshold": 3}
         request, limit = spec["mem"]
-        container["resources"] = {"requests": {"cpu": "50m", "memory": request}, "limits": {"memory": limit}}
+        cpu_req = spec.get("cpu", "50m")
+        container["resources"] = {"requests": {"cpu": cpu_req, "memory": request}, "limits": {"memory": limit}}
 
         pod = {
             "serviceAccountName": name,
@@ -508,7 +510,8 @@ class Build:
         container, volumes, env = self.container(service)
         self.check_hosts(service, env)
         request, limit = spec["mem"]
-        container["resources"] = {"requests": {"cpu": "50m", "memory": request}, "limits": {"memory": limit}}
+        cpu_req = spec.get("cpu", "50m")
+        container["resources"] = {"requests": {"cpu": cpu_req, "memory": request}, "limits": {"memory": limit}}
         pod = {"enableServiceLinks": False, "restartPolicy": "OnFailure", "containers": [container]}
         if volumes:
             pod["volumes"] = volumes

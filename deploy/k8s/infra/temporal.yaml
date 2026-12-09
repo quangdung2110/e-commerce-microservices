@@ -53,6 +53,12 @@ spec:
                   key: POSTGRES_PASSWORD
             - name: BIND_ON_IP
               value: 0.0.0.0
+            - name: SQL_MAX_CONNS
+              value: "12"
+            - name: SQL_MAX_IDLE_CONNS
+              value: "6"
+            - name: SQL_MAX_CONN_LIFETIME
+              value: "30m"
             - name: TEMPORAL_BROADCAST_ADDRESS
               valueFrom:
                 fieldRef:

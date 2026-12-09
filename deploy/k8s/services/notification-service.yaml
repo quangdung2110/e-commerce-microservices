@@ -64,7 +64,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: NOTIFICATION_APP_ENV
           value: development
         - name: NOTIFICATION_APP_ROLE

@@ -26,9 +26,11 @@ COPY --from=builder /app/target/promotion-service-1.0.0-SNAPSHOT.jar app.jar
 
 USER appuser
 
-ENV JAVA_OPTS="-Xms512m -Xmx1024m \
+ENV JAVA_OPTS="-Xms256m -Xmx768m \
     -XX:+UseG1GC \
     -XX:MaxGCPauseMillis=200 \
+    -XX:ActiveProcessorCount=2 \
+    -XX:+ExitOnOutOfMemoryError \
     -Djava.security.egd=file:/dev/./urandom \
     -Dsun.net.inetaddr.ttl=60"
 
@@ -39,4 +41,4 @@ EXPOSE 8085
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD wget -qO- http://localhost:${SERVER_PORT:-8085}/actuator/health/liveness || exit 1
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

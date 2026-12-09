@@ -13,5 +13,6 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/target/payment-service-*.jar /app/payment-service.jar
 USER 10001
+ENV JAVA_OPTS="-XX:+UseG1GC -XX:MaxRAMPercentage=60.0 -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8080
-ENTRYPOINT ["java","-jar","/app/payment-service.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/payment-service.jar"]

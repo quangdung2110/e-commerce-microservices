@@ -169,6 +169,9 @@ func run(configPath string) error {
 		Addr:              net.JoinHostPort(cfg.App.Host, strconv.Itoa(cfg.App.Port)),
 		Handler:           engine,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       65 * time.Second,
 	}
 
 	group, groupCtx := errgroup.WithContext(ctx)

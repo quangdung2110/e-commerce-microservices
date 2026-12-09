@@ -67,7 +67,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: AUTH_DATABASE_HOST
           value: postgres
         - name: AUTH_DATABASE_PORT

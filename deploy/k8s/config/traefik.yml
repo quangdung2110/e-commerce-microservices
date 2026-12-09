@@ -59,7 +59,7 @@ metrics:
 
 tracing:
   serviceName: api-gateway
-  sampleRate: 1.0
+  sampleRate: 0.1
   otlp:
     http:
       endpoint: http://otel-collector:4318/v1/traces

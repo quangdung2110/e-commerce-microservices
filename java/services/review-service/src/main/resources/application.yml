@@ -14,7 +14,7 @@ spring:
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:16}
       minimum-idle: 4
-      connection-timeout: 5000
+      connection-timeout: 3000
       pool-name: review-pool
 
   flyway:
@@ -46,6 +46,9 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  tomcat:
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
 
 management:
   logging:

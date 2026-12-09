@@ -51,7 +51,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: PDP_PRODUCT_BASE_URL
@@ -95,7 +95,7 @@ spec:
           failureThreshold: 3
         resources:
           requests:
-            cpu: 50m
+            cpu: 150m
             memory: 512Mi
           limits:
             memory: 1Gi
