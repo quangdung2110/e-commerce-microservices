@@ -2,6 +2,22 @@ import "server-only";
 
 import { isProblem, type Problem } from "@/lib/api/problem";
 
+async function forwardedClientHeaders(): Promise<Record<string, string>> {
+  try {
+    const { headers } = await import("next/headers");
+    const incoming = await headers();
+    const realIp = incoming.get("x-real-ip");
+    const forwardedFor = incoming.get("x-forwarded-for");
+    const out: Record<string, string> = {};
+    if (realIp) out["X-Real-Ip"] = realIp;
+    if (forwardedFor) out["X-Forwarded-For"] = forwardedFor;
+    return out;
+  } catch {
+    // Outside a Next.js request context (static generation, Vitest).
+    return {};
+  }
+}
+
 /**
  * Gọi API công khai từ Server Component (ADR-002).
  *
@@ -55,12 +71,14 @@ function buildUrl(path: string, query: ServerGetOptions["query"]): string {
  */
 export async function serverGet<T>(path: string, options: ServerGetOptions = {}): Promise<T> {
   const { query, revalidate, tags } = options;
+  const clientIpHeaders = await forwardedClientHeaders();
 
   const response = await fetch(buildUrl(path, query), {
     signal: AbortSignal.timeout(8000),
     headers: {
       Accept: "application/json",
       "X-Request-Id": crypto.randomUUID(),
+      ...clientIpHeaders,
     },
     ...(revalidate === 0
       ? { cache: "no-store" as const }

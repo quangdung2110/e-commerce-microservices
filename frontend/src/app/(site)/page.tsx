@@ -20,8 +20,8 @@ export default function HomePage() {
 
 async function HomeCollections() {
   const [categories, newest, promotions] = await Promise.allSettled([
-    storefrontServer.categories(), storefrontServer.search({ sort: "newest", size: 100, in_stock: false }),
-    storefrontServer.search({ has_promotion: true, sort: "newest", size: 100, in_stock: false }),
+    storefrontServer.categories(), storefrontServer.search({ sort: "newest", size: 24, in_stock: false }, 30),
+    storefrontServer.search({ has_promotion: true, sort: "newest", size: 24, in_stock: false }, 30),
   ]);
   const sections = [
     { title: "Gợi ý cho bạn", description: "Một vài lựa chọn cho góc công nghệ của bạn.", result: newest, href: "/search?in_stock=false" },

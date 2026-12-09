@@ -23,6 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -53,6 +55,8 @@ public class ProductQueryService {
     }
 
     private final ConcurrentHashMap<String, CachedBuyerDetail> buyerDetailCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CompletableFuture<BuyerDtos.BuyerProductDetail>> buyerInFlight =
+            new ConcurrentHashMap<>();
 
     public void evictBuyerDetailCache() {
         buyerDetailCache.clear();
@@ -90,6 +94,8 @@ public class ProductQueryService {
 
     /**
      * Buyer-read theo slug cho Product Detail BFF (ADR-015, ADR-018, WF-PRODUCT-007).
+     * Uses 5s L1 cache + singleflight coalescing so concurrent requests for a cold slug
+     * share one DB read instead of stampeding PostgreSQL.
      */
     public BuyerDtos.BuyerProductDetail getBuyerDetail(String slug) {
         long now = System.nanoTime();
@@ -97,17 +103,37 @@ public class ProductQueryService {
         if (cached != null && now < cached.expiresAtNanos()) {
             return cached.value();
         }
-        BuyerDtos.BuyerProductDetail loaded = transactionTemplate.execute(status -> {
-            status.setRollbackOnly();
-            return loadBuyerDetail(slug);
-        });
-        if (loaded != null) {
-            if (buyerDetailCache.size() >= MAX_BUYER_CACHE_ENTRIES) {
-                buyerDetailCache.clear();
+        CompletableFuture<BuyerDtos.BuyerProductDetail> mine = new CompletableFuture<>();
+        CompletableFuture<BuyerDtos.BuyerProductDetail> existing = buyerInFlight.putIfAbsent(slug, mine);
+        if (existing != null) {
+            try {
+                return existing.join();
+            } catch (CompletionException e) {
+                if (e.getCause() instanceof RuntimeException re) {
+                    throw re;
+                }
+                throw e;
             }
-            buyerDetailCache.put(slug, new CachedBuyerDetail(loaded, System.nanoTime() + BUYER_DETAIL_TTL_NANOS));
         }
-        return loaded;
+        try {
+            BuyerDtos.BuyerProductDetail loaded = transactionTemplate.execute(status -> {
+                status.setRollbackOnly();
+                return loadBuyerDetail(slug);
+            });
+            if (loaded != null) {
+                if (buyerDetailCache.size() >= MAX_BUYER_CACHE_ENTRIES) {
+                    buyerDetailCache.clear();
+                }
+                buyerDetailCache.put(slug, new CachedBuyerDetail(loaded, System.nanoTime() + BUYER_DETAIL_TTL_NANOS));
+            }
+            mine.complete(loaded);
+            return loaded;
+        } catch (Throwable t) {
+            mine.completeExceptionally(t);
+            throw t;
+        } finally {
+            buyerInFlight.remove(slug, mine);
+        }
     }
 
     private BuyerDtos.BuyerProductDetail loadBuyerDetail(String slug) {
@@ -126,11 +152,10 @@ public class ProductQueryService {
         }
 
         UUID productId = product.getProductId();
-        return buyerAssembler.toBuyerDetail(
-                product,
-                saleableSkus,
-                mediaRepository.findBuyerGallery(productId,
-                        BuyerDetailAssembler.PRODUCT_MEDIA_LIMIT, BuyerDetailAssembler.SKU_MEDIA_LIMIT),
-                mediaRepository.findThumbnailCandidates(productId));
+        // findBuyerGallery already includes the top product-level and per-SKU images ordered by
+        // (sort_order, media_id), eliminating a redundant second window-function scan on product_media.
+        List<ProductMediaEntity> gallery = mediaRepository.findBuyerGallery(productId,
+                BuyerDetailAssembler.PRODUCT_MEDIA_LIMIT, BuyerDetailAssembler.SKU_MEDIA_LIMIT);
+        return buyerAssembler.toBuyerDetail(product, saleableSkus, gallery, gallery);
     }
 }

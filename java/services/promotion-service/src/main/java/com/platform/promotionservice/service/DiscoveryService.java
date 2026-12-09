@@ -145,9 +145,73 @@ public class DiscoveryService {
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), request.userId(), request.userTier());
         TopK ranked = new TopK(request.limit() == null ? OPTIONS_DEFAULT_LIMIT : request.limit(),
                 !Boolean.FALSE.equals(request.includeIneligible()));
-        evaluateWallet(ranked, request.userId(), context, now, normalizeWallet);
-        if (!Boolean.FALSE.equals(request.includePublic())) {
-            addPublic(ranked, request.userId(), context, now);
+        if (normalizeWallet) {
+            evaluateWallet(ranked, request.userId(), context, now, true);
+            if (!Boolean.FALSE.equals(request.includePublic())) {
+                addPublic(ranked, request.userId(), context, now);
+            }
+        } else {
+            // Single DB query for the user's wallet rows: serves both SAVED evaluation and public-exclusion set.
+            List<UserCouponWalletRepository.UserWalletSummary> userWallets =
+                    wallets.findUserWalletSummaries(request.userId());
+            Set<Long> owned = new HashSet<>(userWallets.size() * 2);
+            List<UserCouponWalletRepository.UserWalletSummary> activeSaved = new ArrayList<>();
+            for (UserCouponWalletRepository.UserWalletSummary row : userWallets) {
+                owned.add(row.getPromotionId());
+                if (row.getStatus() == WalletStatus.SAVED
+                        && (row.getExpiredAt() == null || now.isBefore(row.getExpiredAt()))) {
+                    activeSaved.add(row);
+                }
+            }
+            List<Long> allNeededIds = new ArrayList<>();
+            for (UserCouponWalletRepository.UserWalletSummary row : activeSaved) {
+                allNeededIds.add(row.getPromotionId());
+            }
+            List<Long> unownedPublic = List.of();
+            if (!Boolean.FALSE.equals(request.includePublic())) {
+                List<Long> allPublicIds = snapshots.findActivePublicIds(now);
+                unownedPublic = owned.isEmpty()
+                        ? allPublicIds
+                        : allPublicIds.stream().filter(id -> !owned.contains(id)).toList();
+                allNeededIds.addAll(unownedPublic);
+            }
+            if (!allNeededIds.isEmpty()) {
+                Map<Long, PromotionView> views = snapshots.findAll(allNeededIds);
+                List<VoucherEvaluationService.Candidate> candidates = new ArrayList<>(allNeededIds.size());
+                List<VoucherSource> sources = new ArrayList<>(allNeededIds.size());
+                List<Long> walletIds = new ArrayList<>(allNeededIds.size());
+                List<Instant> validUntils = new ArrayList<>(allNeededIds.size());
+                for (UserCouponWalletRepository.UserWalletSummary row : activeSaved) {
+                    PromotionView view = views.get(row.getPromotionId());
+                    if (view != null) {
+                        UserCouponWalletEntity wallet = new UserCouponWalletEntity();
+                        wallet.setId(row.getId());
+                        wallet.setPromotionId(row.getPromotionId());
+                        wallet.setExpiredAt(row.getExpiredAt());
+                        wallet.setStatus(WalletStatus.SAVED);
+                        candidates.add(new VoucherEvaluationService.Candidate(view, wallet));
+                        sources.add(VoucherSource.WALLET);
+                        walletIds.add(row.getId());
+                        validUntils.add(row.getExpiredAt());
+                    }
+                }
+                for (Long pubId : unownedPublic) {
+                    PromotionView view = views.get(pubId);
+                    if (view != null) {
+                        candidates.add(new VoucherEvaluationService.Candidate(view, null));
+                        sources.add(VoucherSource.PUBLIC);
+                        walletIds.add(null);
+                        validUntils.add(view.endTime());
+                    }
+                }
+                List<VoucherEvaluationService.Evaluation> evaluations = evaluator.evaluateAll(candidates, context, now);
+                for (int i = 0; i < candidates.size(); i++) {
+                    VoucherEvaluationService.Evaluation evaluation = evaluations.get(i);
+                    PromotionView view = evaluation.view();
+                    ranked.add(new Ranked(evaluator.toDto(evaluation, sources.get(i), walletIds.get(i)),
+                            view.promotionId(), view, validUntils.get(i)));
+                }
+            }
         }
         List<CheckoutDtos.VoucherOption> items = ranked.sorted().stream()
                 .map(item -> new CheckoutDtos.VoucherOption(item.dto(), display(item)))

@@ -5,10 +5,13 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code promo:{promotion_id}:runtime}: HASH gộp quota/counter hot path và claim-gate
@@ -30,8 +33,14 @@ public class RuntimeStore {
     public static final String F_CLOSES_AT = "closes_at_ms";
 
     public static final long UNLIMITED = -1L;
+    private static final long READ_CACHE_TTL_NANOS = Duration.ofSeconds(1).toNanos();
+    private static final int MAX_READ_CACHE_ENTRIES = 4096;
+
+    private record CachedRuntime(Optional<RuntimeState> state, long expiresAtNanos) {
+    }
 
     private final StringRedisTemplate redis;
+    private final ConcurrentHashMap<Long, CachedRuntime> readCache = new ConcurrentHashMap<>();
 
     public record RuntimeState(long totalRedemptionQuantity, long totalBudgetVnd,
                                long usedQuantity, long usedVnd,
@@ -55,26 +64,47 @@ public class RuntimeStore {
         return decode(values);
     }
 
-    /** Failures propagate so the evaluator can distinguish DEGRADED from a missing runtime hash. */
+    /**
+     * Failures propagate so the evaluator can distinguish DEGRADED from a missing runtime hash.
+     * Uses a 1s L1 micro-cache for read-only advisory budget checks during discovery/options
+     * (authoritative budget enforcement happens inside Redis Lua on Reserve).
+     */
     public Map<Long, RuntimeState> readAll(List<Long> ids) {
         if (ids.isEmpty()) {
             return Map.of();
+        }
+        long now = System.nanoTime();
+        Map<Long, RuntimeState> result = new LinkedHashMap<>();
+        List<Long> misses = new ArrayList<>();
+        for (Long id : ids) {
+            CachedRuntime cached = readCache.get(id);
+            if (cached != null && now < cached.expiresAtNanos()) {
+                cached.state().ifPresent(state -> result.put(id, state));
+            } else {
+                misses.add(id);
+            }
+        }
+        if (misses.isEmpty()) {
+            return result;
         }
         byte[][] fields = List.of(F_TOTAL_QTY, F_TOTAL_VND, F_USED_QTY, F_USED_VND, F_RESERVED_QTY, F_RESERVED_VND,
                         F_CLAIM_ENABLED, F_CLAIM_REVISION, F_OPENS_AT, F_CLOSES_AT).stream()
                 .map(redis.getStringSerializer()::serialize).toArray(byte[][]::new);
         List<Object> values = redis.executePipelined((RedisCallback<Object>) connection -> {
-            for (long id : ids) {
+            for (long id : misses) {
                 connection.hashCommands().hMGet(redis.getStringSerializer().serialize(PromotionRedisKeys.runtime(id)), fields);
             }
             return null;
         });
-        Map<Long, RuntimeState> result = new LinkedHashMap<>();
-        for (int i = 0; i < ids.size(); i++) {
-            if (values.get(i) instanceof List<?> row) {
-                long id = ids.get(i);
-                decode(row).ifPresent(state -> result.put(id, state));
-            }
+        long exp = System.nanoTime() + READ_CACHE_TTL_NANOS;
+        if (readCache.size() >= MAX_READ_CACHE_ENTRIES) {
+            readCache.clear();
+        }
+        for (int i = 0; i < misses.size(); i++) {
+            long id = misses.get(i);
+            Optional<RuntimeState> decoded = values.get(i) instanceof List<?> row ? decode(row) : Optional.empty();
+            readCache.put(id, new CachedRuntime(decoded, exp));
+            decoded.ifPresent(state -> result.put(id, state));
         }
         return result;
     }

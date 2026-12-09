@@ -38,7 +38,7 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:16}
-      minimum-idle: 4
+      minimum-idle: ${DB_POOL_MIN_IDLE:16}
       idle-timeout: 300000
       connection-timeout: 3000
       max-lifetime: 1200000

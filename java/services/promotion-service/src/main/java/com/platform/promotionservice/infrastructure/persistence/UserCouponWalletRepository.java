@@ -71,6 +71,22 @@ public interface UserCouponWalletRepository extends JpaRepository<UserCouponWall
     @Query("select w.promotionId from UserCouponWalletEntity w where w.userId = :userId")
     List<Long> findOwnedPromotionIds(@Param("userId") UUID userId);
 
+    interface UserWalletSummary {
+        Long getId();
+        Long getPromotionId();
+        WalletStatus getStatus();
+        Instant getExpiredAt();
+    }
+
+    /** Single-query wallet snapshot for /voucher-options: returns both SAVED candidates and owned exclusions in 1 DB RTT. */
+    @Query("""
+            select w.id as id, w.promotionId as promotionId, w.status as status, w.expiredAt as expiredAt
+            from UserCouponWalletEntity w
+            where w.userId = :userId
+            order by w.id asc
+            """)
+    List<UserWalletSummary> findUserWalletSummaries(@Param("userId") UUID userId);
+
     @Query("select w from UserCouponWalletEntity w where w.promotionId = :promotionId and w.usedOrderId = :orderId")
     Optional<UserCouponWalletEntity> findUsedByOrder(@Param("promotionId") long promotionId,
                                                      @Param("orderId") long orderId);
