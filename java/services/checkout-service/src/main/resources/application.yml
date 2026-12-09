@@ -49,6 +49,7 @@ checkout:
   submission-poll-control-enabled: ${CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED:false}
   preview:
     early-inventory: ${CHECKOUT_PREVIEW_EARLY_INVENTORY:false}
+    redis-timing: ${CHECKOUT_PREVIEW_REDIS_TIMING:false}
   deadlines:
     preview: 5000ms
     voucher-options: 1500ms

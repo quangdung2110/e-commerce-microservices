@@ -122,6 +122,7 @@ biết.
 | `checkout_cart_lines` (histogram) | — | Số dòng mỗi Preview |
 | `checkout_redis_seconds` (timer) | `operation` | Độ trễ lệnh/script Redis |
 | `checkout_redis_failures_total` | `operation`, `kind` | Lỗi thao tác Redis, gồm `timeout` và `other`. Đối chiếu với Redis SLOWLOG và độ trễ phía client. |
+| `checkout_preview_redis_timing_seconds` | `stage` | Đo chẩn đoán `peek_preview` khi bật cờ. Đọc riêng histogram từ HTTP tới lúc subscribe, từ subscribe tới kết quả hoặc lỗi và hai đoạn phía Lettuce từ write tới phản hồi đầu tiên rồi tới completion. |
 | `resilience4j_circuitbreaker_state` | `name` | Trạng thái circuit từng dependency |
 
 ## Alert
@@ -189,6 +190,7 @@ không commit.
 | `CHECKOUT_PROMOTION_BASE_URL` | none | Có | Ví dụ `http://promotion-service:8085` |
 | `CHECKOUT_ORDER_BASE_URL` | none | Có | Ví dụ `http://order-service:8080` |
 | `CHECKOUT_PREVIEW_EARLY_INVENTORY` | `false` | Không | Thử chạy allocation preview ngay sau Cart, song song với User và Product. Đo p99 Preview, tỷ lệ lỗi và số lời gọi Inventory trên mỗi quote thành công trước khi bật. |
+| `CHECKOUT_PREVIEW_REDIS_TIMING` | `false` | Không | Bật histogram chẩn đoán cho `peek_preview`. Giai đoạn phía Lettuce chỉ đo lệnh EVALSHA có digest trùng script và đã nhận phản hồi. |
 | `CHECKOUT_VOUCHER_OPTIONS_ENABLED` | `false` | Không | Bật khi Promotion có `promotion-voucher-options`; tắt thì endpoint trả `503 VOUCHER_OPTIONS_UNAVAILABLE` và không gọi Promotion |
 | `CHECKOUT_MEDIA_CDN_BASE_URL` | none | Có | URL tuyệt đối, không có `/` cuối; phải bằng `PDP_MEDIA_CDN_BASE_URL`/`CDN_BASE_URL` của Search |
 | `CHECKOUT_MEDIA_PLACEHOLDER_URL` | none | Có | Bằng `PDP_MEDIA_PLACEHOLDER_URL` |

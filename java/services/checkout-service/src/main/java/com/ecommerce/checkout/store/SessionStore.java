@@ -3,9 +3,11 @@ package com.ecommerce.checkout.store;
 import com.ecommerce.checkout.config.CheckoutProperties;
 import com.ecommerce.checkout.crypto.TokenHasher;
 import com.ecommerce.checkout.domain.SessionState;
+import com.ecommerce.checkout.observability.PreviewRedisTiming;
 import com.ecommerce.checkout.observability.Spans;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -51,6 +53,7 @@ public class SessionStore {
     private final CheckoutProperties properties;
     private final MeterRegistry meters;
     private final Spans spans;
+    private final PreviewRedisTiming previewTiming;
 
     private final RedisScript<List> peekPreview = script("peek_preview", List.class);
     private final RedisScript<List> createPreview = script("create_preview", List.class);
@@ -62,12 +65,13 @@ public class SessionStore {
     private final RedisScript<List> finalizeScript = script("finalize", List.class);
 
     public SessionStore(ReactiveStringRedisTemplate redis, TokenHasher hasher, CheckoutProperties properties,
-                        MeterRegistry meters, Spans spans) {
+                        MeterRegistry meters, Spans spans, ObjectProvider<PreviewRedisTiming> previewTiming) {
         this.redis = redis;
         this.hasher = hasher;
         this.properties = properties;
         this.meters = meters;
         this.spans = spans;
+        this.previewTiming = previewTiming.getIfAvailable();
     }
 
     /**
@@ -198,9 +202,10 @@ public class SessionStore {
         List<String> keys = new ArrayList<>();
         keys.add(activeKey(userId));
         hasher.idempotencyRefs(idempotencyKey).forEach(ref -> keys.add(idemKey(userId, ref)));
-        return run("peek_preview", () -> redis.execute(peekPreview, keys,
+        Mono<Peek> read = run("peek_preview", () -> redis.execute(peekPreview, keys,
                 List.of(SESSION_PREFIX, PAYLOAD_PREFIX, fingerprint)).next())
                 .map(SessionStore::peek);
+        return previewTiming == null ? read : previewTiming.measure(read);
     }
 
     private static Peek peek(List<?> result) {
