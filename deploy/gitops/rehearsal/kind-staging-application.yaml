@@ -11,6 +11,11 @@ spec:
       namespace: ecommerce
     - server: https://kubernetes.default.svc
       namespace: edge
+  roles:
+    - name: verifier
+      description: Read the isolated kind staging application and managed resources
+      policies:
+        - p, proj:ecommerce-kind-staging:verifier, applications, get, ecommerce-kind-staging/ecommerce-kind-staging, allow
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
     - group: apps
