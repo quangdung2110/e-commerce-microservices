@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ecommerce-kind-staging
+  namespace: argocd
+spec:
+  sourceRepos:
+    - ssh://git@ssh.github.com:443/quangdung2110/e-commerce-microservices-gitops-rehearsal.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ecommerce
+    - server: https://kubernetes.default.svc
+      namespace: edge
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ecommerce-kind-staging
+  namespace: argocd
+spec:
+  project: ecommerce-kind-staging
+  source:
+    repoURL: ssh://git@ssh.github.com:443/quangdung2110/e-commerce-microservices-gitops-rehearsal.git
+    targetRevision: main
+    path: rehearsal/kind-staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ecommerce
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
