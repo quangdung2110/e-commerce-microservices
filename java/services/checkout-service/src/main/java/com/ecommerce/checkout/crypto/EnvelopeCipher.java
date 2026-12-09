@@ -8,7 +8,6 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
@@ -29,7 +28,6 @@ public class EnvelopeCipher {
     private static final int DEK_BYTES = 32;
 
     private final KeyRing keys;
-    private final SecureRandom random = SecureIds.random();
     private final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
     private final Base64.Decoder decoder = Base64.getUrlDecoder();
 
@@ -49,7 +47,7 @@ public class EnvelopeCipher {
     public String encrypt(String purpose, byte[] plaintext) {
         try {
             byte[] dek = new byte[DEK_BYTES];
-            random.nextBytes(dek);
+            SecureIds.random().nextBytes(dek);
             String version = keys.activeVersion();
             byte[] wrapped = seal(keys.key(version), dek, ("dek:" + purpose).getBytes(StandardCharsets.UTF_8));
             byte[] sealed = seal(dek, plaintext, ("val:" + purpose).getBytes(StandardCharsets.UTF_8));
@@ -80,7 +78,7 @@ public class EnvelopeCipher {
 
     private byte[] seal(byte[] key, byte[] plaintext, byte[] aad) throws GeneralSecurityException {
         byte[] iv = new byte[IV_BYTES];
-        random.nextBytes(iv);
+        SecureIds.random().nextBytes(iv);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, iv));
         cipher.updateAAD(aad);

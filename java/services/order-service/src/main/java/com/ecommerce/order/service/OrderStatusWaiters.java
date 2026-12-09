@@ -68,7 +68,7 @@ public class OrderStatusWaiters {
         this.capacity = new Semaphore(config.maxWaiters());
         this.responses = new ThreadPoolExecutor(config.responseThreads(), config.responseThreads(), 0, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(config.maxWaiters() + 1),
-                Thread.ofPlatform().daemon().name("order-status-response-", 0).factory());
+                Thread.ofVirtual().name("order-status-response-", 0).factory());
         this.timers = new ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().daemon().name("order-status-timer-", 0).factory());
         this.timers.setRemoveOnCancelPolicy(true);

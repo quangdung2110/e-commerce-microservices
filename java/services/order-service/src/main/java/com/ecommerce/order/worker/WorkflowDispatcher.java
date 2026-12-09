@@ -35,6 +35,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Delivers durable workflow starts and messages to Temporal after commit (ADR-015).
@@ -61,7 +62,8 @@ public class WorkflowDispatcher implements SmartLifecycle {
     private final MeterRegistry meters;
     private volatile boolean running;
     private Thread thread;
-    private final Object lifecycle = new Object();
+    private final ReentrantLock lifecycle = new ReentrantLock();
+    private final ReentrantLock dispatchLock = new ReentrantLock();
     private volatile ThreadPoolExecutor executor;
     /** Bounded by the message window; survives an idle pass, so later claims cannot bypass a local retry head. */
     private final Map<String, Long> retryLanes = new HashMap<>();
@@ -84,12 +86,17 @@ public class WorkflowDispatcher implements SmartLifecycle {
     }
 
     /** Drains currently available work with bounded rolling claims; returns total rows claimed. Public for tests. */
-    public synchronized int dispatchOnce() {
-        WorkflowGateway target = gateway.getIfAvailable();
-        if (target == null) {
-            return 0;
+    public int dispatchOnce() {
+        dispatchLock.lock();
+        try {
+            WorkflowGateway target = gateway.getIfAvailable();
+            if (target == null) {
+                return 0;
+            }
+            return new Pass(target).run();
+        } finally {
+            dispatchLock.unlock();
         }
-        return new Pass(target).run();
     }
 
     private record Claim(List<DispatchRow> starts, List<MessageRow> messages) { }
@@ -400,7 +407,8 @@ public class WorkflowDispatcher implements SmartLifecycle {
     }
 
     private ThreadPoolExecutor executor() {
-        synchronized (lifecycle) {
+        lifecycle.lock();
+        try {
             if (executor == null) {
                 AtomicInteger sequence = new AtomicInteger();
                 executor = new ThreadPoolExecutor(config.dispatchThreads(), config.dispatchThreads(),
@@ -411,6 +419,8 @@ public class WorkflowDispatcher implements SmartLifecycle {
                 }, new ThreadPoolExecutor.AbortPolicy());
             }
             return executor;
+        } finally {
+            lifecycle.unlock();
         }
     }
 
@@ -425,7 +435,8 @@ public class WorkflowDispatcher implements SmartLifecycle {
 
     @Override
     public void start() {
-        synchronized (lifecycle) {
+        lifecycle.lock();
+        try {
             if (!config.enabled() || running) return;
             if (executor != null && executor.isShutdown()) {
                 if (!executor.isTerminated()) throw new IllegalStateException("Previous dispatcher RPCs still stopping");
@@ -436,6 +447,8 @@ public class WorkflowDispatcher implements SmartLifecycle {
             thread = new Thread(this::loop, "order-workflow-dispatcher");
             thread.setDaemon(true);
             thread.start();
+        } finally {
+            lifecycle.unlock();
         }
     }
 
@@ -465,12 +478,15 @@ public class WorkflowDispatcher implements SmartLifecycle {
     public void stop() {
         Thread coordinator;
         ThreadPoolExecutor pool;
-        synchronized (lifecycle) {
+        lifecycle.lock();
+        try {
             running = false;
             coordinator = thread;
             pool = executor;
             if (coordinator != null) coordinator.interrupt();
             if (pool != null) pool.shutdownNow();
+        } finally {
+            lifecycle.unlock();
         }
         try {
             if (coordinator != null && coordinator != Thread.currentThread()) coordinator.join(5000);

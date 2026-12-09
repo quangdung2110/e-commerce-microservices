@@ -71,6 +71,10 @@ spec:
             - "yes"
             - --appendfsync
             - everysec
+            - --no-appendfsync-on-rewrite
+            - "yes"
+            - --lazyfree-lazy-expire
+            - "yes"
             - --save
             - ""
             - --io-threads

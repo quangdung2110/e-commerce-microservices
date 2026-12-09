@@ -461,6 +461,8 @@ services:
         --maxmemory-policy allkeys-lru
         --appendonly yes
         --appendfsync everysec
+        --no-appendfsync-on-rewrite yes
+        --lazyfree-lazy-expire yes
         --save ""
         --requirepass "$$REDIS_PASSWORD"
     environment:
@@ -1558,6 +1560,8 @@ services:
       --maxmemory-policy noeviction
       --appendonly yes
       --appendfsync everysec
+      --no-appendfsync-on-rewrite yes
+      --lazyfree-lazy-expire yes
       --save ""
       --io-threads 2
       --io-threads-do-reads yes

@@ -62,11 +62,11 @@ public class VoucherOptionsService {
             // Disabled until Promotion ships the operation: do not call it (operations.md, Cau hinh).
             return Mono.error(failures.unavailable(ProblemCode.VOUCHER_OPTIONS_UNAVAILABLE));
         }
-        return spans.in("checkout.voucher_options", store.findControl(token).flatMap(found -> {
-            if (found.isEmpty() || !found.get().userId().equals(userId)) {
+        return spans.in("checkout.voucher_options", store.findControlWithSnapshot(token).flatMap(found -> {
+            if (found.isEmpty() || !found.get().control().userId().equals(userId)) {
                 return alreadySubmittedOrMissing(userId, token);
             }
-            SessionStore.Control control = found.get();
+            SessionStore.Control control = found.get().control();
             switch (control.state()) {
                 case SUPERSEDED:
                     return Mono.<PublicDtos.VoucherOptions>error(new ApiException(ProblemCode.CHECKOUT_SUPERSEDED,
@@ -76,7 +76,7 @@ public class VoucherOptionsService {
                         return Mono.<PublicDtos.VoucherOptions>error(new ApiException(ProblemCode.CHECKOUT_EXPIRED,
                                 "The quotation expired; start a new preview"));
                     }
-                    return options(control, userId, token, context);
+                    return options(found.get().snapshotCipher(), userId, token, context);
                 default:
                     return Mono.<PublicDtos.VoucherOptions>error(alreadySubmitted(token));
             }
@@ -94,23 +94,22 @@ public class VoucherOptionsService {
         });
     }
 
-    private Mono<PublicDtos.VoucherOptions> options(SessionStore.Control control, String userId, String token,
+    private Mono<PublicDtos.VoucherOptions> options(String snapshotCipher, String userId, String token,
                                                     RequestContext context) {
-        return store.readSnapshotCipher(control.ref())
-                .switchIfEmpty(Mono.error(new ApiException(ProblemCode.CHECKOUT_NOT_FOUND,
-                        "No checkout with this token exists for the current user")))
-                .flatMap(cipher -> {
-                    Snapshot snapshot = codec.decryptSnapshot(cipher);
-                    return guard.call(Dependency.PROMOTION_OPTIONS, context.deadline(),
-                                    () -> promotions.options(userId, snapshot.totalAmount(),
-                                            PreviewService.contextItems(snapshot.items()), context))
-                            .flatMap(result -> {
-                                if (!result.isUsable()) {
-                                    return Mono.<PublicDtos.VoucherOptions>error(
-                                            failures.unavailable(ProblemCode.VOUCHER_OPTIONS_UNAVAILABLE, result));
-                                }
-                                return Mono.just(toView(token, snapshot, result.value()));
-                            });
+        if (snapshotCipher == null || snapshotCipher.isEmpty()) {
+            return Mono.error(new ApiException(ProblemCode.CHECKOUT_NOT_FOUND,
+                    "No checkout with this token exists for the current user"));
+        }
+        Snapshot snapshot = codec.decryptSnapshot(snapshotCipher);
+        return guard.call(Dependency.PROMOTION_OPTIONS, context.deadline(),
+                        () -> promotions.options(userId, snapshot.totalAmount(),
+                                PreviewService.contextItems(snapshot.items()), context))
+                .flatMap(result -> {
+                    if (!result.isUsable()) {
+                        return Mono.<PublicDtos.VoucherOptions>error(
+                                failures.unavailable(ProblemCode.VOUCHER_OPTIONS_UNAVAILABLE, result));
+                    }
+                    return Mono.just(toView(token, snapshot, result.value()));
                 });
     }
 

@@ -8,13 +8,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
@@ -32,10 +35,14 @@ public class HttpRemote {
     /** Below this a call is not started: there is no time for a connect and a response. */
     static final Duration FLOOR = Duration.ofMillis(200);
 
+    /** Per-call effective read timeout override so one pooled HttpClient and one RestClient serve every deadline. */
+    private static final ThreadLocal<Duration> EFFECTIVE_READ_TIMEOUT = new ThreadLocal<>();
+
     private final String baseUrl;
     private final Duration connectTimeout;
     private final Duration readTimeout;
     private final io.micrometer.observation.ObservationRegistry observations;
+    private final HttpClient httpClient;
     private final RestClient client;
     private final ObjectMapper mapper;
     private final String serviceName;
@@ -68,17 +75,30 @@ public class HttpRemote {
         this.baseUrl = baseUrl;
         this.connectTimeout = connectTimeout;
         this.readTimeout = readTimeout;
-        this.client = clientWith(readTimeout);
+        this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .executor(Executors.newVirtualThreadPerTaskExecutor())
+                .build();
+        this.client = buildSharedClient();
         this.mapper = mapper;
         this.serviceName = serviceName;
         this.meters = meters;
         this.permits = new Semaphore(Math.max(1, maxConcurrent));
     }
 
-    private RestClient clientWith(Duration read) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) connectTimeout.toMillis());
-        factory.setReadTimeout((int) read.toMillis());
+    private RestClient buildSharedClient() {
+        JdkClientHttpRequestFactory defaultFactory = new JdkClientHttpRequestFactory(httpClient);
+        defaultFactory.setReadTimeout(readTimeout);
+        ClientHttpRequestFactory perCallTimeoutFactory = (uri, httpMethod) -> {
+            Duration override = EFFECTIVE_READ_TIMEOUT.get();
+            if (override == null || override.equals(readTimeout)) {
+                return defaultFactory.createRequest(uri, httpMethod);
+            }
+            JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+            factory.setReadTimeout(override);
+            return factory.createRequest(uri, httpMethod);
+        };
         return RestClient.builder().observationRegistry(observations)
                 .observationConvention(new org.springframework.http.client.observation.DefaultClientRequestObservationConvention() {
                     @Override
@@ -88,7 +108,7 @@ public class HttpRemote {
                         return super.getLowCardinalityKeyValues(context).and("uri", "/" + dependency);
                     }
                 })
-                .baseUrl(baseUrl).requestFactory(factory).build();
+                .baseUrl(baseUrl).requestFactory(perCallTimeoutFactory).build();
     }
 
     public RemoteResult post(String path, Map<String, String> headers, JsonNode body) {
@@ -140,8 +160,9 @@ public class HttpRemote {
             log.warn("{} {} not sent: the caller's deadline leaves {} ms", method, path, effective.toMillis());
             return RemoteResult.unknown("DEADLINE_EXHAUSTED");
         }
+        EFFECTIVE_READ_TIMEOUT.set(effective);
         try {
-            RestClient.RequestBodySpec spec = (effective.equals(readTimeout) ? client : clientWith(effective))
+            RestClient.RequestBodySpec spec = client
                     .method(method).uri(path)
                     .header("X-Service-Identity", serviceName)
                     .header(RequestCorrelation.TIMEOUT_HEADER, Long.toString(effective.toMillis()))
@@ -178,6 +199,8 @@ public class HttpRemote {
         } catch (Exception e) {
             log.warn("{} {} transport failure: {}", method, path, e.toString());
             return RemoteResult.unknown("TRANSPORT_" + e.getClass().getSimpleName());
+        } finally {
+            EFFECTIVE_READ_TIMEOUT.remove();
         }
     }
 

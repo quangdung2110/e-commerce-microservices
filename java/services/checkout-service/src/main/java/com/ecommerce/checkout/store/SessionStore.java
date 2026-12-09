@@ -47,6 +47,9 @@ public class SessionStore {
     private static final List<String> CONTROL_FIELDS = List.of("user_id", "state", "expires_at", "claimed_at",
             "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at", "key_version",
             "order_probe_at");
+    private static final List<String> CONTROL_AND_SNAPSHOT_FIELDS = List.of("user_id", "state", "expires_at",
+            "claimed_at", "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at",
+            "key_version", "order_probe_at", "snapshot");
 
     private final ReactiveStringRedisTemplate redis;
     private final TokenHasher hasher;
@@ -131,6 +134,10 @@ public class SessionStore {
         public long attemptStartMs() {
             return attemptStartedAtMs != null ? attemptStartedAtMs : claimedAtMs != null ? claimedAtMs : 0L;
         }
+    }
+
+    /** Control fields and optional encrypted snapshot read together in a single Redis HMGET. */
+    public record ControlWithSnapshot(Control control, String snapshotCipher) {
     }
 
     /** Outcome of a claim script. {@code Held} carries the existing state when nothing was claimed. */
@@ -257,6 +264,22 @@ public class SessionStore {
                                 new ArrayList<Object>(CONTROL_FIELDS)))
                         .filter(values -> values.get(1) != null)
                         .map(values -> control(ref, values)))
+                .next()
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty());
+    }
+
+    /**
+     * Reads control fields and the encrypted snapshot together in a single {@code HMGET} round trip,
+     * eliminating the sequential {@code hmget} + {@code hget_snapshot} Redis hop on voucher-options and submit.
+     */
+    public Mono<Optional<ControlWithSnapshot>> findControlWithSnapshot(String token) {
+        return Flux.fromIterable(hasher.tokenRefs(token))
+                .concatMap(ref -> run("hmget_control_snapshot", () -> redis.opsForHash().multiGet(sessionKey(ref),
+                                new ArrayList<Object>(CONTROL_AND_SNAPSHOT_FIELDS)))
+                        .filter(values -> values.get(1) != null)
+                        .map(values -> new ControlWithSnapshot(control(ref, values),
+                                emptyToNull((String) values.get(10)))))
                 .next()
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty());

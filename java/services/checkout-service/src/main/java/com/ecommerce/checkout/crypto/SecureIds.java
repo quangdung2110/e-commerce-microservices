@@ -12,9 +12,20 @@ import java.util.UUID;
  */
 public final class SecureIds {
 
-    private static final SecureRandom RANDOM = create();
+    // Striped pool of startup-seeded DRBG instances: eliminates global synchronized lock contention
+    // across Netty event-loop threads while remaining 100% BlockHound-safe (no lazy /dev/urandom read).
+    private static final int STRIPES = 16;
+    private static final SecureRandom[] POOL = createPool();
 
     private SecureIds() {
+    }
+
+    private static SecureRandom[] createPool() {
+        SecureRandom[] pool = new SecureRandom[STRIPES];
+        for (int i = 0; i < STRIPES; i++) {
+            pool[i] = create();
+        }
+        return pool;
     }
 
     private static SecureRandom create() {
@@ -27,15 +38,15 @@ public final class SecureIds {
         }
     }
 
-    /** The shared generator, for IVs and data keys. */
+    /** A thread-striped DRBG generator, for IVs and data keys without cross-thread lock contention. */
     public static SecureRandom random() {
-        return RANDOM;
+        return POOL[(int) (Thread.currentThread().threadId() & (STRIPES - 1))];
     }
 
     /** A random (version 4) UUID in lowercase canonical form. */
     public static String uuid() {
         byte[] bytes = new byte[16];
-        RANDOM.nextBytes(bytes);
+        random().nextBytes(bytes);
         bytes[6] = (byte) ((bytes[6] & 0x0f) | 0x40);
         bytes[8] = (byte) ((bytes[8] & 0x3f) | 0x80);
         long most = 0;

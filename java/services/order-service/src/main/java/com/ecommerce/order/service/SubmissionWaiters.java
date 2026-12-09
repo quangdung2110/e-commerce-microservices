@@ -66,7 +66,7 @@ public class SubmissionWaiters {
         // At most one check/response task per waiter, plus one shared recovery sweep.
         responses = new ThreadPoolExecutor(config.responseThreads(), config.responseThreads(), 0, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(config.maxWaiters() + 1),
-                Thread.ofPlatform().daemon().name("order-submission-response-", 0).factory());
+                Thread.ofVirtual().name("order-submission-response-", 0).factory());
         timers = new ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().daemon().name("order-submission-timer-", 0).factory());
         timers.setRemoveOnCancelPolicy(true);

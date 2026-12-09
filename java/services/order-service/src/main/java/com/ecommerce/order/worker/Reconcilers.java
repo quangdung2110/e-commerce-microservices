@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Durable convergence owners (INV-ORD-030): replay parked identity bindings, re-dispatch
@@ -32,6 +33,8 @@ public class Reconcilers {
 
     private static final Logger log = LoggerFactory.getLogger(Reconcilers.class);
 
+    private static final long GAUGE_CACHE_TTL_NANOS = Duration.ofSeconds(15).toNanos();
+
     private final InboxStore inbox;
     private final RefundStore refunds;
     private final OutboxStore outbox;
@@ -41,6 +44,12 @@ public class Reconcilers {
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final OrderProperties properties;
+    private final WorkflowOutboxStore workflowOutbox;
+    private final OrderStore orders;
+    private final AtomicLong cachedPendingMessages = new AtomicLong();
+    private final AtomicLong pendingRefreshedAt = new AtomicLong();
+    private final AtomicLong cachedOverdueLines = new AtomicLong();
+    private final AtomicLong overdueRefreshedAt = new AtomicLong();
 
     public Reconcilers(InboxStore inbox, RefundStore refunds, OutboxStore outbox, InboxReplayer replayer,
                        OrderConvergence convergence, WorkflowEnqueuer enqueuer, NamedParameterJdbcTemplate jdbc,
@@ -55,12 +64,40 @@ public class Reconcilers {
         this.jdbc = jdbc;
         this.tx = tx;
         this.properties = properties;
-        Gauge.builder("order.workflow_message.pending", workflowOutbox, WorkflowOutboxStore::pendingMessages)
+        this.workflowOutbox = workflowOutbox;
+        this.orders = orders;
+        Gauge.builder("order.workflow_message.pending", this, Reconcilers::pendingMessagesCached)
                 .register(meters);
-        Gauge.builder("order.fulfillment.delivery_confirmation_overdue", orders,
-                        o -> o.countDispatchedUnconfirmed(properties.fulfillment().deliveryConfirmationOverdue()))
+        Gauge.builder("order.fulfillment.delivery_confirmation_overdue", this, Reconcilers::overdueLinesCached)
                 .description("Lines dispatched longer ago than order.fulfillment.delivery-confirmation-overdue without an Admin delivery confirmation")
                 .register(meters);
+    }
+
+    private long pendingMessagesCached() {
+        long now = System.nanoTime();
+        long prev = pendingRefreshedAt.get();
+        if (prev == 0 || (properties.workers().enabled() && now - prev >= GAUGE_CACHE_TTL_NANOS)) {
+            if (pendingRefreshedAt.compareAndSet(prev, now)) {
+                cachedPendingMessages.set(workflowOutbox.pendingMessages());
+            }
+        }
+        return cachedPendingMessages.get();
+    }
+
+    private long overdueLinesCached() {
+        if (!properties.workers().enabled()) {
+            // Tests disable background workers and assert immediate post-UPDATE visibility.
+            return orders.countDispatchedUnconfirmed(properties.fulfillment().deliveryConfirmationOverdue());
+        }
+        long now = System.nanoTime();
+        long prev = overdueRefreshedAt.get();
+        if (prev == 0 || now - prev >= GAUGE_CACHE_TTL_NANOS) {
+            if (overdueRefreshedAt.compareAndSet(prev, now)) {
+                cachedOverdueLines.set(orders.countDispatchedUnconfirmed(
+                        properties.fulfillment().deliveryConfirmationOverdue()));
+            }
+        }
+        return cachedOverdueLines.get();
     }
 
     @Scheduled(fixedDelayString = "${order.workers.reconcile-interval}", initialDelayString = "PT10S")
@@ -94,6 +131,12 @@ public class Reconcilers {
         for (Long orderId : deliverable) {
             tx.executeWithoutResult(s -> convergence.tryComplete(orderId));
         }
+        long now = System.nanoTime();
+        cachedPendingMessages.set(workflowOutbox.pendingMessages());
+        pendingRefreshedAt.set(now);
+        cachedOverdueLines.set(orders.countDispatchedUnconfirmed(
+                properties.fulfillment().deliveryConfirmationOverdue()));
+        overdueRefreshedAt.set(now);
     }
 
     @Scheduled(cron = "${order.outbox.trim-cron}")

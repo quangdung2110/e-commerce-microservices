@@ -33,7 +33,7 @@ public class PromotionClient {
     public PromotionClient(WebClient.Builder builder, CheckoutProperties properties, ObjectMapper objectMapper,
                         ClientTransports transports) {
         this.webClient = UpstreamHttp.build(builder, transports, "promotion", properties.endpoints().promotionBaseUrl(),
-                Math.max(properties.bulkheads().promotionCalculation(), properties.bulkheads().promotionOptions()));
+                properties.bulkheads().promotionCalculation() + properties.bulkheads().promotionOptions());
         this.objectMapper = objectMapper;
         if (properties.voucherOptionsEnabled()) {
             transports.registerReadProbe(this::warmupOptions);

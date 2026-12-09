@@ -70,3 +70,8 @@ func (b *Builder) WorkerLock(name string) string {
 func (b *Builder) JwksChannel() string {
 	return fmt.Sprintf("%s:jwks:update", b.statePrefix)
 }
+
+// RevocationChannel is the Redis Pub/Sub channel carrying revocation invalidation signals.
+func (b *Builder) RevocationChannel() string {
+	return fmt.Sprintf("%s:update", b.revocationPrefix)
+}
