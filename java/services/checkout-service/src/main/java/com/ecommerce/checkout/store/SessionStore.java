@@ -376,10 +376,13 @@ public class SessionStore {
     /** {@code true} when Redis answers and every Lua script is loaded (readiness, operations.md). */
     public Mono<Boolean> ready() {
         List<String> shas = allScripts().stream().map(RedisScript::getSha1).toList();
+        Duration probeTimeout = properties.redisTimeout().compareTo(Duration.ofSeconds(1)) < 0
+                ? Duration.ofSeconds(1)
+                : properties.redisTimeout();
         return redis.execute(connection -> connection.ping()
                         .thenMany(connection.scriptingCommands().scriptExists(shas)))
                 .all(Boolean::booleanValue)
-                .timeout(properties.redisTimeout())
+                .timeout(probeTimeout)
                 .onErrorReturn(false);
     }
 

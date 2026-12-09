@@ -12,7 +12,9 @@ x-java-observability: &java-observability
 # Cold starts run Flyway and initialize several JVMs concurrently.
 x-java-startup-period: &java-startup-period 240s
 x-local-java-resources: &local-java-resources
-  cpus: ${LOCAL_JAVA_CPUS:-2.0}
+  # Keep CFS quota (4.0) well above JVM -XX:ActiveProcessorCount=2 so GC/JIT/Netty bursts never
+  # trigger 100-200ms Linux CFS hard-throttle freezes under load while thread pools stay lean.
+  cpus: ${LOCAL_JAVA_CPUS:-4.0}
   mem_limit: ${LOCAL_JAVA_MEM:-1024m}
 
 x-go-observability: &go-observability
@@ -1663,7 +1665,7 @@ services:
       - "traefik.http.services.checkout-service.loadbalancer.server.port=8080"
       - "traefik.http.services.checkout-service.loadbalancer.server.scheme=http"
       - "traefik.http.services.checkout-service.loadbalancer.healthcheck.path=/health/ready"
-      - "traefik.http.services.checkout-service.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.checkout-service.loadbalancer.healthcheck.interval=30s"
       - "traefik.http.services.checkout-service.loadbalancer.healthcheck.timeout=5s"
       - "traefik.http.services.checkout-service.loadbalancer.serverstransport=business-api@file"
 
