@@ -12,8 +12,8 @@ x-java-observability: &java-observability
 # Cold starts run Flyway and initialize several JVMs concurrently.
 x-java-startup-period: &java-startup-period 240s
 x-local-java-resources: &local-java-resources
-  # Keep CFS quota (4.0) well above JVM -XX:ActiveProcessorCount=2 so GC/JIT/Netty bursts never
-  # trigger 100-200ms Linux CFS hard-throttle freezes under load while thread pools stay lean.
+  # Generational ZGC removes 200ms STW pause cliffs; no ActiveProcessorCount pinning so Netty
+  # and bounded Tomcat thread pools scale cleanly with container CPU quota.
   cpus: ${LOCAL_JAVA_CPUS:-4.0}
   mem_limit: ${LOCAL_JAVA_MEM:-1024m}
 
@@ -670,7 +670,7 @@ services:
       REVIEW_S3_ACCESS_KEY: review-service
       REVIEW_S3_SECRET_KEY: *review-s3-secret
 
-      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8087:8080"
     healthcheck:
@@ -746,7 +746,7 @@ services:
       # Ký cursor export nội bộ; môi trường thật lấy từ secret manager.
       EXPORT_CURSOR_SECRET: dev-export-cursor-secret
 
-      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8082:8081"
       - "127.0.0.1:9091:9091"
@@ -810,6 +810,7 @@ services:
       PDP_MEDIA_CDN_BASE_URL: http://localhost:8088/media
       PDP_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       PDP_MEDIA_REQUIRE_HTTPS: "false"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8093:8080"
     healthcheck:
@@ -880,7 +881,7 @@ services:
       # Validate Product dong bo khi tao/sua markdown rule.
       PRODUCT_BASE_URL: http://product-service:8081
 
-      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8085:8085"
     healthcheck:
@@ -954,7 +955,7 @@ services:
       KAFKA_BROKERS: kafka:9092
       KAFKA_SASL_USERNAME: inventory-service
       KAFKA_SASL_PASSWORD: *kafka-pw-inventory
-      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8094:8080"
     healthcheck:
@@ -1072,7 +1073,7 @@ services:
       PROMOTION_BASE_URL: http://promotion-service:8085
       PAYMENT_BASE_URL: http://payment-service:8080
       ORDER_FRONTEND_BASE_URL: http://localhost:3000
-      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8095:8080"
     healthcheck:
@@ -1627,6 +1628,7 @@ services:
       CHECKOUT_MEDIA_CDN_BASE_URL: http://localhost:8088/media
       CHECKOUT_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       CHECKOUT_MEDIA_REQUIRE_HTTPS: "false"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8096:8080"
     healthcheck:

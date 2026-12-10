@@ -89,7 +89,7 @@ spec:
         - name: REVIEW_S3_SECRET_KEY
           value: review-service-local-dev
         - name: JAVA_OPTS
-          value: -Xms256m -Xmx640m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
         ports:
         - name: http
           containerPort: 8080

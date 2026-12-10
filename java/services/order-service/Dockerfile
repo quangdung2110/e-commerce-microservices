@@ -26,7 +26,7 @@ COPY --from=builder /app/target/order-service-1.0.0-SNAPSHOT.jar app.jar
 
 USER appuser
 
-ENV JAVA_OPTS="-Xms256m -Xmx768m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_OPTS="-Xms256m -Xmx768m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
 ENV SERVER_PORT=8080
 
 EXPOSE 8080

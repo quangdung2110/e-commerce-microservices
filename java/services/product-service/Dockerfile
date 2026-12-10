@@ -28,9 +28,8 @@ COPY --from=builder /app/target/product-service-1.0.0-SNAPSHOT.jar app.jar
 USER appuser
 
 ENV JAVA_OPTS="-Xms256m -Xmx768m \
-    -XX:+UseG1GC \
-    -XX:MaxGCPauseMillis=200 \
-    -XX:ActiveProcessorCount=2 \
+    -XX:+UseZGC \
+    -XX:+ZGenerational \
     -XX:+ExitOnOutOfMemoryError \
     -Djava.security.egd=file:/dev/./urandom \
     -Dsun.net.inetaddr.ttl=60"

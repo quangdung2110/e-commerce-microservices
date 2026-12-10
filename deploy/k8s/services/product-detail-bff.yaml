@@ -70,6 +70,8 @@ spec:
           value: http://localhost:8088/media/placeholder/product.svg
         - name: PDP_MEDIA_REQUIRE_HTTPS
           value: 'false'
+        - name: JAVA_OPTS
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
         ports:
         - name: http
           containerPort: 8080
