@@ -7,7 +7,7 @@ RUN mvn -q -B -DskipTests package
 
 FROM eclipse-temurin:21-jre
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl libc6 libc-bin libc-gconv-modules-extra locales \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home payment
 WORKDIR /app
