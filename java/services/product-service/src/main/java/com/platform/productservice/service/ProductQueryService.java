@@ -7,8 +7,10 @@ import com.platform.productservice.domain.entity.ProductMediaEntity;
 import com.platform.productservice.domain.entity.SkuEntity;
 import com.platform.productservice.domain.enums.ProductStatus;
 import com.platform.productservice.domain.enums.SkuStatus;
+import com.platform.productservice.infrastructure.cache.ProductCacheStore;
 import com.platform.productservice.infrastructure.persistence.ProductMediaRepository;
 import com.platform.productservice.infrastructure.persistence.ProductRepository;
+import com.platform.productservice.infrastructure.persistence.ReadDeadlineSupport;
 import com.platform.productservice.infrastructure.persistence.SkuRepository;
 import com.platform.productservice.service.support.BuyerDetailAssembler;
 import com.platform.productservice.service.support.CatalogAssembler;
@@ -40,9 +42,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class ProductQueryService {
 
-    private static final long BUYER_DETAIL_TTL_NANOS = Duration.ofSeconds(5).toNanos();
-    private static final int MAX_BUYER_CACHE_ENTRIES = 2048;
-
     private final ProductRepository productRepository;
     private final SkuRepository skuRepository;
     private final ProductMediaRepository mediaRepository;
@@ -50,16 +49,11 @@ public class ProductQueryService {
     private final BuyerDetailAssembler buyerAssembler;
     private final CursorCodec cursorCodec;
     private final TransactionTemplate transactionTemplate;
-
-    private record CachedBuyerDetail(BuyerDtos.BuyerProductDetail value, long expiresAtNanos) {
-    }
-
-    private final ConcurrentHashMap<String, CachedBuyerDetail> buyerDetailCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, CompletableFuture<BuyerDtos.BuyerProductDetail>> buyerInFlight =
-            new ConcurrentHashMap<>();
+    private final ProductCacheStore cacheStore;
+    private final ReadDeadlineSupport readDeadlineSupport;
 
     public void evictBuyerDetailCache() {
-        buyerDetailCache.clear();
+        cacheStore.evictAllLocal();
     }
 
     @Transactional(readOnly = true)
@@ -94,46 +88,15 @@ public class ProductQueryService {
 
     /**
      * Buyer-read theo slug cho Product Detail BFF (ADR-015, ADR-018, WF-PRODUCT-007).
-     * Uses 5s L1 cache + singleflight coalescing so concurrent requests for a cold slug
-     * share one DB read instead of stampeding PostgreSQL.
+     * Uses two-tier L1 (30s > BFF 10s) + optional Redis L2 (120s) + singleflight coalescing
+     * outside {@code @Transactional} so cache hits never acquire a JDBC connection.
      */
     public BuyerDtos.BuyerProductDetail getBuyerDetail(String slug) {
-        long now = System.nanoTime();
-        CachedBuyerDetail cached = buyerDetailCache.get(slug);
-        if (cached != null && now < cached.expiresAtNanos()) {
-            return cached.value();
-        }
-        CompletableFuture<BuyerDtos.BuyerProductDetail> mine = new CompletableFuture<>();
-        CompletableFuture<BuyerDtos.BuyerProductDetail> existing = buyerInFlight.putIfAbsent(slug, mine);
-        if (existing != null) {
-            try {
-                return existing.join();
-            } catch (CompletionException e) {
-                if (e.getCause() instanceof RuntimeException re) {
-                    throw re;
-                }
-                throw e;
-            }
-        }
-        try {
-            BuyerDtos.BuyerProductDetail loaded = transactionTemplate.execute(status -> {
-                status.setRollbackOnly();
-                return loadBuyerDetail(slug);
-            });
-            if (loaded != null) {
-                if (buyerDetailCache.size() >= MAX_BUYER_CACHE_ENTRIES) {
-                    buyerDetailCache.clear();
-                }
-                buyerDetailCache.put(slug, new CachedBuyerDetail(loaded, System.nanoTime() + BUYER_DETAIL_TTL_NANOS));
-            }
-            mine.complete(loaded);
-            return loaded;
-        } catch (Throwable t) {
-            mine.completeExceptionally(t);
-            throw t;
-        } finally {
-            buyerInFlight.remove(slug, mine);
-        }
+        return cacheStore.getOrLoadBuyerDetail(slug, () -> transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            readDeadlineSupport.applyHttpCallerDeadline();
+            return loadBuyerDetail(slug);
+        }));
     }
 
     private BuyerDtos.BuyerProductDetail loadBuyerDetail(String slug) {

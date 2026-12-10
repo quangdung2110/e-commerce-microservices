@@ -24,18 +24,21 @@ class VariantNameResolverTest {
         var size = attribute("size", "Dung lượng", AttributeValueType.NUMBER);
         var option = new AttributeOptionEntity();
         option.setAttributeId(color.getAttributeId()); option.setCode("black"); option.setLabel("Đen");
-        when(attributes.findByCodeIn(any())).thenReturn(List.of(color, warranty, size));
+        when(attributes.findAll()).thenReturn(List.of(color, warranty, size));
         when(options.findByAttributeIdInOrderBySortOrderAscCodeAsc(any())).thenReturn(List.of(option));
         var a = sku(Map.of("warranty", true, "size", 128, "color", "black", "unmapped", "hidden"));
         var b = sku(Map.of("color", "legacy", "warranty", false));
 
-        var names = new VariantNameResolver(attributes, options).resolve(List.of(a, b));
+        var resolver = new VariantNameResolver(attributes, options);
+        var names = resolver.resolve(List.of(a, b));
 
         assertThat(names.get(a.getSkuId())).isEqualTo("Màu sắc: Đen · Dung lượng: 128 · Bảo hành: Có");
         assertThat(names.get(b.getSkuId())).isEqualTo("Màu sắc: legacy · Bảo hành: Không");
         assertThat(a.getVariantAttributes()).containsEntry("color", "black");
-        verify(attributes).findByCodeIn(Set.of("color", "warranty", "size", "unmapped"));
-        verify(options).findByAttributeIdInOrderBySortOrderAscCodeAsc(List.of(color.getAttributeId()));
+        // Second resolve reuses the L1 metadata snapshot without querying repositories again.
+        assertThat(resolver.resolve(List.of(a, b))).isEqualTo(names);
+        verify(attributes, times(1)).findAll();
+        verify(options, times(1)).findByAttributeIdInOrderBySortOrderAscCodeAsc(List.of(color.getAttributeId()));
         verifyNoMoreInteractions(attributes, options);
     }
 

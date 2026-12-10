@@ -1,7 +1,16 @@
 spring:
   threads:
     virtual:
-      enabled: true
+      # Disabled on Java 21 to prevent synchronized carrier-thread pinning (Collator/Hibernate/pgjdbc);
+      # bounded Tomcat platform threads match Hikari pool capacity cleanly without starvation.
+      enabled: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 1s
+      connect-timeout: 1s
   task:
     scheduling:
       pool:
@@ -87,13 +96,15 @@ server:
     connection-timeout: 5000
     keep-alive-timeout: 65s
     max-keep-alive-requests: 10000
+    accept-count: 256
     threads:
-      max: 200
-      min-spare: 10
+      max: 128
+      min-spare: 16
 
-# Cấu hình riêng của service. Không có mục cache/inventory/scheduler:
-# thiết kế hiện hành không có các workload đó.
 product:
+  cache:
+    redis:
+      enabled: ${PRODUCT_REDIS_CACHE_ENABLED:false}
   # One-time read-only transport/ORM warm-up, completed before accepting traffic.
   warmup:
     timeout: 30s
@@ -174,6 +185,8 @@ management:
       probes:
         enabled: true
   health:
+    redis:
+      enabled: false
     readinessstate:
       enabled: true
     livenessstate:
