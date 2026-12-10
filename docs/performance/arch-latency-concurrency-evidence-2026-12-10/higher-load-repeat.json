@@ -1,0 +1,168 @@
+[
+  {
+    "scenario": "pdp_uniform",
+    "rate": 10,
+    "seconds": 20,
+    "offered": 200,
+    "sent": 200,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 200,
+    "p95": 74.28,
+    "p99": 181.42,
+    "counts": {
+      "200/": 200
+    },
+    "metric_delta": {
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 287.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"}": 2.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 169.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"}": 9.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 288.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"}": 1.0
+    }
+  },
+  {
+    "scenario": "pdp_uniform",
+    "rate": 25,
+    "seconds": 20,
+    "offered": 500,
+    "sent": 500,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 490,
+    "p95": 59.55,
+    "p99": 213.7,
+    "counts": {
+      "200/": 490,
+      "200/degraded": 10
+    },
+    "metric_delta": {
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 750.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 277.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 740.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"}": 10.0
+    }
+  },
+  {
+    "scenario": "pdp_uniform",
+    "rate": 50,
+    "seconds": 20,
+    "offered": 1000,
+    "sent": 1000,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 1000,
+    "p95": 42.43,
+    "p99": 146.28,
+    "counts": {
+      "200/": 1000
+    },
+    "metric_delta": {
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 1497.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"}": 3.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 335.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 1500.0
+    }
+  },
+  {
+    "scenario": "pdp_uniform",
+    "rate": 25,
+    "seconds": 20,
+    "offered": 500,
+    "sent": 500,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 500,
+    "p95": 39.76,
+    "p99": 83.9,
+    "counts": {
+      "200/": 500
+    },
+    "metric_delta": {
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 750.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 263.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 750.0
+    }
+  },
+  {
+    "scenario": "pdp_uniform",
+    "rate": 100,
+    "seconds": 20,
+    "offered": 2000,
+    "sent": 1184,
+    "generator_dropped": 816,
+    "buyers_busy": 0,
+    "ok": 318,
+    "p95": 834.76,
+    "p99": 1646.52,
+    "counts": {
+      "503/PRODUCT_DETAIL_UNAVAILABLE": 565,
+      "200/": 318,
+      "200/degraded": 126,
+      "504/": 138,
+      "0/": 37
+    },
+    "metric_delta": {
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"budget_skipped\"}": 2.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"circuit_open\"}": 97.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 787.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"}": 119.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"circuit_open\"}": 886.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 185.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"}": 128.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"budget_skipped\"}": 2.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"circuit_open\"}": 99.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"connect_error\"}": 5.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 793.0,
+      "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"}": 110.0
+    }
+  },
+  {
+    "scenario": "checkout_preview",
+    "rate": 2,
+    "seconds": 20,
+    "offered": 40,
+    "sent": 40,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 40,
+    "p95": 87.5,
+    "p99": 139.94,
+    "counts": {
+      "200/": 40
+    },
+    "metric_delta": {
+      "checkout_dependency_calls_seconds_count{dependency=\"cart\",outcome=\"success\"}": 60.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 60.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 60.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"promotion_calculation\",outcome=\"success\"}": 30.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"user\",outcome=\"success\"}": 60.0,
+      "checkout_preview_admission_total{outcome=\"admitted_immediate\"}": 60.0
+    }
+  },
+  {
+    "scenario": "checkout_preview",
+    "rate": 10,
+    "seconds": 20,
+    "offered": 200,
+    "sent": 200,
+    "generator_dropped": 0,
+    "buyers_busy": 0,
+    "ok": 152,
+    "p95": 89.44,
+    "p99": 127.36,
+    "counts": {
+      "200/": 152,
+      "429/": 48
+    },
+    "metric_delta": {
+      "checkout_dependency_calls_seconds_count{dependency=\"cart\",outcome=\"success\"}": 252.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 252.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 252.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"promotion_calculation\",outcome=\"success\"}": 126.0,
+      "checkout_dependency_calls_seconds_count{dependency=\"user\",outcome=\"success\"}": 252.0,
+      "checkout_preview_admission_total{outcome=\"admitted_immediate\"}": 252.0
+    }
+  }
+]

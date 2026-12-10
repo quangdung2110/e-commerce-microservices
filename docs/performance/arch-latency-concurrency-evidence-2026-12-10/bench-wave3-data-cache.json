@@ -1,0 +1,152 @@
+{
+  "tag": "wave3-data-cache",
+  "timestamp": "2026-12-09T23:50:10",
+  "idle": {
+    "pg_total_conns": 120,
+    "pg_active_conns": 7,
+    "pg_idle_in_tx": 0,
+    "pg_idle_xact_per_s": 49.0,
+    "redis_idle_ops_per_s": 36.6,
+    "checkout_redis_idle_ops_per_s": 1.0,
+    "docker_idle_cpu_pct": 89.7,
+    "docker_total_mem_mib": 9118.9
+  },
+  "pg_post_load_conns": 130,
+  "scenarios": [
+    {
+      "name": "S1_pdp_bff_c20",
+      "requests": 200,
+      "concurrency": 20,
+      "wall_s": 1.273,
+      "rps": 157.06,
+      "ok_2xx": 36,
+      "err_4xx": 0,
+      "err_5xx": 164,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 82.0,
+      "p50_ms": 52.7,
+      "p95_ms": 486.28,
+      "p99_ms": 534.25,
+      "max_ms": 665.99,
+      "errors_breakdown": {
+        "503:PRODUCT_DETAIL_UNAVAILABLE": 164
+      }
+    },
+    {
+      "name": "S2_cart_mine_c16",
+      "requests": 90,
+      "concurrency": 16,
+      "wall_s": 0.204,
+      "rps": 440.37,
+      "ok_2xx": 90,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 0.0,
+      "p50_ms": 22.56,
+      "p95_ms": 87.46,
+      "p99_ms": 122.81,
+      "max_ms": 122.81,
+      "errors_breakdown": {}
+    },
+    {
+      "name": "S3a_checkout_preview_c16",
+      "requests": 72,
+      "concurrency": 16,
+      "wall_s": 2.007,
+      "rps": 35.87,
+      "ok_2xx": 71,
+      "err_4xx": 0,
+      "err_5xx": 1,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 1.39,
+      "p50_ms": 415.17,
+      "p95_ms": 642.13,
+      "p99_ms": 742.28,
+      "max_ms": 742.28,
+      "errors_breakdown": {
+        "503:CHECKOUT_UNAVAILABLE": 1
+      }
+    },
+    {
+      "name": "S3b_checkout_preview_c24",
+      "requests": 48,
+      "concurrency": 24,
+      "wall_s": 1.001,
+      "rps": 47.95,
+      "ok_2xx": 48,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 0.0,
+      "p50_ms": 419.79,
+      "p95_ms": 611.19,
+      "p99_ms": 679.79,
+      "max_ms": 679.79,
+      "errors_breakdown": {}
+    },
+    {
+      "name": "S4_preview_replay_c16",
+      "requests": 54,
+      "concurrency": 16,
+      "wall_s": 0.356,
+      "rps": 151.69,
+      "ok_2xx": 53,
+      "err_4xx": 1,
+      "err_5xx": 0,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 1.85,
+      "p50_ms": 96.32,
+      "p95_ms": 124.75,
+      "p99_ms": 140.24,
+      "max_ms": 140.24,
+      "errors_breakdown": {
+        "429:": 1
+      }
+    },
+    {
+      "name": "S5_voucher_options_c16",
+      "requests": 72,
+      "concurrency": 16,
+      "wall_s": 3.445,
+      "rps": 20.9,
+      "ok_2xx": 60,
+      "err_4xx": 0,
+      "err_5xx": 12,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 16.67,
+      "p50_ms": 770.71,
+      "p95_ms": 1134.46,
+      "p99_ms": 1185.77,
+      "max_ms": 1185.77,
+      "errors_breakdown": {
+        "503:VOUCHER_OPTIONS_UNAVAILABLE": 12
+      }
+    }
+  ],
+  "checkout_metrics": {
+    "checkout_dependency_calls_seconds_count{dependency=\"cart\",outcome=\"success\"}": 125.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 125.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 125.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_calculation\",outcome=\"success\"}": 66.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_options\",outcome=\"success\"}": 60.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_options\",outcome=\"timeout\"}": 12.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"user\",outcome=\"success\"}": 125.0,
+    "checkout_redis_failures_total{kind=\"timeout\",operation=\"peek_preview\"}": 1.0
+  },
+  "pdp_metrics": {
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 36.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"}": 10.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"circuit_open\"}": 150.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 28.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"}": 14.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 42.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"}": 4.0
+  }
+}
