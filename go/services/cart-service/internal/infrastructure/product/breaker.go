@@ -124,3 +124,9 @@ func (b *breaker) isOpen() bool {
 	defer b.mu.Unlock()
 	return b.state == stateOpen && b.now().Sub(b.openedAt) < b.cfg.OpenTimeout
 }
+
+func (b *breaker) isHalfOpen() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state == stateHalfOpen
+}

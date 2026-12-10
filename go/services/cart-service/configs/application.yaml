@@ -48,14 +48,14 @@ kafka:
 product:
   address: "localhost:9091"
   dial_timeout: 5s
-  get_sku_timeout: 200ms
-  get_batch_skus_timeout: 200ms
+  get_sku_timeout: 500ms
+  get_batch_skus_timeout: 800ms
   cache_size: 4096
   cache_ttl: 45s
   circuit_breaker:
-    failure_threshold: 5
-    half_open_max_calls: 1
-    open_timeout: 30s
+    failure_threshold: 15
+    half_open_max_calls: 2
+    open_timeout: 5s
 
 # Public media. Product gRPC returns image storage keys; Cart builds the CDN URL
 # when it renders a response. Values must match the Product Detail BFF and

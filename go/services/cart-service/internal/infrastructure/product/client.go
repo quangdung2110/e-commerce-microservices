@@ -272,49 +272,90 @@ func (c *Client) GetBatchSkus(ctx context.Context, skuIDs []string) (map[string]
 	sort.Strings(missing)
 	batchKey := "batch:" + strings.Join(missing, ",")
 
-	fetchedVal, err, _ := c.group.Do(batchKey, func() (any, error) {
-		callCtx, cancel := context.WithTimeout(ctx, c.cfg.GetBatchSkusTimeout)
-		defer cancel()
+	// Half-open probes must follow the caller's context directly so cancelling a probe
+	// immediately cancels the RPC and releases the half-open slot instead of stranding it.
+	if c.breaker.isHalfOpen() {
+		fetched, err := c.fetchBatchSkusRPC(ctx, missing)
+		if err != nil {
+			return nil, err
+		}
+		for skuID, snap := range fetched {
+			snapshots[skuID] = snap
+		}
+		return snapshots, nil
+	}
 
-		response, rpcErr := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: missing})
-		c.observeCall("GetBatchSkus", rpcErr)
-		if rpcErr != nil {
-			callerDeadline, hasCallerDeadline := ctx.Deadline()
-			rpcDeadline, _ := callCtx.Deadline()
-			callerDeadlineExpired := hasCallerDeadline && callerDeadline.Equal(rpcDeadline) &&
-				status.Code(rpcErr) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
-			if ctx.Err() != nil || callerDeadlineExpired {
-				// The caller gave up; Product did not misbehave.
-				c.breaker.release()
-				return nil, unavailable(rpcErr)
-			}
-			return nil, c.failed(rpcErr)
-		}
-		c.breaker.success()
-
-		batch := make(map[string]domain.ProductSnapshot, len(missing))
-		for skuID, sku := range response.GetSkus() {
-			snap := snapshotFromSku(skuID, sku)
-			batch[skuID] = snap
-			if snap.IsAvailable {
-				c.cache.put(skuID, snap)
-			}
-		}
-		for _, skuID := range response.GetNotFoundSkuIds() {
-			batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
-		}
-		for _, skuID := range response.GetUnavailableSkuIds() {
-			batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
-		}
-		return batch, nil
+	// Normal closed-circuit path: detach caller cancellation so one client hanging up
+	// does not abort a coalesced batch flight shared by other concurrent callers.
+	flightCtx := context.WithoutCancel(ctx)
+	flight := c.group.DoChan(batchKey, func() (any, error) {
+		return c.fetchBatchSkusRPC(flightCtx, missing)
 	})
-	if err != nil {
-		return nil, err
+	var fetchedVal any
+	select {
+	case result := <-flight:
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		fetchedVal = result.Val
+	case <-ctx.Done():
+		return nil, unavailable(ctx.Err())
 	}
 	for skuID, snap := range fetchedVal.(map[string]domain.ProductSnapshot) {
 		snapshots[skuID] = snap
 	}
 	return snapshots, nil
+}
+
+func (c *Client) fetchBatchSkusRPC(ctx context.Context, missing []string) (map[string]domain.ProductSnapshot, error) {
+	callCtx, cancel := context.WithTimeout(ctx, c.cfg.GetBatchSkusTimeout)
+	defer cancel()
+
+	response, rpcErr := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: missing})
+	c.observeCall("GetBatchSkus", rpcErr)
+	if rpcErr != nil {
+		callerDeadline, hasCallerDeadline := ctx.Deadline()
+		rpcDeadline, _ := callCtx.Deadline()
+		callerDeadlineExpired := hasCallerDeadline && callerDeadline.Equal(rpcDeadline) &&
+			status.Code(rpcErr) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
+		if ctx.Err() != nil || callerDeadlineExpired {
+			// The caller gave up; Product did not misbehave.
+			c.breaker.release()
+			return nil, unavailable(rpcErr)
+		}
+		return nil, c.failed(rpcErr)
+	}
+	c.breaker.success()
+
+	batch := make(map[string]domain.ProductSnapshot, len(missing))
+	for skuID, sku := range response.GetSkus() {
+		snap := snapshotFromSku(skuID, sku)
+		batch[skuID] = snap
+		if snap.IsAvailable {
+			c.cache.put(skuID, snap)
+		}
+	}
+	for _, skuID := range response.GetNotFoundSkuIds() {
+		batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+	}
+	for _, skuID := range response.GetUnavailableSkuIds() {
+		batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+	}
+	return batch, nil
+}
+
+// Warmup eagerly establishes the gRPC channel (DNS + TCP + mesh HBONE/HTTP2)
+// and issues one bounded read-only GetSku probe for a nil UUID so the first user
+// Add-to-Cart request never pays cold transport setup inside its deadline.
+// Failures are intentionally non-fatal: a Product outage must not block Cart boot.
+func (c *Client) Warmup(ctx context.Context) error {
+	c.conn.Connect()
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_, err := c.rpc.GetSku(probeCtx, &productv1.GetSkuRequest{
+		SkuId: "00000000-0000-0000-0000-000000000000",
+	})
+	return err
 }
 
 // Ready reports whether the client is usable. It does not issue an RPC: a

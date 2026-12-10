@@ -124,6 +124,18 @@ func run(configPath string) error {
 	catalog.Observer = metrics
 	defer func() { _ = catalog.Close() }()
 
+	// Eagerly prime DNS + mesh HBONE + HTTP/2 stream to Product in the background
+	// so the first user Add-to-Cart never spends its RPC budget on cold transport setup.
+	go func() {
+		warmCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if warmErr := catalog.Warmup(warmCtx); warmErr != nil {
+			logger.Warn("product gRPC warmup did not complete (will retry lazily on first call)", zap.Error(warmErr))
+		} else {
+			logger.Info("product gRPC channel warmed up")
+		}
+	}()
+
 	// ── Kafka: CART_ABANDONED out; order.paid and user-deleted in ────────
 	publisher, err := kafka.NewProducer(kafka.ProducerConfig{
 		Brokers:         cfg.Kafka.Brokers,
