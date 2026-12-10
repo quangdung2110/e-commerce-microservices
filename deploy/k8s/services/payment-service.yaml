@@ -82,6 +82,10 @@ spec:
           value: 2026-08-26.dahlia
         - name: PAYMENT_CRYPTO_LOCAL_KEY
           value: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080

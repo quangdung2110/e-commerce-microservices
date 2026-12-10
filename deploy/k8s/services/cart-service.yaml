@@ -72,6 +72,10 @@ spec:
           value: 'false'
         - name: CART_LOGGING_LEVEL
           value: info
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs

@@ -327,9 +327,18 @@ class Build:
         ports = self.ports(service)
         container, volumes, env = self.container(service, spec.get("volumes"))
         self.check_hosts(service, env)
+        merged_env = dict(env)
+        # otel-collector is not deployed in deploy/k8s/infra (NOT_DEPLOYED): disable OTLP trace export
+        # so 16 services do not continuously spam CoreDNS and burn CPU retrying dead otel-collector:4318.
+        if "otel-collector" in NOT_DEPLOYED and (
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" in merged_env or "OTEL_EXPORTER_OTLP_ENDPOINT" in merged_env
+        ):
+            merged_env.setdefault("OTEL_SDK_DISABLED", "true")
+            merged_env.setdefault("MANAGEMENT_TRACING_ENABLED", "false")
         if spec.get("env"):
-            extra = {**env, **spec["env"]}
-            container["env"] = [{"name": k, "value": v} for k, v in extra.items()]
+            merged_env.update(spec["env"])
+        if merged_env:
+            container["env"] = [{"name": k, "value": v} for k, v in merged_env.items()]
         container["ports"] = [{"name": n, "containerPort": p} for n, p in ports.items()]
 
         path, port = self.probe(service, ports)

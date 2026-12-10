@@ -60,6 +60,10 @@ spec:
           value: http://auth-service:8080/.well-known/jwks.json
         - name: AUTH_REVOCATION_REDIS_URL
           value: redis://:local-dev-redis-password@redis:6379/0
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080

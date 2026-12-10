@@ -111,6 +111,10 @@ spec:
           value: http://localhost:3000
         - name: NOTIFICATION_OUTBOX_PUBLISHER
           value: poller
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs

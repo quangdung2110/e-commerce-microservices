@@ -78,6 +78,10 @@ spec:
           value: 01a13593-dab1-784a-83d0-ab76356e93ab,01a138bb-5015-74f4-a226-96e89528ccab,01a13e2f-2fb3-7de8-9890-7702b4231d97,01a1401f-b961-7dc9-abc0-97fae3fd0750,01a1402d-0981-7c79-a275-1cdb918316d7
         - name: SEARCH_STOREFRONT_EXCLUDED_CATEGORY_IDS
           value: 01a1402d-08cb-7584-b7eb-3ae9b9c633b7
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080
