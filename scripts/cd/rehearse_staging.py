@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import time
+import urllib.error
 from urllib.parse import urlencode, urlsplit
 
 import yaml
@@ -180,7 +181,7 @@ def argo_get(suffix=""):
     origin = https_origin("REHEARSAL_ARGO_URL")
     project = urlencode({"project": APP})
     return request("GET", f"{origin}/api/v1/applications/{APP}{suffix}?{project}",
-                   token=os.environ["ARGOCD_AUTH_TOKEN"])
+                   token=os.environ["ARGOCD_AUTH_TOKEN"], timeout=60)
 
 
 def preflight():
@@ -236,8 +237,13 @@ def verify(gitops, candidate_path, output):
             run(["git", "switch", "--detach", revision], cwd=gitops)
             if tree_sha(gitops / BUNDLE) != candidate["bundle_sha256"]:
                 raise ValueError("Merged rehearsal bundle differs from the prepared bundle")
-        app = argo_get()
-        managed = argo_get("/managed-resources")
+        try:
+            app = argo_get()
+            managed = argo_get("/managed-resources")
+        except (TimeoutError, urllib.error.URLError, OSError) as err:
+            print(f"Transient Argo CD poll error ({type(err).__name__}: {err}); retrying...", flush=True)
+            time.sleep(10)
+            continue
         if ready(app, managed, candidate, revision):
             scenario = Scenario()
             if scenario.stripe("GET", "balance").get("livemode") is not False:

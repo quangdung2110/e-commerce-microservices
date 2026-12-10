@@ -18,7 +18,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("Unexpected redirect; credentials must not follow another endpoint")
 
 
-def request(method, url, payload=None, token=None, key=None, form=False, headers=None):
+def request(method, url, payload=None, token=None, key=None, form=False, headers=None, timeout=20):
     data = (payload if isinstance(payload, bytes) else (urlencode(payload).encode() if form else json.dumps(payload).encode())) if payload is not None else None
     request_headers = {"Accept": "application/json", **(headers or {})}
     if token:
@@ -29,7 +29,7 @@ def request(method, url, payload=None, token=None, key=None, form=False, headers
         request_headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
     req = urllib.request.Request(url, data=data, headers=request_headers, method=method)
     try:
-        with urllib.request.build_opener(NoRedirect).open(req, timeout=20) as response:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as response:
             raw, status = response.read(), response.status
     except urllib.error.HTTPError as error:
         raw, status = error.read(), error.code
