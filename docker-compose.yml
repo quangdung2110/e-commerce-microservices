@@ -1055,6 +1055,7 @@ services:
       # Manual fail-closed switch (docs/inventory/operations.md §1, ADR-027).
       INVENTORY_WRITE_FREEZE: "false"
       WORKERS_ENABLED: "true"
+      INVENTORY_WORKERS_PROJECTOR_INTERVAL: PT0.25S
       INVENTORY_OUTBOX_VERIFIER_ENABLED: "true"
       KAFKA_BROKERS: kafka:9092
       KAFKA_SASL_USERNAME: inventory-service
@@ -1732,6 +1733,11 @@ services:
       CHECKOUT_MEDIA_CDN_BASE_URL: http://localhost:8088/media
       CHECKOUT_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       CHECKOUT_MEDIA_REQUIRE_HTTPS: "false"
+      CHECKOUT_REDIS_TIMEOUT: 500ms
+      CHECKOUT_CB_MINIMUM_CALLS: "40"
+      CHECKOUT_CB_SLOW_CALL_RATE_THRESHOLD: "80"
+      CHECKOUT_CB_SLOW_CALL_TIMEOUT_RATIO: "0.9"
+      CHECKOUT_CB_OPEN_DURATION: 5s
       JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8096:8080"

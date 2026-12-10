@@ -70,6 +70,8 @@ spec:
           value: 'false'
         - name: WORKERS_ENABLED
           value: 'true'
+        - name: INVENTORY_WORKERS_PROJECTOR_INTERVAL
+          value: PT0.25S
         - name: INVENTORY_OUTBOX_VERIFIER_ENABLED
           value: 'true'
         - name: KAFKA_BROKERS
