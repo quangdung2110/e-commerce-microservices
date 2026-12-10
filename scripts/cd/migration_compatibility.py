@@ -211,6 +211,9 @@ def promotion_receipts(f, start):
     """)
     f.run("promotion-service", failure="promotion-service: pending migration is incompatible")
     f.run("promotion-service", MIGRATION_LEGACY_WRITERS_QUIESCED="true")
+    f.sql("SELECT to_regclass('public.idx_user_coupon_wallets_user_status_id') IS NOT NULL;", expected="t")
+    f.sql("SELECT to_regclass('public.idx_user_coupon_wallets_updated_at') IS NOT NULL;", expected="t")
+    f.sql("SELECT to_regclass('public.idx_promotion_command_receipts_completed_at') IS NOT NULL;", expected="t")
     f.sql("""
         UPDATE promotion_command_receipts SET redis_finalized_at = now()
         WHERE idempotency_key = 'legacy-cancel';
@@ -400,6 +403,7 @@ def inventory_readiness_upgrade(f, start):
         FROM readiness_publication_task;
         SELECT to_regclass('public.idx_readiness_publication_task_claimable') IS NOT NULL;
     """, expected="registered|5|t|t\nt")
+    f.sql("SELECT to_regclass('public.idx_stock_position_sku_covering') IS NOT NULL;", expected="t")
     f.sql("""
         INSERT INTO search_projection_readiness (sku_id, catalog_revision, registered_at)
         VALUES ('registered', 6, '2025-01-03')
@@ -445,18 +449,21 @@ def payment_signed_reconciliation_upgrade(f, start):
     """, expected="-300|-50")
     f.sql("UPDATE reconciliation_runs SET captured_amount_minor = -1;", failure="23514")
     verify_outbox_replay(f, "outbox_events", "payment.outbox_replay_event")
+    f.sql("SELECT to_regclass('public.idx_provider_operations_command_idempotency_key') IS NOT NULL;", expected="t")
+    f.sql("SELECT to_regclass('public.idx_webhook_logs_received_at') IS NOT NULL;", expected="t")
+    f.sql("SELECT to_regclass('public.idx_payment_transactions_client_expires_at') IS NOT NULL;", expected="t")
 
 
 # The version on the right must match the schema reached on the populated fixture.
 # Update its assertions for the new behavior whenever a migration advances that version.
 UPGRADE_CASES = {
     "auth-service": (1, 1, "repeat", auth_existing_accounts),
-    "inventory-service": (6, 9, "rolling-sql", inventory_readiness_upgrade),
+    "inventory-service": (6, 10, "rolling-sql", inventory_readiness_upgrade),
     "notification-service": (3, 6, "maintenance", notification_upgrade),
     "order-service": (1, 8, "maintenance", order_upgrade),
-    "payment-service": (2, 5, "rolling-sql", payment_signed_reconciliation_upgrade),
+    "payment-service": (2, 6, "rolling-sql", payment_signed_reconciliation_upgrade),
     "product-service": (1, 4, "maintenance", product_tombstone_upgrade),
-    "promotion-service": (1, 6, "maintenance", promotion_receipts),
+    "promotion-service": (1, 7, "maintenance", promotion_receipts),
     "review-service": (5, 6, "rolling-sql", review_upgrade),
     "user-service": (1, 3, "maintenance", user_consent_upgrade),
 }

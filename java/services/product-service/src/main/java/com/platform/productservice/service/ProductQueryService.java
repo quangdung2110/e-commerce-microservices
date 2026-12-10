@@ -115,10 +115,9 @@ public class ProductQueryService {
         }
 
         UUID productId = product.getProductId();
-        // findBuyerGallery already includes the top product-level and per-SKU images ordered by
-        // (sort_order, media_id), eliminating a redundant second window-function scan on product_media.
         List<ProductMediaEntity> gallery = mediaRepository.findBuyerGallery(productId,
                 BuyerDetailAssembler.PRODUCT_MEDIA_LIMIT, BuyerDetailAssembler.SKU_MEDIA_LIMIT);
-        return buyerAssembler.toBuyerDetail(product, saleableSkus, gallery, gallery);
+        return buyerAssembler.toBuyerDetail(product, saleableSkus, gallery,
+                mediaRepository.findThumbnailCandidates(productId));
     }
 }

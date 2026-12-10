@@ -16,17 +16,16 @@ import com.platform.promotionservice.web.dto.MoneyDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.PriorityQueue;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -89,6 +88,7 @@ public class DiscoveryService {
         }
     }
 
+    @Transactional
     public CheckoutDtos.VoucherSuggestionResponse suggest(UUID userId, CheckoutDtos.SuggestionRequest request) {
         Instant now = clock.instant();
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), userId, null);
@@ -98,6 +98,7 @@ public class DiscoveryService {
         return respond(ranked, now);
     }
 
+    @Transactional
     public CheckoutDtos.VoucherSuggestionResponse discover(UUID userId, CheckoutDtos.DiscoveryRequest request) {
         Instant now = clock.instant();
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), userId, null);
@@ -109,14 +110,17 @@ public class DiscoveryService {
 
     /**
      * Voucher tray of the checkout page (Promotion ADR-018, Checkout ADR-017): wallet and public vouchers
-     * evaluated on the trusted context Checkout built from its own quotation. Pure read path: never holds
-     * a DB transaction across Redis/JSON and never runs write UPDATEs on GET/POST read paths.
+     * evaluated on the trusted context Checkout built from its own quotation. Same logic and ranking as
+     * suggest/discover, plus the display data of each voucher. A safe query apart from the lazy
+     * normalization of expired SAVED vouchers: it saves, claims and reserves nothing.
      */
+    @Transactional
     public CheckoutDtos.VoucherOptionList options(CheckoutDtos.VoucherOptionRequest request) {
-        return options(request, false);
+        return options(request, true);
     }
 
     /** Same query/evaluation/DTO path, without lazy wallet mutations. Startup only, no HTTP route. */
+    @Transactional(readOnly = true)
     public CheckoutDtos.VoucherOptionList warmupOptions(CheckoutDtos.VoucherOptionRequest request) {
         // Also prime pipeline/projection on an empty catalog or a completely warm snapshot cache.
         snapshots.findAll(List.of(-1L));
@@ -145,73 +149,9 @@ public class DiscoveryService {
         RuleFactsBuilder.Context context = RuleFactsBuilder.build(request.context(), request.userId(), request.userTier());
         TopK ranked = new TopK(request.limit() == null ? OPTIONS_DEFAULT_LIMIT : request.limit(),
                 !Boolean.FALSE.equals(request.includeIneligible()));
-        if (normalizeWallet) {
-            evaluateWallet(ranked, request.userId(), context, now, true);
-            if (!Boolean.FALSE.equals(request.includePublic())) {
-                addPublic(ranked, request.userId(), context, now);
-            }
-        } else {
-            // Single DB query for the user's wallet rows: serves both SAVED evaluation and public-exclusion set.
-            List<UserCouponWalletRepository.UserWalletSummary> userWallets =
-                    wallets.findUserWalletSummaries(request.userId());
-            Set<Long> owned = new HashSet<>(userWallets.size() * 2);
-            List<UserCouponWalletRepository.UserWalletSummary> activeSaved = new ArrayList<>();
-            for (UserCouponWalletRepository.UserWalletSummary row : userWallets) {
-                owned.add(row.getPromotionId());
-                if (row.getStatus() == WalletStatus.SAVED
-                        && (row.getExpiredAt() == null || now.isBefore(row.getExpiredAt()))) {
-                    activeSaved.add(row);
-                }
-            }
-            List<Long> allNeededIds = new ArrayList<>();
-            for (UserCouponWalletRepository.UserWalletSummary row : activeSaved) {
-                allNeededIds.add(row.getPromotionId());
-            }
-            List<Long> unownedPublic = List.of();
-            if (!Boolean.FALSE.equals(request.includePublic())) {
-                List<Long> allPublicIds = snapshots.findActivePublicIds(now);
-                unownedPublic = owned.isEmpty()
-                        ? allPublicIds
-                        : allPublicIds.stream().filter(id -> !owned.contains(id)).toList();
-                allNeededIds.addAll(unownedPublic);
-            }
-            if (!allNeededIds.isEmpty()) {
-                Map<Long, PromotionView> views = snapshots.findAll(allNeededIds);
-                List<VoucherEvaluationService.Candidate> candidates = new ArrayList<>(allNeededIds.size());
-                List<VoucherSource> sources = new ArrayList<>(allNeededIds.size());
-                List<Long> walletIds = new ArrayList<>(allNeededIds.size());
-                List<Instant> validUntils = new ArrayList<>(allNeededIds.size());
-                for (UserCouponWalletRepository.UserWalletSummary row : activeSaved) {
-                    PromotionView view = views.get(row.getPromotionId());
-                    if (view != null) {
-                        UserCouponWalletEntity wallet = new UserCouponWalletEntity();
-                        wallet.setId(row.getId());
-                        wallet.setPromotionId(row.getPromotionId());
-                        wallet.setExpiredAt(row.getExpiredAt());
-                        wallet.setStatus(WalletStatus.SAVED);
-                        candidates.add(new VoucherEvaluationService.Candidate(view, wallet));
-                        sources.add(VoucherSource.WALLET);
-                        walletIds.add(row.getId());
-                        validUntils.add(row.getExpiredAt());
-                    }
-                }
-                for (Long pubId : unownedPublic) {
-                    PromotionView view = views.get(pubId);
-                    if (view != null) {
-                        candidates.add(new VoucherEvaluationService.Candidate(view, null));
-                        sources.add(VoucherSource.PUBLIC);
-                        walletIds.add(null);
-                        validUntils.add(view.endTime());
-                    }
-                }
-                List<VoucherEvaluationService.Evaluation> evaluations = evaluator.evaluateAll(candidates, context, now);
-                for (int i = 0; i < candidates.size(); i++) {
-                    VoucherEvaluationService.Evaluation evaluation = evaluations.get(i);
-                    PromotionView view = evaluation.view();
-                    ranked.add(new Ranked(evaluator.toDto(evaluation, sources.get(i), walletIds.get(i)),
-                            view.promotionId(), view, validUntils.get(i)));
-                }
-            }
+        evaluateWallet(ranked, request.userId(), context, now, normalizeWallet);
+        if (!Boolean.FALSE.equals(request.includePublic())) {
+            addPublic(ranked, request.userId(), context, now);
         }
         List<CheckoutDtos.VoucherOption> items = ranked.sorted().stream()
                 .map(item -> new CheckoutDtos.VoucherOption(item.dto(), display(item)))
@@ -230,20 +170,13 @@ public class DiscoveryService {
 
     /** Active public campaigns the user does not already own, evaluated without a wallet. */
     private void addPublic(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now) {
-        List<Long> allPublicIds = snapshots.findActivePublicIds(now);
-        if (allPublicIds.isEmpty()) {
-            return;
-        }
-        Set<Long> owned = new HashSet<>(wallets.findOwnedPromotionIds(userId));
-        List<Long> unowned = owned.isEmpty()
-                ? allPublicIds
-                : allPublicIds.stream().filter(id -> !owned.contains(id)).toList();
-        if (unowned.isEmpty()) {
-            return;
-        }
+        long afterId = 0;
         int batchSize = properties.getDiscovery().getBatchSize();
-        for (int start = 0; start < unowned.size(); start += batchSize) {
-            List<Long> ids = unowned.subList(start, Math.min(unowned.size(), start + batchSize));
+        while (true) {
+            List<Long> ids = promotions.findPublicActiveAfter(userId, now, afterId, PageRequest.of(0, batchSize));
+            if (ids.isEmpty()) {
+                return;
+            }
             Map<Long, PromotionView> views = snapshots.findAll(ids);
             List<VoucherEvaluationService.Candidate> candidates = ids.stream().filter(views::containsKey)
                     .map(id -> new VoucherEvaluationService.Candidate(views.get(id), null)).toList();
@@ -252,10 +185,16 @@ public class DiscoveryService {
                 ranked.add(new Ranked(evaluator.toDto(evaluation, VoucherSource.PUBLIC, null), view.promotionId(), view,
                         view.endTime()));
             }
+            // Advance using the scanned IDs, even when snapshots are absent or all rules reject.
+            afterId = ids.get(ids.size() - 1);
+            if (ids.size() < batchSize) {
+                return;
+            }
         }
     }
 
-    /** Checkout tính lại 0/1 voucher từ trusted context; pure/replay-safe without holding a DB tx across Redis. */
+    /** Checkout tính lại 0/1 voucher từ trusted context; pure/replay-safe. */
+    @Transactional(readOnly = true)
     public CheckoutDtos.DiscountCalculationResult calculate(CheckoutDtos.DiscountCalculationRequest request) {
         RuleFactsBuilder.requireCheckoutChannel(request.context());
         Instant now = clock.instant();
@@ -285,9 +224,9 @@ public class DiscoveryService {
                 view.get().campaignRevision(), evaluation.budgetGuard(), now);
     }
 
-    /** Read-only evaluation of unexpired SAVED wallet vouchers without write-on-read UPDATE locks. */
+    /** Lazy-normalize SAVED đã hết hạn rồi evaluate từng voucher SAVED còn lại. */
     private void evaluateWallet(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now) {
-        evaluateWallet(ranked, userId, context, now, false);
+        evaluateWallet(ranked, userId, context, now, true);
     }
 
     private void evaluateWallet(TopK ranked, UUID userId, RuleFactsBuilder.Context context, Instant now,
@@ -298,7 +237,7 @@ public class DiscoveryService {
         long afterId = 0;
         int batchSize = properties.getDiscovery().getBatchSize();
         while (true) {
-            List<UserCouponWalletRepository.SavedCandidate> page = wallets.findSavedAfter(userId, now, afterId,
+            List<UserCouponWalletRepository.SavedCandidate> page = wallets.findSavedAfter(userId, afterId,
                     PageRequest.of(0, batchSize));
             if (page.isEmpty()) {
                 return;

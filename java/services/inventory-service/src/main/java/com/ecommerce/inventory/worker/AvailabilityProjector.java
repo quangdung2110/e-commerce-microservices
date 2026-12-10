@@ -4,7 +4,6 @@ import com.ecommerce.inventory.common.Ids;
 import com.ecommerce.inventory.config.InventoryProperties;
 import com.ecommerce.inventory.config.PoolContext;
 import com.ecommerce.inventory.service.AvailabilityProjection;
-import com.ecommerce.inventory.service.AvailabilityReadService;
 import com.ecommerce.inventory.service.EventFactory;
 import com.ecommerce.inventory.store.AvailabilityStore;
 import com.ecommerce.inventory.store.AvailabilityStore.BatchEvaluationItem;
@@ -13,8 +12,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,7 +38,6 @@ public class AvailabilityProjector {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final InventoryProperties.Workers settings;
-    private final AvailabilityReadService readService;
     private final Timer claimDuration;
     private final Timer beforeClaimWait;
     private final Timer afterClaimWait;
@@ -56,25 +52,11 @@ public class AvailabilityProjector {
     public AvailabilityProjector(AvailabilityStore store, AvailabilityProjection projection,
                                   TransactionTemplate transactions, Clock clock, InventoryProperties properties,
                                   MeterRegistry meters) {
-        this(store, projection, transactions, clock, properties, meters, (AvailabilityReadService) null);
-    }
-
-    @Autowired
-    public AvailabilityProjector(AvailabilityStore store, AvailabilityProjection projection,
-                                  TransactionTemplate transactions, Clock clock, InventoryProperties properties,
-                                  MeterRegistry meters, ObjectProvider<AvailabilityReadService> readServiceProvider) {
-        this(store, projection, transactions, clock, properties, meters, readServiceProvider.getIfAvailable());
-    }
-
-    private AvailabilityProjector(AvailabilityStore store, AvailabilityProjection projection,
-                                  TransactionTemplate transactions, Clock clock, InventoryProperties properties,
-                                  MeterRegistry meters, AvailabilityReadService readService) {
         this.store = store;
         this.projection = projection;
         this.transactions = transactions;
         this.clock = clock;
         this.settings = properties.workers();
-        this.readService = readService;
         claimDuration = meters.timer("inventory.projector.claim.duration");
         beforeClaimWait = waitTimer(meters, "before.claim");
         afterClaimWait = waitTimer(meters, "after.claim");
@@ -135,8 +117,6 @@ public class AvailabilityProjector {
             })));
             if (!finished) {
                 staleClaims.increment();
-            } else if (readService != null) {
-                readService.evictSkus(List.of(claim.skuId()));
             }
             return finished;
         } catch (RuntimeException e) {
@@ -192,9 +172,6 @@ public class AvailabilityProjector {
                 return true;
             })));
             if (committed) {
-                if (readService != null) {
-                    readService.evictSkus(sortedSkus);
-                }
                 long completedAt = System.nanoTime();
                 long waitNanos = startedAt - queuedAt;
                 long durNanos = completedAt - startedAt;

@@ -66,7 +66,6 @@ public class InventoryReadWarmup implements ApplicationRunner, ApplicationContex
             }
             var response = readService.read(decoded.skuIds());
             objectMapper.readValue(objectMapper.writeValueAsBytes(response), ReadDtos.BatchSkuAvailabilityResponse.class);
-            readService.evictSkus(List.of(SENTINEL_SKU));
 
             int port = applicationContext instanceof WebServerApplicationContext web && web.getWebServer() != null
                     ? web.getWebServer().getPort() : -1;
@@ -87,7 +86,6 @@ public class InventoryReadWarmup implements ApplicationRunner, ApplicationContex
                     if (wire.statusCode() == 200) {
                         objectMapper.readValue(wire.body(), ReadDtos.BatchSkuAvailabilityResponse.class);
                     }
-                    readService.evictSkus(List.of(SENTINEL_SKU));
                 }
             }
             log.info("Inventory availability read warm-up completed in {} ms",
