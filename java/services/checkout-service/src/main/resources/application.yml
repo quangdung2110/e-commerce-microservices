@@ -19,7 +19,7 @@ spring:
   data:
     redis:
       url: ${checkout.redis-url}
-      timeout: 200ms
+      timeout: ${CHECKOUT_REDIS_TIMEOUT:500ms}
       connect-timeout: 1s
 
 server:
@@ -69,7 +69,7 @@ checkout:
   order-reserve: 200ms
   # Order is not called when less than this remains; the token becomes RETRYABLE instead.
   order-min-remaining: 2000ms
-  redis-timeout: 200ms
+  redis-timeout: ${CHECKOUT_REDIS_TIMEOUT:500ms}
   timeouts:
     cart: 500ms
     user: 500ms
@@ -92,12 +92,12 @@ checkout:
     order-wait: ${CHECKOUT_ORDER_WAIT_BULKHEAD:64}
   circuit-breaker:
     sliding-window: 10s
-    minimum-calls: 20
+    minimum-calls: ${CHECKOUT_CB_MINIMUM_CALLS:20}
     failure-rate-threshold: 50
-    slow-call-rate-threshold: 50
+    slow-call-rate-threshold: ${CHECKOUT_CB_SLOW_CALL_RATE_THRESHOLD:50}
     # A call is slow when it exceeds this share of its Checkout timeout.
-    slow-call-timeout-ratio: 0.8
-    open-duration: 10s
+    slow-call-timeout-ratio: ${CHECKOUT_CB_SLOW_CALL_TIMEOUT_RATIO:0.8}
+    open-duration: ${CHECKOUT_CB_OPEN_DURATION:10s}
     half-open-calls: 5
   lifecycle:
     quote-ttl: ${CHECKOUT_QUOTE_TTL:20m}

@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * WF-01 Preview: builds the user's immutable quotation from the owners of the data
@@ -76,6 +78,7 @@ public class PreviewService {
     private final ObjectMapper mapper;
     private final PreviewConcurrencyLimiter concurrencyLimiter;
     private final boolean earlyInventory;
+    private final ConcurrentHashMap<String, Mono<String>> inFlightPreviews = new ConcurrentHashMap<>();
 
     public PreviewService(DependencyGuard guard, CartClient carts, UserClient users, ProductClient products,
                           InventoryClient inventory, PromotionClient promotions, SessionStore store, Codec codec,
@@ -121,6 +124,28 @@ public class PreviewService {
     /** @return the {@code CheckoutPreview} JSON; a replay returns the stored JSON unchanged */
     public Mono<String> preview(Command command, RequestContext context) {
         String fingerprint = fingerprint(command);
+        String dedupKey = command.userId() + ":" + command.idempotencyKey() + ":" + fingerprint;
+        return Mono.defer(() -> {
+            Mono<String> existing = inFlightPreviews.get(dedupKey);
+            if (existing != null) {
+                return existing;
+            }
+            AtomicReference<Mono<String>> holder = new AtomicReference<>();
+            Mono<String> created = Mono.defer(() -> executePreview(command, context, fingerprint))
+                    .doFinally(sig -> {
+                        Mono<String> ref = holder.get();
+                        if (ref != null) {
+                            inFlightPreviews.remove(dedupKey, ref);
+                        }
+                    })
+                    .share();
+            holder.set(created);
+            Mono<String> raced = inFlightPreviews.putIfAbsent(dedupKey, created);
+            return raced != null ? raced : created;
+        });
+    }
+
+    private Mono<String> executePreview(Command command, RequestContext context, String fingerprint) {
         return spans.in("checkout.preview", store.peekPreview(command.userId(), command.idempotencyKey(), fingerprint)
                 .flatMap(peek -> switch (peek) {
                     case SessionStore.Peek.Replay replay -> {
