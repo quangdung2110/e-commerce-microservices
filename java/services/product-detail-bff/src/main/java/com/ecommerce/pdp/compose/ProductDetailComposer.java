@@ -8,6 +8,7 @@ import com.ecommerce.pdp.client.ProductPayload;
 import com.ecommerce.pdp.client.RequestContext;
 import com.ecommerce.pdp.client.ReviewClient;
 import com.ecommerce.pdp.client.ReviewPayload;
+import com.ecommerce.pdp.config.PdpProperties;
 import com.ecommerce.pdp.resilience.CallResult;
 import com.ecommerce.pdp.resilience.Dependency;
 import com.ecommerce.pdp.resilience.DependencyGuard;
@@ -47,6 +48,8 @@ public class ProductDetailComposer {
     private final ReviewClient reviewClient;
     private final MediaUrls mediaUrls;
     private final PdpMetrics metrics;
+    private final PdpReadModelStore readModel;
+    private final PdpProperties properties;
 
     public ProductDetailComposer(DependencyGuard guard,
                                  CatalogCache catalog,
@@ -54,12 +57,26 @@ public class ProductDetailComposer {
                                  ReviewClient reviewClient,
                                  MediaUrls mediaUrls,
                                  PdpMetrics metrics) {
+        this(guard, catalog, inventoryClient, reviewClient, mediaUrls, metrics, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProductDetailComposer(DependencyGuard guard,
+                                 CatalogCache catalog,
+                                 InventoryClient inventoryClient,
+                                 ReviewClient reviewClient,
+                                 MediaUrls mediaUrls,
+                                 PdpMetrics metrics,
+                                 org.springframework.beans.factory.ObjectProvider<PdpReadModelStore> readModelProvider,
+                                 org.springframework.beans.factory.ObjectProvider<PdpProperties> propertiesProvider) {
         this.guard = guard;
         this.catalog = catalog;
         this.inventoryClient = inventoryClient;
         this.reviewClient = reviewClient;
         this.mediaUrls = mediaUrls;
         this.metrics = metrics;
+        this.readModel = readModelProvider == null ? null : readModelProvider.getIfAvailable();
+        this.properties = propertiesProvider == null ? null : propertiesProvider.getIfAvailable();
     }
 
     public Mono<PdpResult> compose(String slug, RequestContext context) {
@@ -76,13 +93,24 @@ public class ProductDetailComposer {
                 });
     }
 
-    /** Pha 2: một Inventory batch và một Review read, song song, mỗi cái tự degrade. */
+    /** Pha 2: đọc Inventory + Review từ Event-Driven Read Model (L1/L2) hoặc gọi HTTP song song khi miss. */
     private Mono<PdpResult> enrich(ProductPayload product, RequestContext context) {
         List<String> skuIds = product.skus().stream().map(ProductPayload.Sku::skuId).toList();
-        Mono<CallResult<InventoryPayload>> availability = guard.call(Dependency.INVENTORY, context.deadline(),
-                () -> inventoryClient.batchGet(skuIds, context));
-        Mono<CallResult<ReviewPayload>> review = guard.call(Dependency.REVIEW, context.deadline(),
-                () -> reviewClient.pdpSummary(product.productId(), context));
+        java.time.Duration invTimeout = properties != null ? properties.inventory().timeout() : java.time.Duration.ofMillis(300);
+        java.time.Duration revTimeout = properties != null ? properties.review().timeout() : java.time.Duration.ofMillis(300);
+        java.time.Duration reserve = properties != null ? properties.composeReserve() : java.time.Duration.ofMillis(50);
+        Mono<CallResult<InventoryPayload>> availability = (readModel != null && readModel.isEnabled())
+                ? readModel.lookupInventory(skuIds, context.deadline(), invTimeout, reserve,
+                        () -> guard.call(Dependency.INVENTORY, context.deadline(),
+                                () -> inventoryClient.batchGet(skuIds, context)))
+                : guard.call(Dependency.INVENTORY, context.deadline(),
+                        () -> inventoryClient.batchGet(skuIds, context));
+        Mono<CallResult<ReviewPayload>> review = (readModel != null && readModel.isEnabled())
+                ? readModel.lookupReview(product.productId(), context.deadline(), revTimeout, reserve,
+                        () -> guard.call(Dependency.REVIEW, context.deadline(),
+                                () -> reviewClient.pdpSummary(product.productId(), context)))
+                : guard.call(Dependency.REVIEW, context.deadline(),
+                        () -> reviewClient.pdpSummary(product.productId(), context));
         return Mono.zip(availability, review)
                 .map(results -> new PdpResult.Found(
                         assemble(product, availabilityBySku(skuIds, results.getT1(), context),

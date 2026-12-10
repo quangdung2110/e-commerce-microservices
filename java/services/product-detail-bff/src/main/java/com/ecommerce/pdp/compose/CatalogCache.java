@@ -50,6 +50,7 @@ public class CatalogCache {
     private final ProductClient productClient;
     private final PdpProperties pdp;
     private final CatalogCacheProperties settings;
+    private final PdpReadModelStore readModel;
     private final Cache<String, ProductPayload> values;
     private final Map<String, CompletableFuture<CallResult<Optional<ProductPayload>>>> loading =
             new ConcurrentHashMap<>();
@@ -60,15 +61,26 @@ public class CatalogCache {
 
     public CatalogCache(DependencyGuard guard, ProductClient productClient, PdpProperties pdp,
                         CatalogCacheProperties settings, MeterRegistry registry) {
+        this(guard, productClient, pdp, settings, registry, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CatalogCache(DependencyGuard guard, ProductClient productClient, PdpProperties pdp,
+                        CatalogCacheProperties settings, MeterRegistry registry,
+                        org.springframework.beans.factory.ObjectProvider<PdpReadModelStore> readModelProvider) {
         this.guard = guard;
         this.productClient = productClient;
         this.pdp = pdp;
         this.settings = settings;
+        this.readModel = readModelProvider == null ? null : readModelProvider.getIfAvailable();
         this.values = Caffeine.newBuilder()
                 .expireAfterWrite(settings.ttl())
                 .maximumWeight(settings.maxWeight().toBytes())
                 .weigher((String slug, ProductPayload payload) -> estimatedBytes(payload))
                 .build();
+        if (this.readModel != null) {
+            this.readModel.registerCatalogEvictionHooks(this::invalidateAll, values::invalidate);
+        }
         this.hits = requests(registry, "hit");
         this.misses = requests(registry, "miss");
         this.coalesced = requests(registry, "coalesced");
@@ -145,23 +157,48 @@ public class CatalogCache {
     private void load(String slug, RequestContext initiator,
                       CompletableFuture<CallResult<Optional<ProductPayload>>> shared,
                       reactor.util.context.ContextView initiatorContext) {
-        fetch(slug, Deadline.startingNow(pdp.deadline()), initiator)
+        Mono<CallResult<Optional<ProductPayload>>> loader;
+        if (readModel != null && readModel.isEnabled()) {
+            loader = readModel.readCatalogL2(slug)
+                    .flatMap(opt -> opt.isPresent()
+                            ? Mono.just(CallResult.success(opt))
+                            : fetch(slug, Deadline.startingNow(pdp.deadline()), initiator));
+        } else {
+            loader = fetch(slug, Deadline.startingNow(pdp.deadline()), initiator);
+        }
+        loader
+                .timeout(pdp.deadline())
                 // The detached subscription survives caller cancellation, but its WebClient
                 // must still be a child of the initiating request's observation.
                 .contextWrite(context -> context
                         .putAll(initiatorContext)
                         .put(DependencyGuard.REQUEST_ID_KEY, initiator.requestId())
                         .put(DependencyGuard.TRACE_ID_KEY, initiator.traceId()))
-                .subscribe(result -> {
-                    if (result.isSuccess() && result.value().isPresent()) {
-                        values.put(slug, result.value().get());
-                    }
+                .doFinally(sig -> {
                     loading.remove(slug, shared);
-                    shared.complete(result);
+                    if (!shared.isDone()) {
+                        shared.complete(CallResult.failure(Outcome.TIMEOUT));
+                    }
+                })
+                .subscribe(result -> {
+                    try {
+                        if (result != null && result.isSuccess() && result.value().isPresent()) {
+                            ProductPayload payload = result.value().get();
+                            values.put(slug, payload);
+                            if (readModel != null && readModel.isEnabled()) {
+                                readModel.writeCatalogL2Async(slug, payload);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        loading.remove(slug, shared);
+                        shared.complete(result != null ? result : CallResult.failure(Outcome.CONNECT_ERROR));
+                    }
                 }, error -> {
                     // DependencyGuard luôn trả CallResult; nhánh này chỉ để không bỏ rơi request đang chờ.
                     loading.remove(slug, shared);
-                    shared.complete(CallResult.failure(Outcome.CONNECT_ERROR));
+                    shared.complete(CallResult.failure(
+                            error instanceof TimeoutException ? Outcome.TIMEOUT : Outcome.CONNECT_ERROR));
                 });
     }
 
