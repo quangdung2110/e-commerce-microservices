@@ -36,6 +36,17 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, Long
     List<Long> findPublicActiveAfter(@Param("userId") UUID userId, @Param("now") Instant now,
                                      @Param("afterId") long afterId, Pageable pageable);
 
+    /** All currently active public promotion IDs ordered by ID (small catalog set, suitable for short-TTL L1 cache). */
+    @Query("""
+            select p.id from PromotionEntity p, CampaignEntity c
+            where p.campaignId = c.id and p.enabled = true
+              and c.publicationStatus = 'PUBLISHED'
+              and c.startTime <= :now and c.endTime > :now
+              and p.distributionMode in ('PUBLIC_SAVE', 'LIMITED_CLAIM')
+            order by p.id asc
+            """)
+    List<Long> findAllPublicActiveIds(@Param("now") Instant now);
+
     /** Cache-miss batch, including campaign fields, without loading managed entities. */
     @Query("""
             select new com.platform.promotionservice.service.PromotionView(

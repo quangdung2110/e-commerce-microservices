@@ -153,11 +153,11 @@ class TracingSpansTest extends AbstractCheckoutTest {
         Span options = only("checkout.voucher_options");
         List<Span> trace = traceOf(options);
         child(options, trace, "checkout.dependency", "dependency", "promotion_options");
-        child(options, trace, "checkout.redis", "operation", "hmget");
+        child(options, trace, "checkout.redis", "operation", "hmget_control_snapshot");
     }
 
     @Test
-    @DisplayName("A failing dependency carries its outcome, fails the use case span, and the waves after it never run")
+    @DisplayName("Cart failure is traced and prevents dependencies that require the cart snapshot")
     void failedDependencyFailsTheUseCase() {
         String user = newUser();
         stubCart(problem(503, "UNAVAILABLE"));
@@ -171,6 +171,6 @@ class TracingSpansTest extends AbstractCheckoutTest {
         Span cart = child(preview, traceOf(preview), "checkout.dependency", "dependency", "cart");
         assertThat(cart.attributes().get("outcome")).isIn("5xx", "connect_error");
         assertThat(childrenOf(preview, traceOf(preview))).noneMatch(span ->
-                "user".equals(span.attributes().get("dependency")));
+                List.of("product", "inventory", "promotion_calculation").contains(String.valueOf(span.attributes().get("dependency"))));
     }
 }

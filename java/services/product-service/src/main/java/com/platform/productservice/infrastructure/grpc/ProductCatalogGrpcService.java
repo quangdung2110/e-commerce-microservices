@@ -18,15 +18,17 @@ import com.platform.productservice.domain.entity.ProductMediaEntity;
 import com.platform.productservice.domain.entity.SkuEntity;
 import com.platform.productservice.domain.enums.MediaType;
 import com.platform.productservice.domain.enums.ProductStatus;
+import com.platform.productservice.infrastructure.cache.ProductCacheStore;
 import com.platform.productservice.infrastructure.persistence.ProductMediaRepository;
 import com.platform.productservice.infrastructure.persistence.ProductRepository;
+import com.platform.productservice.infrastructure.persistence.ReadDeadlineSupport;
 import com.platform.productservice.infrastructure.persistence.SkuRepository;
 import com.platform.productservice.service.support.CategoryTreeService;
 import com.platform.productservice.service.support.VariantNameResolver;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -65,9 +67,11 @@ public class ProductCatalogGrpcService extends ProductServiceGrpc.ProductService
     private final ProductMediaRepository mediaRepository;
     private final CategoryTreeService categoryTree;
     private final VariantNameResolver variantNames;
+    private final TransactionTemplate transactionTemplate;
+    private final ProductCacheStore cacheStore;
+    private final ReadDeadlineSupport readDeadlineSupport;
 
     @Override
-    @Transactional(readOnly = true)
     public void getSku(GetSkuRequest request, StreamObserver<GetSkuResponse> responseObserver) {
         UUID skuId;
         try {
@@ -78,42 +82,45 @@ public class ProductCatalogGrpcService extends ProductServiceGrpc.ProductService
             return;
         }
 
-        Optional<SkuEntity> sku = skuRepository.findById(skuId);
-        if (sku.isEmpty()) {
-            responseObserver.onNext(GetSkuResponse.newBuilder()
-                    .setNotFound(SkuNotFound.newBuilder().setSkuId(request.getSkuId()).build())
-                    .build());
-            responseObserver.onCompleted();
-            return;
-        }
-
-        ProductEntity product = productRepository.findById(sku.get().getProductId()).orElse(null);
-        if (product == null) {
-            responseObserver.onNext(GetSkuResponse.newBuilder()
-                    .setNotFound(SkuNotFound.newBuilder().setSkuId(request.getSkuId()).build())
-                    .build());
-            responseObserver.onCompleted();
-            return;
-        }
-
+        ProductCacheStore.SkuCacheEntry entry = cacheStore.getOrLoadSku(skuId, () -> loadSingleSku(skuId));
         GetSkuResponse.Builder response = GetSkuResponse.newBuilder();
-        if (!catalogActive(product, sku.get())) {
+        if (entry == null || entry.kind() == ProductCacheStore.SkuEntryKind.NOT_FOUND) {
+            response.setNotFound(SkuNotFound.newBuilder().setSkuId(request.getSkuId()).build());
+        } else if (entry.kind() == ProductCacheStore.SkuEntryKind.UNAVAILABLE) {
             response.setUnavailable(SkuUnavailable.newBuilder()
                     .setSkuId(request.getSkuId())
                     .setReason(SkuUnavailableReason.SKU_UNAVAILABLE_REASON_INACTIVE)
                     .build());
         } else {
-            List<ProductMediaEntity> media =
-                    mediaRepository.findByProductIdOrderBySortOrderAscMediaIdAsc(product.getProductId());
-            response.setSku(toProto(product, sku.get(), media, categoryIds(product, new HashMap<>()),
-                    variantNames.resolve(List.of(sku.get())).getOrDefault(skuId, "")));
+            response.setSku(entry.proto());
         }
         responseObserver.onNext(response.build());
         responseObserver.onCompleted();
     }
 
+    private ProductCacheStore.SkuCacheEntry loadSingleSku(UUID skuId) {
+        return transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            readDeadlineSupport.applyGrpcCallerDeadline();
+            Optional<SkuEntity> sku = skuRepository.findById(skuId);
+            if (sku.isEmpty()) {
+                return ProductCacheStore.SkuCacheEntry.notFound();
+            }
+            ProductEntity product = productRepository.findById(sku.get().getProductId()).orElse(null);
+            if (product == null) {
+                return ProductCacheStore.SkuCacheEntry.notFound();
+            }
+            if (!catalogActive(product, sku.get())) {
+                return ProductCacheStore.SkuCacheEntry.unavailable();
+            }
+            List<ProductMediaEntity> media = mediaRepository.findBatchThumbnails(Set.of(product.getProductId()));
+            Sku proto = toProto(product, sku.get(), media, categoryIds(product, new HashMap<>()),
+                    variantNames.resolve(List.of(sku.get())).getOrDefault(skuId, ""));
+            return ProductCacheStore.SkuCacheEntry.active(proto);
+        });
+    }
+
     @Override
-    @Transactional(readOnly = true)
     public void getBatchSkus(GetBatchSkusRequest request,
                              StreamObserver<GetBatchSkusResponse> responseObserver) {
         Set<String> requestedIds = new LinkedHashSet<>(request.getSkuIdsList());
@@ -136,38 +143,68 @@ public class ProductCatalogGrpcService extends ProductServiceGrpc.ProductService
             }
         }
 
-        Map<UUID, SkuEntity> skus = skuRepository.findAllById(skuIds).stream()
-                .collect(Collectors.toMap(SkuEntity::getSkuId, Function.identity()));
-        Set<UUID> productIds = skus.values().stream()
-                .map(SkuEntity::getProductId)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<UUID, ProductEntity> products = productIds.isEmpty()
-                ? Map.of()
-                : productRepository.findAllById(productIds).stream()
-                        .collect(Collectors.toMap(ProductEntity::getProductId, Function.identity()));
-        Map<UUID, List<ProductMediaEntity>> mediaByProduct = productIds.isEmpty()
-                ? Map.of()
-                : mediaRepository.findByProductIdInOrderBySortOrderAscMediaIdAsc(productIds).stream()
-                        .collect(Collectors.groupingBy(ProductMediaEntity::getProductId));
+        Map<UUID, ProductCacheStore.SkuCacheEntry> resolved = cacheStore.getBatchCachedSkus(skuIds);
+        List<UUID> misses = skuIds.stream().filter(id -> !resolved.containsKey(id)).toList();
+        if (!misses.isEmpty()) {
+            Map<UUID, ProductCacheStore.SkuCacheEntry> loaded = loadBatchSkus(misses);
+            if (loaded != null) {
+                resolved.putAll(loaded);
+                cacheStore.putBatchSkus(loaded);
+            }
+        }
 
-        Map<UUID, String> names = variantNames.resolve(skus.values());
-        Map<UUID, List<String>> ancestry = new HashMap<>();
         for (UUID skuId : skuIds) {
-            SkuEntity sku = skus.get(skuId);
-            ProductEntity product = sku == null ? null : products.get(sku.getProductId());
-            if (sku == null || product == null) {
+            ProductCacheStore.SkuCacheEntry entry = resolved.get(skuId);
+            if (entry == null || entry.kind() == ProductCacheStore.SkuEntryKind.NOT_FOUND) {
                 response.addNotFoundSkuIds(skuId.toString());
-            } else if (!catalogActive(product, sku)) {
+            } else if (entry.kind() == ProductCacheStore.SkuEntryKind.UNAVAILABLE) {
                 response.addUnavailableSkuIds(skuId.toString());
             } else {
-                response.putSkus(skuId.toString(), toProto(product, sku,
-                        mediaByProduct.getOrDefault(product.getProductId(), List.of()),
-                        categoryIds(product, ancestry), names.getOrDefault(skuId, "")));
+                response.putSkus(skuId.toString(), entry.proto());
             }
         }
 
         responseObserver.onNext(response.build());
         responseObserver.onCompleted();
+    }
+
+    private Map<UUID, ProductCacheStore.SkuCacheEntry> loadBatchSkus(List<UUID> skuIds) {
+        return transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            readDeadlineSupport.applyGrpcCallerDeadline();
+            Map<UUID, SkuEntity> skus = skuRepository.findAllById(skuIds).stream()
+                    .collect(Collectors.toMap(SkuEntity::getSkuId, Function.identity()));
+            Set<UUID> productIds = skus.values().stream()
+                    .map(SkuEntity::getProductId)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            Map<UUID, ProductEntity> products = productIds.isEmpty()
+                    ? Map.of()
+                    : productRepository.findAllById(productIds).stream()
+                            .collect(Collectors.toMap(ProductEntity::getProductId, Function.identity()));
+            Map<UUID, List<ProductMediaEntity>> mediaByProduct = productIds.isEmpty()
+                    ? Map.of()
+                    : mediaRepository.findBatchThumbnails(productIds).stream()
+                            .collect(Collectors.groupingBy(ProductMediaEntity::getProductId));
+
+            Map<UUID, String> names = variantNames.resolve(skus.values());
+            Map<UUID, List<String>> ancestry = new HashMap<>();
+            Map<UUID, ProductCacheStore.SkuCacheEntry> out = new HashMap<>(skuIds.size() * 2);
+            for (UUID skuId : skuIds) {
+                SkuEntity sku = skus.get(skuId);
+                ProductEntity product = sku == null ? null : products.get(sku.getProductId());
+                if (sku == null || product == null) {
+                    out.put(skuId, ProductCacheStore.SkuCacheEntry.notFound());
+                } else if (!catalogActive(product, sku)) {
+                    out.put(skuId, ProductCacheStore.SkuCacheEntry.unavailable());
+                } else {
+                    Sku proto = toProto(product, sku,
+                            mediaByProduct.getOrDefault(product.getProductId(), List.of()),
+                            categoryIds(product, ancestry), names.getOrDefault(skuId, ""));
+                    out.put(skuId, ProductCacheStore.SkuCacheEntry.active(proto));
+                }
+            }
+            return out;
+        });
     }
 
     /** Catalog availability = Product ACTIVE và SKU ACTIVE; không liên quan tồn kho. */

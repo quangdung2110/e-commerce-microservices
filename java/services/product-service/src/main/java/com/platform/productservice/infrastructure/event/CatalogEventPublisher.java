@@ -12,7 +12,9 @@ import com.platform.productservice.domain.entity.SkuEntity;
 import com.platform.productservice.domain.enums.AggregateType;
 import com.platform.productservice.domain.enums.CategoryChangeKind;
 import com.platform.productservice.domain.enums.SkuChangeKind;
-import lombok.RequiredArgsConstructor;
+import com.platform.productservice.infrastructure.cache.CatalogMutatedEvent;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -34,11 +36,28 @@ import java.util.UUID;
  * field ngoài hợp đồng.
  */
 @Component
-@RequiredArgsConstructor
 public class CatalogEventPublisher {
 
     private final ObjectMapper objectMapper;
     private final OutboxWriter outboxWriter;
+    private final ApplicationEventPublisher springEvents;
+
+    public CatalogEventPublisher(ObjectMapper objectMapper, OutboxWriter outboxWriter) {
+        this(objectMapper, outboxWriter, null);
+    }
+
+    @Autowired
+    public CatalogEventPublisher(ObjectMapper objectMapper, OutboxWriter outboxWriter, ApplicationEventPublisher springEvents) {
+        this.objectMapper = objectMapper;
+        this.outboxWriter = outboxWriter;
+        this.springEvents = springEvents;
+    }
+
+    private void signalCacheEviction(CatalogMutatedEvent event) {
+        if (springEvents != null) {
+            springEvents.publishEvent(event);
+        }
+    }
 
     /**
      * Snapshot đầy đủ của một SKU bị ảnh hưởng, kèm Product context.
@@ -68,6 +87,7 @@ public class CatalogEventPublisher {
                 product.getProductId(),
                 product.getProductId(),
                 now);
+        signalCacheEviction(CatalogMutatedEvent.forProduct(product.getSlug(), List.of(sku.getSkuId())));
     }
 
     /** Tombstone một SKU; revision phải là revision kế tiếp của Product. */
@@ -86,6 +106,7 @@ public class CatalogEventPublisher {
                 productId,
                 productId,
                 now);
+        signalCacheEviction(CatalogMutatedEvent.forSkus(List.of(skuId)));
     }
 
     /** Tombstone Product kèm toàn bộ SKU đã bị xóa theo cascade. */
@@ -105,6 +126,7 @@ public class CatalogEventPublisher {
                 productId,
                 productId,
                 now);
+        signalCacheEviction(CatalogMutatedEvent.forSkus(skuIds));
     }
 
     /**
@@ -159,6 +181,7 @@ public class CatalogEventPublisher {
                 category.getCategoryId(),
                 category.getCategoryId(),
                 now);
+        signalCacheEviction(CatalogMutatedEvent.all());
     }
 
     public void categoryDeleted(UUID categoryId, long categoryRevision, Instant now) {

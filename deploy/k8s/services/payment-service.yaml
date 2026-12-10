@@ -57,11 +57,11 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: dev
         - name: PAYMENT_DATABASE_URL
-          value: jdbc:postgresql://postgres:5432/payment_service
+          value: jdbc:postgresql://postgres-ops:5432/payment_service
         - name: PAYMENT_DATABASE_USERNAME
           value: payment_service
         - name: DB_PASSWORD
@@ -82,19 +82,23 @@ spec:
           value: 2026-08-26.dahlia
         - name: PAYMENT_CRYPTO_LOCAL_KEY
           value: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080
         startupProbe:
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
           failureThreshold: 120
         readinessProbe:
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 10
           timeoutSeconds: 5

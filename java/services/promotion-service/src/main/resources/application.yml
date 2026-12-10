@@ -1,4 +1,11 @@
 spring:
+  threads:
+    virtual:
+      enabled: false
+  task:
+    scheduling:
+      pool:
+        size: 6
   http:
     converters:
       preferred-json-mapper: jackson2
@@ -12,9 +19,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 16
-      minimum-idle: 4
+      minimum-idle: 12
       idle-timeout: 300000
-      connection-timeout: 20000
+      connection-timeout: 3000
       max-lifetime: 1200000
 
   jpa:
@@ -71,9 +78,12 @@ server:
   shutdown: graceful
   tomcat:
     connection-timeout: 5000
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
     threads:
-      max: 200
-      min-spare: 10
+      max: ${TOMCAT_MAX_THREADS:128}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:16}
+    accept-count: 256
 
 # Cấu hình riêng của service (docs/promotion/operations.md §3).
 promotion:

@@ -16,6 +16,13 @@ spring:
       fail-on-unknown-properties: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 1s
+      connect-timeout: 1s
 
 server:
   port: ${SERVER_PORT:8080}
@@ -34,34 +41,53 @@ pdp:
   # ADR-011: chỉ catalog Product (không stock, không review); TTL là độ trễ tối đa của giá/tên/ảnh trên PDP.
   catalog-cache:
     enabled: ${PDP_CATALOG_CACHE_ENABLED:true}
-    ttl: ${PDP_CATALOG_CACHE_TTL:10s}
+    ttl: ${PDP_CATALOG_CACHE_TTL:15s}
     max-weight: ${PDP_CATALOG_CACHE_MAX_WEIGHT:64MB}
+  projection:
+    enabled: ${PDP_PROJECTION_ENABLED:false}
+    inventory-l1-ttl: ${PDP_INVENTORY_L1_TTL:60s}
+    inventory-l2-ttl: ${PDP_INVENTORY_L2_TTL:300s}
+    review-l1-ttl: ${PDP_REVIEW_L1_TTL:60s}
+    review-l2-ttl: ${PDP_REVIEW_L2_TTL:300s}
+    catalog-l2-ttl: ${PDP_CATALOG_L2_TTL:600s}
+    redis-timeout: ${PDP_PROJECTION_REDIS_TIMEOUT:50ms}
+    kafka:
+      enabled: ${PDP_PROJECTION_KAFKA_ENABLED:false}
+      bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:}
+      group-id: ${PDP_PROJECTION_KAFKA_GROUP_ID:pdp-bff-projection}
+      product-topic: ${PDP_PRODUCT_TOPIC:t.product.events}
+      inventory-topic: ${PDP_INVENTORY_TOPIC:t.inventory.stock.events.v1}
+      review-topic: ${PDP_REVIEW_TOPIC:t.review.events}
+      security-protocol: ${PDP_KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      sasl-mechanism: ${PDP_KAFKA_SASL_MECHANISM:SCRAM-SHA-512}
+      sasl-username: ${KAFKA_SASL_USERNAME:}
+      sasl-password: ${KAFKA_SASL_PASSWORD:}
   product:
     enabled: true
     base-url: ${PDP_PRODUCT_BASE_URL:}
     timeout: 400ms
     bulkhead: 100
-    slow-call-threshold: 320ms
+    slow-call-threshold: 360ms
   inventory:
     # Tắt tới khi đạt rollout gate (docs/product-detail-bff/README.md).
     enabled: ${PDP_INVENTORY_ENABLED:false}
     base-url: ${PDP_INVENTORY_BASE_URL:}
     timeout: 300ms
     bulkhead: 80
-    slow-call-threshold: 240ms
+    slow-call-threshold: 270ms
   review:
     enabled: ${PDP_REVIEW_ENABLED:true}
     base-url: ${PDP_REVIEW_BASE_URL:}
     preview-limit: ${PDP_REVIEW_PREVIEW_LIMIT:3}
     timeout: 300ms
     bulkhead: 80
-    slow-call-threshold: 240ms
+    slow-call-threshold: 270ms
   circuit-breaker:
     sliding-window: 10s
-    minimum-calls: 20
+    minimum-calls: 50
     failure-rate-threshold: 50
-    slow-call-rate-threshold: 50
-    open-duration: 10s
+    slow-call-rate-threshold: 80
+    open-duration: 5s
     half-open-calls: 5
   media:
     cdn-base-url: ${PDP_MEDIA_CDN_BASE_URL:}
@@ -97,6 +123,9 @@ management:
       # readiness (operations.md §Health và degradation) còn graceful shutdown vẫn đưa
       # readiness về OUT_OF_SERVICE. Ghi đè include sẽ bỏ readinessState; cấu hình sai thì
       # ứng dụng đã không khởi động được.
+  health:
+    redis:
+      enabled: false
   metrics:
     distribution:
       percentiles-histogram:

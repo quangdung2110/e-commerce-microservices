@@ -41,6 +41,11 @@ final class UpstreamHttp {
     static WebClient build(WebClient.Builder builder, ClientTransports transports, String name, String baseUrl, int bulkhead) {
         ConnectionProvider pool = ConnectionProvider.builder("checkout-" + name)
                 .maxConnections(bulkhead)
+                .lifo()
+                .maxIdleTime(Duration.ofSeconds(30))
+                .maxLifeTime(Duration.ofMinutes(5))
+                .evictInBackground(Duration.ofSeconds(15))
+                .pendingAcquireTimeout(Duration.ofSeconds(1))
                 .metrics(true)
                 .build();
         HttpClient httpClient = transports.register(name, pool, CONNECT_TIMEOUT_MILLIS, baseUrl);

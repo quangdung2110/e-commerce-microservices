@@ -55,7 +55,7 @@ spec:
         - migrate
         - up
         - --dsn
-        - postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable
+        - postgres://postgres:postgres@postgres-ops:5432/notification_db?sslmode=disable
       containers:
       - name: notification-service
         image: e-commerce-microservices-notification-service:latest
@@ -64,13 +64,13 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: NOTIFICATION_APP_ENV
           value: development
         - name: NOTIFICATION_APP_ROLE
           value: all
         - name: NOTIFICATION_DATABASE_HOST
-          value: postgres
+          value: postgres-ops
         - name: NOTIFICATION_DATABASE_NAME
           value: notification_db
         - name: NOTIFICATION_DATABASE_USERNAME
@@ -111,6 +111,10 @@ spec:
           value: http://localhost:3000
         - name: NOTIFICATION_OUTBOX_PUBLISHER
           value: poller
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs

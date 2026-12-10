@@ -43,6 +43,13 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  tomcat:
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
+    threads:
+      max: ${TOMCAT_MAX_THREADS:128}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:16}
+    accept-count: 256
 
 inventory:
   # Manual fail-closed switch executed by Platform/SRE (operations.md §1, ADR-027).
@@ -95,21 +102,21 @@ inventory:
     # competing with synchronous command commits on WAL fsync without weakening command durability.
     async-commit: ${INVENTORY_WORKERS_ASYNC_COMMIT:true}
     # Poll delay when no dirty work is claimable or the claim fails.
-    projector-interval: PT0.05S
+    projector-interval: ${INVENTORY_WORKERS_PROJECTOR_INTERVAL:PT0.05S}
     projector-batch-size: ${INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE:64}
     projector-commit-batch-size: ${INVENTORY_WORKERS_PROJECTOR_COMMIT_BATCH_SIZE:32}
     projector-parallelism: ${INVENTORY_WORKERS_PROJECTOR_PARALLELISM:2}
     fanout-interval: PT0.5S
     fanout-batch-size: 500
-    readiness-interval: PT0.2S
+    readiness-interval: ${INVENTORY_WORKERS_READINESS_INTERVAL:PT0.5S}
     readiness-batch-size: ${INVENTORY_WORKERS_READINESS_BATCH_SIZE:200}
     readiness-commit-batch-size: ${INVENTORY_WORKERS_READINESS_COMMIT_BATCH_SIZE:50}
     readiness-parallelism: ${INVENTORY_WORKERS_READINESS_PARALLELISM:2}
-    sequencer-interval: PT0.05S
+    sequencer-interval: ${INVENTORY_WORKERS_SEQUENCER_INTERVAL:PT0.2S}
     sequencer-batch-size: 500
     sequencer-lease-ttl: 10s
     claim-ttl: 30s
-    backlog-refresh-interval: PT5S
+    backlog-refresh-interval: ${INVENTORY_WORKERS_BACKLOG_REFRESH_INTERVAL:PT15S}
     orphan-scan-interval: PT5M
     bucket-scan-interval: PT1H
     # Detection-only sweep: each pass compares the next batch of SkuAvailabilityState rows with

@@ -245,7 +245,7 @@ http:
         - url: http://checkout-service.ecommerce.svc.cluster.local:8080
         healthCheck:
           path: /health/ready
-          interval: 10s
+          interval: 30s
           timeout: 5s
         serversTransport: business-api@file
     inventory-service:
@@ -253,8 +253,8 @@ http:
         servers:
         - url: http://inventory-service.ecommerce.svc.cluster.local:8080
         healthCheck:
-          path: /actuator/health
-          interval: 10s
+          path: /actuator/health/readiness
+          interval: 30s
           timeout: 5s
         serversTransport: business-api@file
     notification-service:
@@ -266,8 +266,8 @@ http:
         servers:
         - url: http://order-service.ecommerce.svc.cluster.local:8080
         healthCheck:
-          path: /actuator/health
-          interval: 10s
+          path: /actuator/health/readiness
+          interval: 30s
           timeout: 5s
         serversTransport: business-api@file
     payment-service:
@@ -301,8 +301,8 @@ http:
         servers:
         - url: http://promotion-service.ecommerce.svc.cluster.local:8085
         healthCheck:
-          path: /actuator/health
-          interval: 10s
+          path: /actuator/health/readiness
+          interval: 30s
           timeout: 5s
         serversTransport: business-api@file
     review-service:

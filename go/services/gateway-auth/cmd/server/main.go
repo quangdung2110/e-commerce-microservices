@@ -65,6 +65,12 @@ func run(configPath string) error {
 	redisOptions.DialTimeout = cfg.Redis.Timeout
 	redisOptions.ReadTimeout = cfg.Redis.Timeout
 	redisOptions.WriteTimeout = cfg.Redis.Timeout
+	if redisOptions.PoolSize == 0 {
+		redisOptions.PoolSize = 32
+	}
+	if redisOptions.MinIdleConns == 0 {
+		redisOptions.MinIdleConns = 4
+	}
 	redisClient := goredis.NewClient(redisOptions)
 	defer func() { _ = redisClient.Close() }()
 
@@ -77,7 +83,8 @@ func run(configPath string) error {
 		MaxStale:           cfg.JWKS.MaxStale,
 		MaxKeys:            cfg.JWKS.MaxKeys,
 	})
-	revocations := redis.NewRevocationStore(redisClient, keybuilder.New(cfg.Redis.RevocationPrefix), cfg.Redis.Timeout)
+	revocations := redis.NewRevocationStore(redisClient, keybuilder.New(cfg.Redis.RevocationPrefix), cfg.Redis.Timeout).
+		WithCache(cfg.Redis.RevocationCacheTTL, cfg.Redis.RevocationCacheMaxEntries)
 
 	verifier := service.NewVerifier(service.VerifierConfig{
 		Issuer:            cfg.JWT.Issuer,
@@ -90,6 +97,7 @@ func run(configPath string) error {
 	defer stop()
 
 	go redis.SubscribeJWKSInvalidation(ctx, redisClient, cfg.Redis.JWKSInvalidateChannel, keys, logger)
+	go redis.SubscribeRevocationInvalidation(ctx, redisClient, cfg.Redis.RevocationInvalidateChannel, revocations, logger)
 
 	// Warm the key cache so the first protected request does not pay for it.
 	// A failure here is not fatal: readiness stays DOWN and requests fail closed.
@@ -107,6 +115,9 @@ func run(configPath string) error {
 		ReadHeaderTimeout: cfg.Server.ReadTimeout,
 		ReadTimeout:       cfg.Server.ReadTimeout,
 		WriteTimeout:      cfg.Server.WriteTimeout,
+		// Keep server idle timeout well above Traefik forwardAuth transport idle timeout (90s)
+		// so Go does not fall back to ReadTimeout (3s) and trigger stale-socket EOF races.
+		IdleTimeout: 120 * time.Second,
 	}
 
 	errs := make(chan error, 1)

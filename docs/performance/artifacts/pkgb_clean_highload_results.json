@@ -1,0 +1,439 @@
+{
+  "timestamp": "2026-12-10T15:17:12Z",
+  "gateway_url": "http://10.96.198.15:8088",
+  "pdp_1replica_hot": {
+    "300": {
+      "name": "pdp_1r_hot_300",
+      "target_rps": 300,
+      "duration_sec": 15.01,
+      "scheduled": 4500,
+      "completed": 4500,
+      "dropped": 0,
+      "achieved_rps": 299.81,
+      "status_counts": {
+        "200": 4500
+      },
+      "degraded_count": 0,
+      "latency_ms": {
+        "min": 3.25,
+        "mean": 14.84,
+        "p50": 9.03,
+        "p90": 29.94,
+        "p95": 44.1,
+        "p99": 93.05,
+        "p999": 197.95,
+        "max": 300.71
+      }
+    },
+    "600": {
+      "name": "pdp_1r_hot_600",
+      "target_rps": 600,
+      "duration_sec": 15.005,
+      "scheduled": 9000,
+      "completed": 9000,
+      "dropped": 0,
+      "achieved_rps": 599.8,
+      "status_counts": {
+        "200": 9000
+      },
+      "degraded_count": 0,
+      "latency_ms": {
+        "min": 3.57,
+        "mean": 52.33,
+        "p50": 14.52,
+        "p90": 158.18,
+        "p95": 226.06,
+        "p99": 358.38,
+        "p999": 581.95,
+        "max": 682
+      }
+    },
+    "1000": {
+      "name": "pdp_1r_hot_1000",
+      "target_rps": 1000,
+      "duration_sec": 15.125,
+      "scheduled": 15000,
+      "completed": 15000,
+      "dropped": 0,
+      "achieved_rps": 991.74,
+      "status_counts": {
+        "200": 15000
+      },
+      "degraded_count": 0,
+      "latency_ms": {
+        "min": 3.67,
+        "mean": 67.79,
+        "p50": 50.54,
+        "p90": 150.85,
+        "p95": 192.26,
+        "p99": 303.49,
+        "p999": 439.66,
+        "max": 578.55
+      }
+    },
+    "1250": {
+      "name": "pdp_1r_hot_1250",
+      "target_rps": 1250,
+      "duration_sec": 15.497,
+      "scheduled": 18750,
+      "completed": 18287,
+      "dropped": 463,
+      "achieved_rps": 1180.07,
+      "status_counts": {
+        "200": 18287
+      },
+      "degraded_count": 8,
+      "latency_ms": {
+        "min": 3.15,
+        "mean": 57,
+        "p50": 37.62,
+        "p90": 127.86,
+        "p95": 167.06,
+        "p99": 330.49,
+        "p999": 642.09,
+        "max": 741.68
+      }
+    }
+  },
+  "pdp_1replica_uniform120": {
+    "300": {
+      "name": "pdp_1r_uni_300",
+      "target_rps": 300,
+      "duration_sec": 15.003,
+      "scheduled": 4500,
+      "completed": 4500,
+      "dropped": 0,
+      "achieved_rps": 299.94,
+      "status_counts": {
+        "200": 4500
+      },
+      "degraded_count": 0,
+      "latency_ms": {
+        "min": 3.06,
+        "mean": 12.78,
+        "p50": 6.06,
+        "p90": 21.79,
+        "p95": 44.25,
+        "p99": 133.75,
+        "p999": 270.73,
+        "max": 284.77
+      }
+    },
+    "600": {
+      "name": "pdp_1r_uni_600",
+      "target_rps": 600,
+      "duration_sec": 16.748,
+      "scheduled": 9000,
+      "completed": 4322,
+      "dropped": 4678,
+      "achieved_rps": 258.07,
+      "status_counts": {
+        "200": 3579,
+        "503": 612,
+        "net_err": 131
+      },
+      "degraded_count": 0,
+      "error_samples": [
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000120\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000093\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000083\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000084\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000085\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000086\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000087\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000088\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000092\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000089\": context deadline exceeded"
+      ],
+      "latency_ms": {
+        "min": 3.67,
+        "mean": 341.32,
+        "p50": 17.83,
+        "p90": 334.18,
+        "p95": 3589.18,
+        "p99": 5120.45,
+        "p999": 6595.43,
+        "max": 6603.62
+      }
+    },
+    "1000": {
+      "name": "pdp_1r_uni_1000",
+      "target_rps": 1000,
+      "duration_sec": 15.008,
+      "scheduled": 15000,
+      "completed": 15000,
+      "dropped": 0,
+      "achieved_rps": 999.48,
+      "status_counts": {
+        "200": 14999,
+        "net_err": 1
+      },
+      "degraded_count": 0,
+      "error_samples": [
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000061\": context deadline exceeded"
+      ],
+      "latency_ms": {
+        "min": 2.92,
+        "mean": 36.54,
+        "p50": 13.18,
+        "p90": 104.38,
+        "p95": 135.51,
+        "p99": 203.84,
+        "p999": 299.74,
+        "max": 5005.18
+      }
+    },
+    "1250": {
+      "name": "pdp_1r_uni_1250",
+      "target_rps": 1250,
+      "duration_sec": 15.112,
+      "scheduled": 18750,
+      "completed": 15802,
+      "dropped": 2948,
+      "achieved_rps": 1045.64,
+      "status_counts": {
+        "200": 15359,
+        "503": 443
+      },
+      "degraded_count": 54,
+      "error_samples": [
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+      ],
+      "latency_ms": {
+        "min": 4.19,
+        "mean": 85.6,
+        "p50": 58.96,
+        "p90": 175.05,
+        "p95": 243.01,
+        "p99": 595.97,
+        "p999": 1245.53,
+        "max": 1375.1
+      }
+    }
+  },
+  "pdp_1replica_saturation_peak": {
+    "name": "pdp_1r_sat_peak",
+    "target_rps": 0,
+    "duration_sec": 15.033,
+    "scheduled": 18878,
+    "completed": 18878,
+    "dropped": 0,
+    "achieved_rps": 1255.77,
+    "status_counts": {
+      "200": 18878
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 7.5,
+      "mean": 67.95,
+      "p50": 56.36,
+      "p90": 116.58,
+      "p95": 147.06,
+      "p99": 223.27,
+      "p999": 312.33,
+      "max": 405.04
+    }
+  },
+  "cart_read_200rps": {
+    "name": "cart_read_200",
+    "target_rps": 200,
+    "duration_sec": 15.648,
+    "scheduled": 3000,
+    "completed": 2835,
+    "dropped": 165,
+    "achieved_rps": 181.17,
+    "status_counts": {
+      "200": 2835
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 5.81,
+      "mean": 146.26,
+      "p50": 14.24,
+      "p90": 269.02,
+      "p95": 537.51,
+      "p99": 2680.98,
+      "p999": 3055.76,
+      "max": 3115.24
+    }
+  },
+  "cart_read_500rps": {
+    "name": "cart_read_500",
+    "target_rps": 500,
+    "duration_sec": 15.84,
+    "scheduled": 7500,
+    "completed": 7340,
+    "dropped": 160,
+    "achieved_rps": 463.37,
+    "status_counts": {
+      "200": 7340
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 7.13,
+      "mean": 173.76,
+      "p50": 159.73,
+      "p90": 318.71,
+      "p95": 402.93,
+      "p99": 795.17,
+      "p999": 950.53,
+      "max": 1033.42
+    }
+  },
+  "cart_add_150rps": {
+    "name": "cart_add_150",
+    "target_rps": 150,
+    "duration_sec": 10.003,
+    "scheduled": 1500,
+    "completed": 1500,
+    "dropped": 0,
+    "achieved_rps": 149.95,
+    "status_counts": {
+      "200": 1461,
+      "201": 39
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 4.4,
+      "mean": 164.97,
+      "p50": 83.55,
+      "p90": 386.26,
+      "p95": 573.9,
+      "p99": 1144.34,
+      "p999": 1335.05,
+      "max": 1336.58
+    }
+  },
+  "checkout_preview": {
+    "count": 120,
+    "statuses": {
+      "200": 120
+    },
+    "error_samples": [],
+    "p50_ms": 101.21,
+    "p95_ms": 185.54,
+    "p99_ms": 270.69,
+    "max_ms": 3448.8
+  },
+  "checkout_voucher_options": {
+    "count": 120,
+    "statuses": {
+      "503": 2,
+      "200": 118
+    },
+    "error_samples": [
+      "HTTP 503: {\"type\":\"https://errors.ecommerce.local/voucher-options-unavailable\",\"title\":\"Voucher options are temporarily unavailable\",\"status\":503,\"detail\":\"Voucher option",
+      "HTTP 503: {\"type\":\"https://errors.ecommerce.local/voucher-options-unavailable\",\"title\":\"Voucher options are temporarily unavailable\",\"status\":503,\"detail\":\"Voucher option"
+    ],
+    "p50_ms": 71.63,
+    "p95_ms": 171.46,
+    "p99_ms": 1059.39,
+    "max_ms": 1477.37
+  },
+  "event_freshness_proof": {
+    "slug": "bench-p-000001",
+    "sku_id": "01a00408-82ed-78fe-8c2c-a38aa6d54188",
+    "before": "IN_STOCK",
+    "after_kafka_event": "OUT_OF_STOCK",
+    "commit_to_visible_ms": 295.1
+  },
+  "idle_postgres_isolation": {
+    "postgres_catalog_tier": {
+      "total_xact_per_sec": 1.7,
+      "by_db": {
+        "cart_db": 0.0,
+        "promotion_service": 0.7,
+        "inventory_service": 0.0,
+        "order_service": 0.0,
+        "auth_db": 0.2,
+        "user_service": 0.0,
+        "payment_service": 0.0,
+        "temporal": 0.0,
+        "notification_db": 0.0,
+        "temporal_visibility": 0.2,
+        "product_service": 0.6,
+        "review_service": 0.0
+      }
+    },
+    "postgres_ops_tier": {
+      "total_xact_per_sec": 39.0,
+      "by_db": {
+        "cart_db": 0.0,
+        "promotion_service": 0.0,
+        "inventory_service": 13.6,
+        "order_service": 5.0,
+        "auth_db": 0.0,
+        "user_service": 0.0,
+        "payment_service": 0.0,
+        "temporal": 4.0,
+        "notification_db": 16.2,
+        "temporal_visibility": 0.0,
+        "product_service": 0.2,
+        "review_service": 0.0
+      }
+    }
+  },
+  "pdp_bff_prometheus_excerpt": [
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 14",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 0.01",
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 226",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 0.067",
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 5",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 0.0",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 0.0",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 0.0",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 0.0",
+    "pdp_catalog_cache_requests_total{result=\"coalesced\"} 2124.0",
+    "pdp_catalog_cache_requests_total{result=\"hit\"} 153481.0",
+    "pdp_catalog_cache_requests_total{result=\"miss\"} 3155.0",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"budget_skipped\"} 8",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"circuit_open\"} 677",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"} 340",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"} 274",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"circuit_open\"} 2154",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"} 148",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"} 275",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"5xx\"} 3",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"budget_skipped\"} 18",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"circuit_open\"} 760",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"} 323",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"} 278",
+    "pdp_read_model_requests_total{result=\"coalesced\",section=\"inventory\"} 328.0",
+    "pdp_read_model_requests_total{result=\"coalesced\",section=\"review\"} 355.0",
+    "pdp_read_model_requests_total{result=\"event_projected\",section=\"inventory\"} 4.0",
+    "pdp_read_model_requests_total{result=\"l1_hit\",section=\"inventory\"} 151780.0",
+    "pdp_read_model_requests_total{result=\"l1_hit\",section=\"review\"} 151534.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"catalog\"} 481.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"inventory\"} 397.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"review\"} 398.0",
+    "pdp_read_model_requests_total{result=\"miss\",section=\"inventory\"} 1372.0",
+    "pdp_read_model_requests_total{result=\"miss\",section=\"review\"} 1429.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"closed\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"half_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"closed\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"half_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"open\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"closed\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"half_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"open\"} 0.0"
+  ]
+}

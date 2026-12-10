@@ -44,6 +44,7 @@ public class RatingAggregateService {
     private final ObjectMapper eventMapper;
     private final ReviewMetrics metrics;
     private final TransactionTemplate transactions;
+    private final ReviewQueryService queries;
 
     public RatingAggregateService(RatingAggregateRepository aggregates,
                                   ReviewRepository reviews,
@@ -53,7 +54,8 @@ public class RatingAggregateService {
                                   TransactionClock clock,
                                   @Qualifier("eventObjectMapper") ObjectMapper eventMapper,
                                   ReviewMetrics metrics,
-                                  TransactionTemplate transactions) {
+                                  TransactionTemplate transactions,
+                                  ReviewQueryService queries) {
         this.aggregates = aggregates;
         this.reviews = reviews;
         this.receipts = receipts;
@@ -63,6 +65,7 @@ public class RatingAggregateService {
         this.eventMapper = eventMapper;
         this.metrics = metrics;
         this.transactions = transactions;
+        this.queries = queries;
     }
 
     /**
@@ -92,6 +95,7 @@ public class RatingAggregateService {
         Instant now = clock.now();
         RatingAggregate updated = aggregates.applyDelta(productId, delta);
         writeMetricsSnapshot(updated, now);
+        queries.evictPdpSummary(productId);
     }
 
     private RatingDelta deltaOf(ReviewEventType type, JsonNode data) {

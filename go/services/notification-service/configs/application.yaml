@@ -37,14 +37,14 @@ database:
   sslmode: "disable"
   conn_max_lifetime: 30m
   connect_timeout: 5s
-  pools:                    # bulkhead per role (06-backpressure.md §3)
-    consumer: 10
-    deliver_critical: 5
-    deliver_transactional: 10
-    deliver_bulk: 15
-    track: 5
-    api: 10
-    jobs: 3
+  pools:                    # bulkhead per role (06-backpressure.md §3); bounded for shared single-node Postgres
+    consumer: 4
+    deliver_critical: 2
+    deliver_transactional: 4
+    deliver_bulk: 4
+    track: 2
+    api: 4
+    jobs: 2
 
 redis:
   host: "localhost"

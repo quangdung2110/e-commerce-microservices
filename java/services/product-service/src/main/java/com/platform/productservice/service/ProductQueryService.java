@@ -7,8 +7,10 @@ import com.platform.productservice.domain.entity.ProductMediaEntity;
 import com.platform.productservice.domain.entity.SkuEntity;
 import com.platform.productservice.domain.enums.ProductStatus;
 import com.platform.productservice.domain.enums.SkuStatus;
+import com.platform.productservice.infrastructure.cache.ProductCacheStore;
 import com.platform.productservice.infrastructure.persistence.ProductMediaRepository;
 import com.platform.productservice.infrastructure.persistence.ProductRepository;
+import com.platform.productservice.infrastructure.persistence.ReadDeadlineSupport;
 import com.platform.productservice.infrastructure.persistence.SkuRepository;
 import com.platform.productservice.service.support.BuyerDetailAssembler;
 import com.platform.productservice.service.support.CatalogAssembler;
@@ -18,9 +20,14 @@ import com.platform.productservice.web.dto.ProductDtos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Read path quản trị. Đây không phải API browse/search cho shopper: Search sở
@@ -28,10 +35,11 @@ import java.util.UUID;
  *
  * <p>Ngoại lệ duy nhất là {@link #getBuyerDetail(String)}, point-read catalog
  * cho Product Detail BFF; nó vẫn không phải browse API và không trả tồn kho.
+ * Uses a short-TTL L1 cache (5s) outside {@code @Transactional} so hot PDP bursts
+ * never acquire a JDBC connection on cache hits.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ProductQueryService {
 
     private final ProductRepository productRepository;
@@ -40,7 +48,15 @@ public class ProductQueryService {
     private final CatalogAssembler assembler;
     private final BuyerDetailAssembler buyerAssembler;
     private final CursorCodec cursorCodec;
+    private final TransactionTemplate transactionTemplate;
+    private final ProductCacheStore cacheStore;
+    private final ReadDeadlineSupport readDeadlineSupport;
 
+    public void evictBuyerDetailCache() {
+        cacheStore.evictAllLocal();
+    }
+
+    @Transactional(readOnly = true)
     public ProductDtos.ProductPageResponse list(UUID categoryId,
                                                 ProductStatus status,
                                                 String cursor,
@@ -59,6 +75,7 @@ public class ProductQueryService {
                 products.stream().map(assembler::toProductSummary).toList(), nextCursor);
     }
 
+    @Transactional(readOnly = true)
     public ProductDtos.ProductResponse get(UUID productId) {
         ProductEntity product = productRepository.findById(productId)
                 .orElseThrow(() -> DomainException.of(ErrorCode.PRODUCT_NOT_FOUND,
@@ -71,18 +88,18 @@ public class ProductQueryService {
 
     /**
      * Buyer-read theo slug cho Product Detail BFF (ADR-015, ADR-018, WF-PRODUCT-007).
-     *
-     * <p>Chỉ Product {@code ACTIVE} được trả, SKU {@code INACTIVE} bị lọc cùng media
-     * của chúng, và Product không còn SKU saleable trả {@code 404}. Slug không tồn tại,
-     * {@code DRAFT} và {@code HIDDEN} dùng chung một lỗi để không rò rỉ sự tồn tại của
-     * catalog chưa công bố.
-     *
-     * <p>Response là projection buyer đã resolve category path, nhãn thuộc tính, trục
-     * biến thể và gallery giới hạn. Nó không có field tồn kho nào —
-     * {@link BuyerDtos.BuyerProductDetail} không định nghĩa chúng — và method này không
-     * gọi Inventory hay Search. Availability theo SKU là read composition của BFF.
+     * Uses two-tier L1 (30s > BFF 10s) + optional Redis L2 (120s) + singleflight coalescing
+     * outside {@code @Transactional} so cache hits never acquire a JDBC connection.
      */
     public BuyerDtos.BuyerProductDetail getBuyerDetail(String slug) {
+        return cacheStore.getOrLoadBuyerDetail(slug, () -> transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            readDeadlineSupport.applyHttpCallerDeadline();
+            return loadBuyerDetail(slug);
+        }));
+    }
+
+    private BuyerDtos.BuyerProductDetail loadBuyerDetail(String slug) {
         ProductEntity product = productRepository.findBySlug(slug)
                 .filter(candidate -> candidate.getStatus() == ProductStatus.ACTIVE)
                 .orElseThrow(() -> DomainException.of(ErrorCode.PRODUCT_NOT_FOUND,
@@ -98,11 +115,9 @@ public class ProductQueryService {
         }
 
         UUID productId = product.getProductId();
-        return buyerAssembler.toBuyerDetail(
-                product,
-                saleableSkus,
-                mediaRepository.findBuyerGallery(productId,
-                        BuyerDetailAssembler.PRODUCT_MEDIA_LIMIT, BuyerDetailAssembler.SKU_MEDIA_LIMIT),
+        List<ProductMediaEntity> gallery = mediaRepository.findBuyerGallery(productId,
+                BuyerDetailAssembler.PRODUCT_MEDIA_LIMIT, BuyerDetailAssembler.SKU_MEDIA_LIMIT);
+        return buyerAssembler.toBuyerDetail(product, saleableSkus, gallery,
                 mediaRepository.findThumbnailCandidates(productId));
     }
 }

@@ -67,7 +67,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: AUTH_DATABASE_HOST
           value: postgres
         - name: AUTH_DATABASE_PORT
@@ -96,6 +96,10 @@ spec:
           value: auth-service-local-dev
         - name: AUTH_KEYS_MASTER_KEY
           value: CU5K/J8X8Ys5MfXuFncgDtQ2YOSgDTnDqcQzj+IBpj0=
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs

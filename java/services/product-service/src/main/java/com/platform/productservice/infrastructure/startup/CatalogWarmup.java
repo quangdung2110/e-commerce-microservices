@@ -1,10 +1,19 @@
 package com.platform.productservice.infrastructure.startup;
 
+import com.ecommerce.contracts.common.v1.Money;
 import com.ecommerce.contracts.product.v1.GetBatchSkusRequest;
 import com.ecommerce.contracts.product.v1.GetSkuRequest;
 import com.ecommerce.contracts.product.v1.ProductServiceGrpc;
+import com.ecommerce.contracts.product.v1.Sku;
+import com.ecommerce.contracts.product.v1.SkuStatus;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.protobuf.Timestamp;
 import com.platform.productservice.config.ProductProperties;
+import com.platform.productservice.infrastructure.persistence.ProductMediaRepository;
 import com.platform.productservice.infrastructure.persistence.SkuRepository;
+import com.platform.productservice.service.support.CategoryTreeService;
+import com.platform.productservice.service.support.VariantNameResolver;
+import com.platform.productservice.web.dto.BuyerDtos;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
@@ -42,13 +51,32 @@ public class CatalogWarmup implements ApplicationRunner, HealthIndicator {
     private final SkuRepository skus;
     private final ProductProperties properties;
     private final ApplicationContext context;
+    private final ObjectMapper objectMapper;
+    private final ProductMediaRepository mediaRepository;
+    private final CategoryTreeService categoryTree;
+    private final VariantNameResolver variantNames;
     private volatile int grpcPort = -1;
     private volatile boolean ready;
 
     public CatalogWarmup(SkuRepository skus, ProductProperties properties, ApplicationContext context) {
+        this(skus, properties, context, null, null, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CatalogWarmup(SkuRepository skus,
+                         ProductProperties properties,
+                         ApplicationContext context,
+                         ObjectMapper objectMapper,
+                         ProductMediaRepository mediaRepository,
+                         CategoryTreeService categoryTree,
+                         VariantNameResolver variantNames) {
         this.skus = skus;
         this.properties = properties;
         this.context = context;
+        this.objectMapper = objectMapper;
+        this.mediaRepository = mediaRepository;
+        this.categoryTree = categoryTree;
+        this.variantNames = variantNames;
     }
 
     @EventListener
@@ -104,6 +132,36 @@ public class CatalogWarmup implements ApplicationRunner, HealthIndicator {
         var target = skus.findWarmupTarget();
         String skuId = target.map(sample -> sample.getSkuId().toString()).orElse(ABSENT_SKU);
         String slug = target.map(SkuRepository.WarmupTarget::getSlug).orElse("catalog-warmup-" + ABSENT_SKU);
+        // Prime Jackson DTO & Protobuf serializers + media/category/variant metadata even on empty DBs
+        // so the first real active SKU never pays cold reflection/metadata initialization inside a caller deadline.
+        try {
+            if (mediaRepository != null) {
+                mediaRepository.findBatchThumbnails(java.util.Set.of(java.util.UUID.fromString(ABSENT_SKU)));
+            }
+            if (variantNames != null) {
+                variantNames.resolve(java.util.List.of());
+            }
+            Sku syntheticProto = Sku.newBuilder()
+                    .setSkuId(ABSENT_SKU)
+                    .setProductId(ABSENT_SKU)
+                    .setProductName("warmup")
+                    .setPrice(Money.newBuilder().setAmountMinor(1000).setCurrency("VND").build())
+                    .setBasePrice(Money.newBuilder().setAmountMinor(1000).setCurrency("VND").build())
+                    .setStatus(SkuStatus.SKU_STATUS_ACTIVE)
+                    .setUpdatedAt(Timestamp.newBuilder().setSeconds(1).build())
+                    .build();
+            Sku.parseFrom(syntheticProto.toByteArray());
+            if (objectMapper != null) {
+                BuyerDtos.BuyerProductDetail syntheticDetail = new BuyerDtos.BuyerProductDetail(
+                        java.util.UUID.fromString(ABSENT_SKU), "warmup", slug, "warmup", 1L,
+                        java.time.Instant.EPOCH,
+                        new BuyerDtos.BuyerCategory(java.util.UUID.fromString(ABSENT_SKU), "warmup", "warmup", java.util.List.of()),
+                        java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of());
+                String json = objectMapper.writeValueAsString(syntheticDetail);
+                objectMapper.readValue(json, BuyerDtos.BuyerProductDetail.class);
+            }
+        } catch (Exception ignored) {
+        }
         String identity = properties.getInternal().getBuyerReadClients().stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("Buyer-read warm-up needs a configured allowed caller"));
         // The gRPC allowlist (contracts ADR-004) applies to this loopback call too, so it names an allowed caller.

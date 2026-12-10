@@ -21,11 +21,15 @@ import com.ecommerce.checkout.problem.ProblemCode;
 import com.ecommerce.checkout.resilience.CallResult;
 import com.ecommerce.checkout.resilience.Dependency;
 import com.ecommerce.checkout.resilience.DependencyGuard;
+import com.ecommerce.checkout.resilience.PreviewConcurrencyLimiter;
 import com.ecommerce.checkout.store.SessionStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -35,6 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * WF-01 Preview: builds the user's immutable quotation from the owners of the data
@@ -49,6 +55,7 @@ import java.util.TreeSet;
  * Wave 4 one Lua script: guard, fence, session, supersede, pointer, replay
  * </pre>
  *
+ * The early Inventory option starts the same read-only allocation from Cart lines during Wave 2.
  * Preview has no side effect outside Redis, so it always follows the client's cancellation.
  */
 @Service
@@ -69,11 +76,16 @@ public class PreviewService {
     private final Spans spans;
     private final Clock clock;
     private final ObjectMapper mapper;
+    private final PreviewConcurrencyLimiter concurrencyLimiter;
+    private final boolean earlyInventory;
+    private final ConcurrentHashMap<String, Mono<String>> inFlightPreviews = new ConcurrentHashMap<>();
 
     public PreviewService(DependencyGuard guard, CartClient carts, UserClient users, ProductClient products,
                           InventoryClient inventory, PromotionClient promotions, SessionStore store, Codec codec,
                           MediaUrls media, CheckoutProperties properties, Failures failures, CheckoutMetrics metrics,
-                          Spans spans, Clock clock, ObjectMapper mapper) {
+                          Spans spans, Clock clock, ObjectMapper mapper,
+                          PreviewConcurrencyLimiter concurrencyLimiter,
+                          @Value("${checkout.preview.early-inventory:true}") boolean earlyInventory) {
         this.guard = guard;
         this.carts = carts;
         this.users = users;
@@ -89,6 +101,8 @@ public class PreviewService {
         this.spans = spans;
         this.clock = clock;
         this.mapper = mapper;
+        this.concurrencyLimiter = concurrencyLimiter;
+        this.earlyInventory = earlyInventory;
     }
 
     /** All identifiers are lowercase canonical UUIDs; {@code previousToken} and {@code promotionId} may be null. */
@@ -100,6 +114,9 @@ public class PreviewService {
     private record Priced(UserClient.Address address, List<Snapshot.Item> items, long total) {
     }
 
+    private record Evaluated(Priced priced, Optional<CallResult<PromotionClient.Calculation>> promotion) {
+    }
+
     /** Result of Wave 3. */
     private record Allocated(InventoryClient.Allocatable plan, PromotionClient.Calculation calculation) {
     }
@@ -107,6 +124,28 @@ public class PreviewService {
     /** @return the {@code CheckoutPreview} JSON; a replay returns the stored JSON unchanged */
     public Mono<String> preview(Command command, RequestContext context) {
         String fingerprint = fingerprint(command);
+        String dedupKey = command.userId() + ":" + command.idempotencyKey() + ":" + fingerprint;
+        return Mono.defer(() -> {
+            Mono<String> existing = inFlightPreviews.get(dedupKey);
+            if (existing != null) {
+                return existing;
+            }
+            AtomicReference<Mono<String>> holder = new AtomicReference<>();
+            Mono<String> created = Mono.defer(() -> executePreview(command, context, fingerprint))
+                    .doFinally(sig -> {
+                        Mono<String> ref = holder.get();
+                        if (ref != null) {
+                            inFlightPreviews.remove(dedupKey, ref);
+                        }
+                    })
+                    .share();
+            holder.set(created);
+            Mono<String> raced = inFlightPreviews.putIfAbsent(dedupKey, created);
+            return raced != null ? raced : created;
+        });
+    }
+
+    private Mono<String> executePreview(Command command, RequestContext context, String fingerprint) {
         return spans.in("checkout.preview", store.peekPreview(command.userId(), command.idempotencyKey(), fingerprint)
                 .flatMap(peek -> switch (peek) {
                     case SessionStore.Peek.Replay replay -> {
@@ -121,35 +160,57 @@ public class PreviewService {
                         metrics.previewCas("in_flight_blocked");
                         yield Mono.error(inFlightProblem(inFlight.payloadCipher()));
                     }
-                    case SessionStore.Peek.Proceed proceed -> build(command, context, fingerprint);
+                    case SessionStore.Peek.Proceed proceed -> concurrencyLimiter.execute(context.deadline(),
+                            () -> build(command, context, fingerprint));
                 }));
     }
 
     // ------------------------------------------------------------------ waves
 
     private Mono<String> build(Command command, RequestContext context, String fingerprint) {
-        return guard.call(Dependency.CART, context.deadline(), () -> carts.fetch(command.userId(), context),
-                        cart -> cart.items().isEmpty())
-                .flatMap(result -> {
-                    if (!result.isUsable()) {
-                        return Mono.error(failures.unavailable(result));
-                    }
-                    CartClient.Snapshot cart = result.value();
-                    if (cart.items().isEmpty()) {
-                        return Mono.error(new ApiException(ProblemCode.CART_EMPTY, "The cart has no items"));
-                    }
-                    metrics.cartLines(cart.items().size());
-                    return wave2(command, context, cart)
-                            .flatMap(priced -> wave3(command, context, priced)
-                                    .flatMap(allocated -> wave4(command, context, fingerprint, cart, priced,
-                                            allocated)));
-                });
+        // 2.5-stage DAG:
+        //   Stage 1: Cart.fetch || User.fetch (User only needs userId + addressId from the request)
+        //   Stage 2: Upon Cart completion, Inventory.preview || (Product.fetch -> validate with User -> Promotion.calculate)
+        //   Stage 3: Wave 4 encrypt + atomic Redis create_preview
+        return Mono.deferContextual(reactorCtx -> {
+            Sinks.One<CallResult<Optional<UserClient.Address>>> addressSink = Sinks.one();
+            Disposable addressSub = guard.call(Dependency.USER, context.deadline(),
+                            () -> users.fetch(command.userId(), command.addressId(), context), Optional::isEmpty)
+                    .contextWrite(c -> c.putAll(reactorCtx))
+                    .subscribe(addressSink::tryEmitValue, addressSink::tryEmitError, addressSink::tryEmitEmpty);
+
+            return guard.call(Dependency.CART, context.deadline(), () -> carts.fetch(command.userId(), context),
+                            cart -> cart.items().isEmpty())
+                    .flatMap(result -> {
+                        if (!result.isUsable()) {
+                            return Mono.error(failures.unavailable(result));
+                        }
+                        CartClient.Snapshot cart = result.value();
+                        if (cart.items().isEmpty()) {
+                            return Mono.error(new ApiException(ProblemCode.CART_EMPTY, "The cart has no items"));
+                        }
+                        metrics.cartLines(cart.items().size());
+                        Mono<Priced> priced = wave2(command, context, cart, addressSink.asMono());
+                        Mono<CallResult<InventoryClient.Outcome>> allocation = Mono.defer(() -> allocate(cart, context));
+                        if (earlyInventory) {
+                            // Keep validation as the first failure stage. Allocation returns a CallResult, so an
+                            // early Inventory failure cannot override an invalid address or unsaleable SKU.
+                            Mono<Evaluated> evaluated = priced.flatMap(quote -> calculate(command, context, quote)
+                                    .map(promotion -> new Evaluated(quote, promotion)));
+                            return Mono.zip(evaluated, allocation).flatMap(both ->
+                                    finish(command, context, fingerprint, cart, both.getT1(), both.getT2()));
+                        }
+                        return priced.flatMap(quote -> Mono.zip(allocation, calculate(command, context, quote))
+                                .flatMap(both -> finish(command, context, fingerprint, cart,
+                                        new Evaluated(quote, both.getT2()), both.getT1())));
+                    })
+                    .doFinally(sig -> addressSub.dispose());
+        });
     }
 
-    private Mono<Priced> wave2(Command command, RequestContext context, CartClient.Snapshot cart) {
+    private Mono<Priced> wave2(Command command, RequestContext context, CartClient.Snapshot cart,
+                               Mono<CallResult<Optional<UserClient.Address>>> address) {
         List<String> skuIds = cart.items().stream().map(CartClient.Line::skuId).toList();
-        Mono<CallResult<Optional<UserClient.Address>>> address = guard.call(Dependency.USER, context.deadline(),
-                () -> users.fetch(command.userId(), command.addressId(), context), Optional::isEmpty);
         Mono<CallResult<ProductClient.Batch>> product = guard.call(Dependency.PRODUCT, context.deadline(),
                 () -> products.fetch(skuIds, context), batch -> !batch.unsaleable().isEmpty());
         return Mono.zip(address, product).flatMap(both -> {
@@ -194,51 +255,59 @@ public class PreviewService {
         });
     }
 
-    private Mono<Allocated> wave3(Command command, RequestContext context, Priced priced) {
-        List<InventoryClient.Line> lines = priced.items().stream()
-                .map(item -> new InventoryClient.Line(item.lineReference(), item.skuId(), item.quantity()))
+    private Mono<CallResult<InventoryClient.Outcome>> allocate(CartClient.Snapshot cart, RequestContext context) {
+        List<InventoryClient.Line> lines = cart.items().stream()
+                .sorted(Comparator.comparing(CartClient.Line::skuId, Hashes.SKU_ORDER))
+                .map(item -> new InventoryClient.Line(item.skuId(), item.skuId(), item.quantity()))
                 .toList();
-        Mono<CallResult<InventoryClient.Outcome>> allocation = guard.call(Dependency.INVENTORY, context.deadline(),
+        return guard.call(Dependency.INVENTORY, context.deadline(),
                 () -> inventory.preview(lines, context), outcome -> outcome instanceof InventoryClient.RejectAll);
-        Mono<Optional<CallResult<PromotionClient.Calculation>>> promotion = command.promotionId() == null
-                ? Mono.just(Optional.empty())
-                : guard.call(Dependency.PROMOTION_CALCULATION, context.deadline(),
+    }
+
+    private Mono<Optional<CallResult<PromotionClient.Calculation>>> calculate(Command command, RequestContext context,
+                                                                              Priced priced) {
+        if (command.promotionId() == null) {
+            return Mono.just(Optional.empty());
+        }
+        return guard.call(Dependency.PROMOTION_CALCULATION, context.deadline(),
                         () -> promotions.calculate(command.userId(), command.promotionId(), priced.total(),
                                 contextItems(priced.items()), context),
                         calculation -> !calculation.eligible())
                 .map(Optional::of);
-        return Mono.zip(allocation, promotion).flatMap(both -> {
-            CallResult<InventoryClient.Outcome> allocationResult = both.getT1();
-            Optional<CallResult<PromotionClient.Calculation>> promotionResult = both.getT2();
-            if (!allocationResult.isUsable()) {
-                return Mono.error(failures.unavailable(allocationResult));
+    }
+
+    private Mono<String> finish(Command command, RequestContext context, String fingerprint, CartClient.Snapshot cart,
+                                Evaluated evaluated, CallResult<InventoryClient.Outcome> allocationResult) {
+        Optional<CallResult<PromotionClient.Calculation>> promotionResult = evaluated.promotion();
+        if (!allocationResult.isUsable()) {
+            return Mono.error(failures.unavailable(allocationResult));
+        }
+        if (promotionResult.isPresent() && !promotionResult.get().isUsable()) {
+            return Mono.error(failures.unavailable(promotionResult.get()));
+        }
+        if (allocationResult.value() instanceof InventoryClient.RejectAll rejected) {
+            List<Map<String, Object>> lines2 = rejected.rejectedLines().stream()
+                    .map(line -> {
+                        Map<String, Object> rejectedLine = new java.util.LinkedHashMap<>();
+                        rejectedLine.put("sku_id", line.skuId());
+                        rejectedLine.put("quantity", line.quantity());
+                        return rejectedLine;
+                    })
+                    .toList();
+            return Mono.error(new ApiException(ProblemCode.INSUFFICIENT_STOCK,
+                    "Not enough stock for some products", Map.of("rejected_lines", lines2)));
+        }
+        PromotionClient.Calculation calculation = promotionResult.map(CallResult::value).orElse(null);
+        if (calculation != null) {
+            metrics.budgetGuard(calculation.budgetGuard());
+            if (!calculation.eligible()) {
+                return Mono.error(new ApiException(ProblemCode.PROMOTION_INVALID,
+                        "The voucher cannot be applied to this order",
+                        Map.of("promotion_reason", PromotionReasons.map(calculation.reason()))));
             }
-            if (promotionResult.isPresent() && !promotionResult.get().isUsable()) {
-                return Mono.error(failures.unavailable(promotionResult.get()));
-            }
-            if (allocationResult.value() instanceof InventoryClient.RejectAll rejected) {
-                List<Map<String, Object>> lines2 = rejected.rejectedLines().stream()
-                        .map(line -> {
-                            Map<String, Object> rejectedLine = new java.util.LinkedHashMap<>();
-                            rejectedLine.put("sku_id", line.skuId());
-                            rejectedLine.put("quantity", line.quantity());
-                            return rejectedLine;
-                        })
-                        .toList();
-                return Mono.error(new ApiException(ProblemCode.INSUFFICIENT_STOCK,
-                        "Not enough stock for some products", Map.of("rejected_lines", lines2)));
-            }
-            PromotionClient.Calculation calculation = promotionResult.map(CallResult::value).orElse(null);
-            if (calculation != null) {
-                metrics.budgetGuard(calculation.budgetGuard());
-                if (!calculation.eligible()) {
-                    return Mono.error(new ApiException(ProblemCode.PROMOTION_INVALID,
-                            "The voucher cannot be applied to this order",
-                            Map.of("promotion_reason", PromotionReasons.map(calculation.reason()))));
-                }
-            }
-            return Mono.just(new Allocated((InventoryClient.Allocatable) allocationResult.value(), calculation));
-        });
+        }
+        return wave4(command, context, fingerprint, cart, evaluated.priced(),
+                new Allocated((InventoryClient.Allocatable) allocationResult.value(), calculation));
     }
 
     private Mono<String> wave4(Command command, RequestContext context, String fingerprint, CartClient.Snapshot cart,

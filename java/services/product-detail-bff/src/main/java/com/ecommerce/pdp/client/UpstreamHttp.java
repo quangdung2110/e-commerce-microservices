@@ -26,6 +26,8 @@ final class UpstreamHttp {
     static final String TIMEOUT_HEADER = "X-Request-Timeout-Ms";
     private static final long MAX_TIMEOUT_MS = 600_000;
 
+    static final int CONNECT_TIMEOUT_MILLIS = 500;
+
     private UpstreamHttp() {
     }
 
@@ -40,9 +42,15 @@ final class UpstreamHttp {
     static WebClient build(WebClient.Builder builder, ClientTransports transports, String name, PdpProperties.Upstream settings) {
         ConnectionProvider pool = ConnectionProvider.builder("pdp-" + name)
                 .maxConnections(settings.bulkhead())
+                .lifo()
+                .maxIdleTime(Duration.ofSeconds(30))
+                .maxLifeTime(Duration.ofMinutes(5))
+                .evictInBackground(Duration.ofSeconds(15))
+                .pendingAcquireTimeout(Duration.ofSeconds(1))
                 .metrics(true)
                 .build();
-        HttpClient httpClient = transports.register(name, pool, (int) settings.timeout().toMillis(), settings.baseUrl());
+        int connectTimeoutMs = (int) Math.min(CONNECT_TIMEOUT_MILLIS, Math.max(100, settings.timeout().toMillis()));
+        HttpClient httpClient = transports.register(name, pool, connectTimeoutMs, settings.baseUrl());
         WebClient.Builder configured = builder.clone()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .defaultHeader(SERVICE_IDENTITY_HEADER, SERVICE_IDENTITY)

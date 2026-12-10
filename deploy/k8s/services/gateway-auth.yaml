@@ -49,7 +49,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: AUTH_JWT_ISSUER
           value: https://auth.ecommerce.local
         - name: AUTH_JWT_AUDIENCE
@@ -60,19 +60,23 @@ spec:
           value: http://auth-service:8080/.well-known/jwks.json
         - name: AUTH_REVOCATION_REDIS_URL
           value: redis://:local-dev-redis-password@redis:6379/0
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080
         startupProbe:
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
           failureThreshold: 120
         readinessProbe:
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -85,7 +89,7 @@ spec:
           failureThreshold: 3
         resources:
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 32Mi
           limits:
             memory: 256Mi

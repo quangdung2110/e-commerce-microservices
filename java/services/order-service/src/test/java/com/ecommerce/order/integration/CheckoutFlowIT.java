@@ -506,6 +506,7 @@ class CheckoutFlowIT extends AbstractIntegrationTest {
         long orderId = paidOrder(Fixtures.submission(Fixtures.defaultLines(), 0, null));
         dispatchAll(orderId);
         jdbc.update("UPDATE order_item_lines SET dispatched_at = NOW() - INTERVAL '8 days' WHERE order_id = ?", orderId);
+        reconcilers.reconcileOnce();
         Double overdue = meterRegistry.get("order.fulfillment.delivery_confirmation_overdue").gauge().value();
         assertThat(overdue).isGreaterThanOrEqualTo((double) lineIds(orderId).size());
         deliverAll(orderId);

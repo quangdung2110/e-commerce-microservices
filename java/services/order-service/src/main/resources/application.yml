@@ -1,4 +1,11 @@
 spring:
+  threads:
+    virtual:
+      enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 4
   http:
     converters:
       preferred-json-mapper: jackson2
@@ -68,6 +75,9 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  tomcat:
+    keep-alive-timeout: 65s
+    max-keep-alive-requests: 10000
 
 logging:
   pattern:
@@ -151,9 +161,9 @@ order:
     target: ${TEMPORAL_TARGET:localhost:7233}
     namespace: ${TEMPORAL_NAMESPACE:default}
     worker-enabled: ${TEMPORAL_WORKER_ENABLED:true}
-    local-payment-ready: ${ORDER_TEMPORAL_LOCAL_PAYMENT_READY:false}
-    local-checkout-activities: ${ORDER_TEMPORAL_LOCAL_CHECKOUT_ACTIVITIES:false}
-    parallel-reserve: ${ORDER_TEMPORAL_PARALLEL_RESERVE:false}
+    local-payment-ready: ${ORDER_TEMPORAL_LOCAL_PAYMENT_READY:true}
+    local-checkout-activities: ${ORDER_TEMPORAL_LOCAL_CHECKOUT_ACTIVITIES:true}
+    parallel-reserve: ${ORDER_TEMPORAL_PARALLEL_RESERVE:true}
     workflow-pollers: ${TEMPORAL_WORKFLOW_POLLERS:5}
     activity-pollers: ${TEMPORAL_ACTIVITY_POLLERS:5}
     max-concurrent-workflow-tasks: ${TEMPORAL_MAX_CONCURRENT_WORKFLOW_TASKS:200}
@@ -201,7 +211,7 @@ order:
   workers:
     enabled: ${WORKERS_ENABLED:true}
     instance-id: ${HOSTNAME:order-local}
-    dispatch-interval: PT0.2S
+    dispatch-interval: ${ORDER_DISPATCH_INTERVAL:PT0.5S}
     dispatch-batch-size: 50
     dispatch-threads: ${ORDER_DISPATCH_THREADS:8}
     dispatch-ack-batch-size: ${ORDER_DISPATCH_ACK_BATCH_SIZE:50}

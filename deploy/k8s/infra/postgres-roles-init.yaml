@@ -20,10 +20,13 @@ spec:
       containers:
         - name: psql
           image: postgres:16-alpine
-          command: ["/bin/sh", "/scripts/service-roles.sh"]
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              PGHOST=postgres.data.svc.cluster.local /bin/sh /scripts/service-roles.sh
+              PGHOST=postgres-ops.data.svc.cluster.local /bin/sh /scripts/service-roles.sh
           env:
-            - name: PGHOST
-              value: postgres.data.svc.cluster.local
             - name: PGUSER
               valueFrom:
                 secretKeyRef:

@@ -351,10 +351,10 @@ func applyDefaults(c *Config) {
 		c.Product.DialTimeout = 5 * time.Second
 	}
 	if c.Product.GetSkuTimeout == 0 {
-		c.Product.GetSkuTimeout = 200 * time.Millisecond
+		c.Product.GetSkuTimeout = 500 * time.Millisecond
 	}
 	if c.Product.GetBatchSkusTimeout == 0 {
-		c.Product.GetBatchSkusTimeout = 200 * time.Millisecond
+		c.Product.GetBatchSkusTimeout = 800 * time.Millisecond
 	}
 	if c.Product.CacheSize == 0 {
 		c.Product.CacheSize = 4096

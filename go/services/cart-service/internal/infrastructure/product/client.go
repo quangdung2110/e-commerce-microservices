@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"sort"
 	"strings"
 	"time"
 
@@ -234,8 +235,8 @@ func (c *Client) GetSku(ctx context.Context, skuID string) (domain.ProductSnapsh
 
 // GetBatchSkus enriches a cart read with live prices and availability.
 //
-// The caller degrades rather than fails on error, so this method reports the
-// failure and leaves the policy decision upstream.
+// Uses the bounded validation cache and singleflight coalescing for missing SKU sets
+// so concurrent cart reads for overlapping SKUs avoid stampeding Product gRPC.
 func (c *Client) GetBatchSkus(ctx context.Context, skuIDs []string) (map[string]domain.ProductSnapshot, error) {
 	if len(skuIDs) == 0 {
 		return map[string]domain.ProductSnapshot{}, nil
@@ -244,44 +245,117 @@ func (c *Client) GetBatchSkus(ctx context.Context, skuIDs []string) (map[string]
 		return nil, fmt.Errorf("batch lookup of %d skus exceeds the provider cap of %d", len(skuIDs), domain.MaxBatchSkuLookup)
 	}
 
+	snapshots := make(map[string]domain.ProductSnapshot, len(skuIDs))
+	missing := make([]string, 0, len(skuIDs))
+	seen := make(map[string]struct{}, len(skuIDs))
+	for _, skuID := range skuIDs {
+		if _, dup := seen[skuID]; dup {
+			continue
+		}
+		seen[skuID] = struct{}{}
+		if snap, ok := c.cache.get(skuID); ok {
+			c.observeCache(true)
+			snapshots[skuID] = snap
+		} else {
+			missing = append(missing, skuID)
+		}
+	}
+	if len(missing) == 0 {
+		return snapshots, nil
+	}
+
 	if !c.breaker.allow() {
 		c.observeBreaker("GetBatchSkus")
 		return nil, unavailable(ErrBreakerOpen)
 	}
 
+	sort.Strings(missing)
+	batchKey := "batch:" + strings.Join(missing, ",")
+
+	// Half-open probes must follow the caller's context directly so cancelling a probe
+	// immediately cancels the RPC and releases the half-open slot instead of stranding it.
+	if c.breaker.isHalfOpen() {
+		fetched, err := c.fetchBatchSkusRPC(ctx, missing)
+		if err != nil {
+			return nil, err
+		}
+		for skuID, snap := range fetched {
+			snapshots[skuID] = snap
+		}
+		return snapshots, nil
+	}
+
+	// Normal closed-circuit path: detach caller cancellation so one client hanging up
+	// does not abort a coalesced batch flight shared by other concurrent callers.
+	flightCtx := context.WithoutCancel(ctx)
+	flight := c.group.DoChan(batchKey, func() (any, error) {
+		return c.fetchBatchSkusRPC(flightCtx, missing)
+	})
+	var fetchedVal any
+	select {
+	case result := <-flight:
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		fetchedVal = result.Val
+	case <-ctx.Done():
+		return nil, unavailable(ctx.Err())
+	}
+	for skuID, snap := range fetchedVal.(map[string]domain.ProductSnapshot) {
+		snapshots[skuID] = snap
+	}
+	return snapshots, nil
+}
+
+func (c *Client) fetchBatchSkusRPC(ctx context.Context, missing []string) (map[string]domain.ProductSnapshot, error) {
 	callCtx, cancel := context.WithTimeout(ctx, c.cfg.GetBatchSkusTimeout)
 	defer cancel()
 
-	response, err := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: skuIDs})
-	c.observeCall("GetBatchSkus", err)
-	if err != nil {
+	response, rpcErr := c.rpc.GetBatchSkus(callCtx, &productv1.GetBatchSkusRequest{SkuIds: missing})
+	c.observeCall("GetBatchSkus", rpcErr)
+	if rpcErr != nil {
 		callerDeadline, hasCallerDeadline := ctx.Deadline()
 		rpcDeadline, _ := callCtx.Deadline()
-		// The peer can report an expired inherited deadline before Go runs the caller's timer.
 		callerDeadlineExpired := hasCallerDeadline && callerDeadline.Equal(rpcDeadline) &&
-			status.Code(err) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
+			status.Code(rpcErr) == codes.DeadlineExceeded && time.Until(callerDeadline) <= 0
 		if ctx.Err() != nil || callerDeadlineExpired {
 			// The caller gave up; Product did not misbehave.
 			c.breaker.release()
-			return nil, unavailable(err)
+			return nil, unavailable(rpcErr)
 		}
-		return nil, c.failed(err)
+		return nil, c.failed(rpcErr)
 	}
 	c.breaker.success()
 
-	snapshots := make(map[string]domain.ProductSnapshot, len(response.GetSkus()))
+	batch := make(map[string]domain.ProductSnapshot, len(missing))
 	for skuID, sku := range response.GetSkus() {
-		snapshots[skuID] = snapshotFromSku(skuID, sku)
+		snap := snapshotFromSku(skuID, sku)
+		batch[skuID] = snap
+		if snap.IsAvailable {
+			c.cache.put(skuID, snap)
+		}
 	}
-	// A SKU Product reports as missing or unavailable still needs an entry, so
-	// the read renders it as unavailable rather than silently as degraded.
 	for _, skuID := range response.GetNotFoundSkuIds() {
-		snapshots[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+		batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
 	}
 	for _, skuID := range response.GetUnavailableSkuIds() {
-		snapshots[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
+		batch[skuID] = domain.ProductSnapshot{SkuID: skuID, IsAvailable: false}
 	}
-	return snapshots, nil
+	return batch, nil
+}
+
+// Warmup eagerly establishes the gRPC channel (DNS + TCP + mesh HBONE/HTTP2)
+// and issues one bounded read-only GetSku probe for a nil UUID so the first user
+// Add-to-Cart request never pays cold transport setup inside its deadline.
+// Failures are intentionally non-fatal: a Product outage must not block Cart boot.
+func (c *Client) Warmup(ctx context.Context) error {
+	c.conn.Connect()
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_, err := c.rpc.GetSku(probeCtx, &productv1.GetSkuRequest{
+		SkuId: "00000000-0000-0000-0000-000000000000",
+	})
+	return err
 }
 
 // Ready reports whether the client is usable. It does not issue an RPC: a

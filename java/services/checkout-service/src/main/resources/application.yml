@@ -19,7 +19,7 @@ spring:
   data:
     redis:
       url: ${checkout.redis-url}
-      timeout: 200ms
+      timeout: ${CHECKOUT_REDIS_TIMEOUT:500ms}
       connect-timeout: 1s
 
 server:
@@ -47,6 +47,17 @@ checkout:
     order-base-url: ${CHECKOUT_ORDER_BASE_URL:}
   voucher-options-enabled: ${CHECKOUT_VOUCHER_OPTIONS_ENABLED:false}
   submission-poll-control-enabled: ${CHECKOUT_SUBMISSION_POLL_CONTROL_ENABLED:false}
+  preview:
+    early-inventory: ${CHECKOUT_PREVIEW_EARLY_INVENTORY:true}
+    redis-timing: ${CHECKOUT_PREVIEW_REDIS_TIMING:false}
+    concurrency:
+      enabled: ${CHECKOUT_PREVIEW_CONCURRENCY_ENABLED:true}
+      min-limit: ${CHECKOUT_PREVIEW_CONCURRENCY_MIN_LIMIT:8}
+      initial-limit: ${CHECKOUT_PREVIEW_CONCURRENCY_INITIAL_LIMIT:16}
+      max-limit: ${CHECKOUT_PREVIEW_CONCURRENCY_MAX_LIMIT:48}
+      max-queued: ${CHECKOUT_PREVIEW_CONCURRENCY_MAX_QUEUED:64}
+      max-wait: ${CHECKOUT_PREVIEW_CONCURRENCY_MAX_WAIT:1000ms}
+      min-execution-reserve: ${CHECKOUT_PREVIEW_CONCURRENCY_MIN_EXECUTION_RESERVE:600ms}
   deadlines:
     preview: 5000ms
     voucher-options: 1500ms
@@ -58,7 +69,7 @@ checkout:
   order-reserve: 200ms
   # Order is not called when less than this remains; the token becomes RETRYABLE instead.
   order-min-remaining: 2000ms
-  redis-timeout: 200ms
+  redis-timeout: ${CHECKOUT_REDIS_TIMEOUT:500ms}
   timeouts:
     cart: 500ms
     user: 500ms
@@ -70,23 +81,23 @@ checkout:
     order-get: 2000ms
     order-wait: ${CHECKOUT_ORDER_WAIT_TIMEOUT:6500ms}
   bulkheads:
-    cart: 10
-    user: 10
-    product: 10
-    inventory: 20
-    promotion-calculation: 15
-    promotion-options: 10
+    cart: 32
+    user: 32
+    product: 32
+    inventory: 32
+    promotion-calculation: 24
+    promotion-options: 24
     order-post: 50
-    order-get: 10
+    order-get: 16
     order-wait: ${CHECKOUT_ORDER_WAIT_BULKHEAD:64}
   circuit-breaker:
     sliding-window: 10s
-    minimum-calls: 20
+    minimum-calls: ${CHECKOUT_CB_MINIMUM_CALLS:20}
     failure-rate-threshold: 50
-    slow-call-rate-threshold: 50
+    slow-call-rate-threshold: ${CHECKOUT_CB_SLOW_CALL_RATE_THRESHOLD:50}
     # A call is slow when it exceeds this share of its Checkout timeout.
-    slow-call-timeout-ratio: 0.8
-    open-duration: 10s
+    slow-call-timeout-ratio: ${CHECKOUT_CB_SLOW_CALL_TIMEOUT_RATIO:0.8}
+    open-duration: ${CHECKOUT_CB_OPEN_DURATION:10s}
     half-open-calls: 5
   lifecycle:
     quote-ttl: ${CHECKOUT_QUOTE_TTL:20m}

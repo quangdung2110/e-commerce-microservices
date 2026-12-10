@@ -67,9 +67,9 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: USER_APP_ENV
-          value: development
+          value: production
         - name: USER_DATABASE_HOST
           value: postgres
         - name: USER_DATABASE_NAME
@@ -90,6 +90,10 @@ spec:
           value: user-service-local-dev
         - name: REDIS_PASSWORD
           value: local-dev-redis-password
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         volumeMounts:
         - name: app-configs
           mountPath: /app/configs

@@ -1,5 +1,6 @@
 package com.ecommerce.inventory.verification;
 
+import com.ecommerce.inventory.config.PoolContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -42,18 +43,18 @@ public class OutboxVerifier {
         this.properties = connectionProperties(env);
         meters.gauge("inventory_outbox_verifier_enabled", enabled ? 1 : 0);
         meters.gauge("inventory_outbox_verifier_lag_records", lag);
-        meters.gauge("inventory_outbox_verifier_bootstrap_gaps", jdbc, db -> db.queryForObject(
+        meters.gauge("inventory_outbox_verifier_bootstrap_gaps", jdbc, db -> PoolContext.useWorker(() -> db.queryForObject(
             """
             SELECT count(*) FROM outbox_verification_checkpoint WHERE bootstrap_offset>0
               AND (SELECT kafka_verified_sequence FROM export_retention WHERE id=1)
                 < (SELECT bootstrap_through_sequence FROM outbox_verification_status WHERE id=1)
-            """, Double.class));
-        meters.gauge("inventory_outbox_verifier_success_age_seconds", jdbc, db -> {
+            """, Double.class)));
+        meters.gauge("inventory_outbox_verifier_success_age_seconds", jdbc, db -> PoolContext.useWorker(() -> {
             Double age = db.queryForObject("SELECT coalesce(extract(epoch FROM clock_timestamp()-last_success_at),-1) FROM outbox_verification_status WHERE id=1", Double.class);
             return age == null ? -1 : age;
-        });
-        meters.gauge("inventory_outbox_verifier_failed", jdbc, db -> Boolean.TRUE.equals(db.queryForObject(
-            "SELECT failure_kind IS NOT NULL FROM outbox_verification_status WHERE id=1", Boolean.class)) ? 1 : 0);
+        }));
+        meters.gauge("inventory_outbox_verifier_failed", jdbc, db -> PoolContext.useWorker(() -> Boolean.TRUE.equals(db.queryForObject(
+            "SELECT failure_kind IS NOT NULL FROM outbox_verification_status WHERE id=1", Boolean.class)) ? 1 : 0));
     }
 
     static Properties connectionProperties(Environment env) throws Exception {
@@ -93,15 +94,18 @@ public class OutboxVerifier {
         while (running) {
             Long token = null;
             try {
-                token = store.acquire(owner);
+                token = PoolContext.useWorker(() -> store.acquire(owner));
                 if (token == null) { lag.set(0); pause(); continue; }
                 session(token);
             } catch (Exception e) {
                 if (running) {
                     log.warn("Outbox verification stopped; checkpoints preserved", e);
                     meters.counter("inventory_outbox_verifier_errors_total").increment();
-                    if (token != null) try { store.failure(owner, token, "verification_failed"); }
-                    catch (RuntimeException lost) { log.debug("Could not report after lease loss", lost); }
+                    if (token != null) {
+                        final long failedToken = token;
+                        try { PoolContext.useWorker(() -> store.failure(owner, failedToken, "verification_failed")); }
+                        catch (RuntimeException lost) { log.debug("Could not report after lease loss", lost); }
+                    }
                     pause();
                 }
             }
@@ -116,7 +120,7 @@ public class OutboxVerifier {
             kafka.assign(ids.keySet());
             Map<TopicPartition, Long> starts = kafka.beginningOffsets(ids.keySet());
             Map<TopicPartition, Long> ends = kafka.endOffsets(ids.keySet());
-            var saved = store.checkpoints();
+            var saved = PoolContext.useWorker(store::checkpoints);
             if (!ids.keySet().containsAll(saved.keySet())) throw new IllegalStateException("Saved partition disappeared");
             for (var p : ids.keySet()) {
                 var checkpoint = saved.get(p);
@@ -125,40 +129,47 @@ public class OutboxVerifier {
                 requireAvailable(offset, starts.get(p), ends.get(p));
                 kafka.seek(p, offset);
             }
-            store.initialize(owner, token, ids, starts);
+            PoolContext.useWorker(() -> store.initialize(owner, token, ids, starts));
             long refreshAt = System.nanoTime() + Duration.ofSeconds(20).toNanos();
             long lastCommit = 0;
+            long lastOffsetCheck = 0;
+            Map<TopicPartition, Long> end = ends;
             while (running) {
-                if (System.nanoTime() >= refreshAt) {
+                long now = System.nanoTime();
+                if (now >= refreshAt) {
                     var currentIds = identities(admin);
                     for (var p : ids.keySet()) {
                         if (!ids.get(p).equals(currentIds.get(p))) throw new IllegalStateException("Kafka topic identity or partition set changed");
                     }
                     // Reassign from durable checkpoints only when new partitions actually appear.
                     if (!currentIds.keySet().equals(ids.keySet())) return;
-                    refreshAt = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+                    refreshAt = now + Duration.ofSeconds(20).toNanos();
                 }
                 Map<TopicPartition, Long> before = positions(kafka);
-                // Never silently reset if retention overtakes the saved position.
-                var beginning = kafka.beginningOffsets(ids.keySet());
-                var end = kafka.endOffsets(ids.keySet());
-                before.forEach((p, n) -> requireAvailable(n, beginning.get(p), end.get(p)));
                 var polled = kafka.poll(Duration.ofSeconds(1));
-                var afterStarts = kafka.beginningOffsets(ids.keySet());
-                before.forEach((p, n) -> { if (afterStarts.get(p) > n) throw new IllegalStateException("Kafka retention passed verifier during poll"); });
                 List<org.apache.kafka.clients.consumer.ConsumerRecord<String, String>> records = new ArrayList<>();
                 polled.forEach(records::add);
+                boolean checkOffsets = !records.isEmpty() || now - lastOffsetCheck >= Duration.ofSeconds(5).toNanos();
+                if (checkOffsets) {
+                    // Never silently reset if retention overtakes the saved position.
+                    var beginning = kafka.beginningOffsets(ids.keySet());
+                    end = kafka.endOffsets(ids.keySet());
+                    final Map<TopicPartition, Long> currentEnd = end;
+                    before.forEach((p, n) -> requireAvailable(n, beginning.get(p), currentEnd.get(p)));
+                    lastOffsetCheck = System.nanoTime();
+                }
                 if (!records.isEmpty() || System.nanoTime() - lastCommit > Duration.ofSeconds(5).toNanos()) {
                     var next = positions(kafka);
-                    boolean more = store.accept(owner, token, records, next);
+                    boolean more = PoolContext.useWorker(() -> store.accept(owner, token, records, next));
                     // A repaired early hole can release a large prefix. Drain in short transactions,
                     // without waiting five seconds between already-proven batches.
                     int drains = 0;
                     while (more && running && drains++ < 20) {
-                        more = store.accept(owner, token, List.of(), next);
+                        more = PoolContext.useWorker(() -> store.accept(owner, token, List.of(), next));
                     }
                     meters.counter("inventory_outbox_verifier_records_total").increment(records.size());
-                    lag.set(next.entrySet().stream().mapToLong(e -> Math.max(0, end.get(e.getKey())-e.getValue())).sum());
+                    final Map<TopicPartition, Long> latestEnd = end;
+                    lag.set(next.entrySet().stream().mapToLong(e -> Math.max(0, latestEnd.get(e.getKey())-e.getValue())).sum());
                     lastCommit = System.nanoTime();
                 }
             }

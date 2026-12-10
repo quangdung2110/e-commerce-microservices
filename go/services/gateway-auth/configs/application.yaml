@@ -42,6 +42,9 @@ redis:
   timeout: 1s
   revocation_prefix: "auth:revocation"
   jwks_invalidate_channel: "auth:jwks:update"
+  revocation_invalidate_channel: "auth:revocation:update"
+  revocation_cache_ttl: 5s
+  revocation_cache_max_entries: 16384
 
 logging:
   level: info

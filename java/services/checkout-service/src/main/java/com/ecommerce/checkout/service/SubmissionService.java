@@ -105,7 +105,7 @@ public class SubmissionService {
     }
 
     private sealed interface Found permits Found.Live, Found.Finished, Found.Absent {
-        record Live(SessionStore.Control control) implements Found {
+        record Live(SessionStore.Control control, String snapshotCipher) implements Found {
         }
 
         record Finished(SessionStore.Result result) implements Found {
@@ -118,35 +118,38 @@ public class SubmissionService {
     // ------------------------------------------------------------------ Submit
 
     public Mono<SubmissionOutcome> submit(String userId, String token, RequestContext context) {
-        return spans.in("checkout.submit", lookup(userId, token).flatMap(found -> switch (found) {
+        return spans.in("checkout.submit", lookup(userId, token, true).flatMap(found -> switch (found) {
             case Found.Absent absent -> Mono.<SubmissionOutcome>error(notFound(ProblemCode.CHECKOUT_NOT_FOUND));
             case Found.Finished finished -> replay(finished.result(), token, context);
-            case Found.Live live -> submitLive(live.control(), userId, token, context);
+            case Found.Live live -> submitLive(live.control(), live.snapshotCipher(), userId, token, context);
         }));
     }
 
-    private Mono<SubmissionOutcome> submitLive(SessionStore.Control control, String userId, String token,
-                                               RequestContext context) {
+    private Mono<SubmissionOutcome> submitLive(SessionStore.Control control, String snapshotCipher, String userId,
+                                               String token, RequestContext context) {
         return switch (control.state()) {
             case SUPERSEDED -> Mono.error(gone(ProblemCode.CHECKOUT_SUPERSEDED));
             case PREVIEWED -> clock.millis() >= control.expiresAtMs()
                     ? Mono.error(gone(ProblemCode.CHECKOUT_EXPIRED))
-                    : claimAndRun(control, userId, token, context);
+                    : claimAndRun(control, snapshotCipher, userId, token, context);
             case SUBMITTING, RETRYABLE -> inFlight(control, userId, token, context, 0);
             case SUCCEEDED, CONFLICT, FAILED -> replayStored(userId, token, context);
         };
     }
 
     /** WF-02 steps 2 to 4: circuit check, atomic claim with the payload, then the detached work. */
-    private Mono<SubmissionOutcome> claimAndRun(SessionStore.Control control, String userId, String token,
-                                                RequestContext context) {
+    private Mono<SubmissionOutcome> claimAndRun(SessionStore.Control control, String preloadedSnapshotCipher,
+                                                String userId, String token, RequestContext context) {
         if (guard.isOpen(Dependency.ORDER_POST)) {
             // Order is known to be down: refuse before claiming, so the token stays PREVIEWED.
             return Mono.error(failures.unavailable(ProblemCode.CHECKOUT_UNAVAILABLE,
                     guard.openRetryAfterSeconds(Dependency.ORDER_POST)));
         }
         String ref = control.ref();
-        return store.readSnapshotCipher(ref)
+        Mono<String> snapshotMono = preloadedSnapshotCipher != null && !preloadedSnapshotCipher.isEmpty()
+                ? Mono.just(preloadedSnapshotCipher)
+                : store.readSnapshotCipher(ref);
+        return snapshotMono
                 .switchIfEmpty(Mono.error(notFound(ProblemCode.CHECKOUT_NOT_FOUND)))
                 .flatMap(cipher -> {
                     Snapshot snapshot = codec.decryptSnapshot(cipher);
@@ -179,7 +182,7 @@ public class SubmissionService {
         SessionStore.Control control = new SessionStore.Control(ref, userId, held.state(), 0, held.claimedAtMs(),
                 held.attemptStartedAtMs(), held.attemptId(), held.revalidatedAtMs(),
                 held.lastOrderCallStartedAtMs(), null, held.orderProbeAtMs());
-        return submitLive(control, userId, token, context);
+        return submitLive(control, null, userId, token, context);
     }
 
     // ------------------------------------------------------------------ the claimed attempt
@@ -307,7 +310,7 @@ public class SubmissionService {
     // ------------------------------------------------------------------ status and recovery
 
     public Mono<SubmissionOutcome> status(String userId, String token, RequestContext context, int waitMs) {
-        return lookup(userId, token).flatMap(found -> switch (found) {
+        return lookup(userId, token, false).flatMap(found -> switch (found) {
             case Found.Absent absent -> Mono.<SubmissionOutcome>error(notFound(ProblemCode.CHECKOUT_NOT_FOUND));
             case Found.Finished finished -> replay(finished.result(), token, context);
             case Found.Live live -> statusLive(live.control(), userId, token, context, waitMs);
@@ -530,18 +533,33 @@ public class SubmissionService {
 
     // ------------------------------------------------------------------ plumbing
 
-    private Mono<Found> lookup(String userId, String token) {
+    private Mono<Found> lookup(String userId, String token, boolean includeSnapshot) {
+        if (includeSnapshot) {
+            return store.findControlWithSnapshot(token).flatMap(found -> {
+                if (found.isPresent()) {
+                    SessionStore.ControlWithSnapshot record = found.get();
+                    return Mono.<Found>just(record.control().userId().equals(userId)
+                            ? new Found.Live(record.control(), record.snapshotCipher())
+                            : new Found.Absent());
+                }
+                return lookupFinished(userId, token);
+            });
+        }
         return store.findControl(token).flatMap(control -> {
             if (control.isPresent()) {
                 return Mono.<Found>just(control.get().userId().equals(userId)
-                        ? new Found.Live(control.get())
+                        ? new Found.Live(control.get(), null)
                         : new Found.Absent());
             }
-            return store.findResult(token).map(result -> result
-                    .filter(r -> r.userId().equals(userId))
-                    .<Found>map(Found.Finished::new)
-                    .orElseGet(Found.Absent::new));
+            return lookupFinished(userId, token);
         });
+    }
+
+    private Mono<Found> lookupFinished(String userId, String token) {
+        return store.findResult(token).map(result -> result
+                .filter(r -> r.userId().equals(userId))
+                .<Found>map(Found.Finished::new)
+                .orElseGet(Found.Absent::new));
     }
 
     /**

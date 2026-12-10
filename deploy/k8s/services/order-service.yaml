@@ -57,11 +57,11 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: DB_URL
-          value: jdbc:postgresql://postgres:5432/order_service
+          value: jdbc:postgresql://postgres-ops:5432/order_service
         - name: DB_USERNAME
           value: order_service
         - name: DB_PASSWORD
@@ -89,7 +89,11 @@ spec:
         - name: ORDER_FRONTEND_BASE_URL
           value: http://localhost:3000
         - name: JAVA_OPTS
-          value: -Xms256m -Xmx768m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         ports:
         - name: http
           containerPort: 8080
@@ -115,7 +119,7 @@ spec:
           failureThreshold: 3
         resources:
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 512Mi
           limits:
             memory: 1280Mi

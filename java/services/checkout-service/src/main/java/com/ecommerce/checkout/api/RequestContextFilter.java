@@ -2,6 +2,7 @@ package com.ecommerce.checkout.api;
 
 import com.ecommerce.checkout.client.RequestContext;
 import com.ecommerce.checkout.config.CheckoutProperties;
+import com.ecommerce.checkout.observability.PreviewRedisTiming;
 import com.ecommerce.checkout.resilience.Deadline;
 import net.logstash.logback.argument.StructuredArguments;
 import org.slf4j.Logger;
@@ -64,7 +65,8 @@ public class RequestContextFilter implements WebFilter {
             exchange.getAttributes().put(CONTEXT_ATTRIBUTE, requestContext);
             return chain.filter(exchange).contextWrite(context -> context
                     .put(com.ecommerce.checkout.resilience.DependencyGuard.REQUEST_ID_KEY, requestContext.requestId())
-                    .put(com.ecommerce.checkout.resilience.DependencyGuard.TRACE_ID_KEY, traceId));
+                    .put(com.ecommerce.checkout.resilience.DependencyGuard.TRACE_ID_KEY, traceId)
+                    .put(PreviewRedisTiming.REQUEST_ARRIVAL_NANOS, startedAt));
         }).doFinally(signal -> accessLog(exchange, startedAt));
     }
 

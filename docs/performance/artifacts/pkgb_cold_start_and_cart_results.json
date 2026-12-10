@@ -1,0 +1,533 @@
+{
+  "timestamp": "2026-12-10T15:06:47Z",
+  "gateway_url": "http://10.96.198.15:8088",
+  "cold_start_first_request": {
+    "pdp_first_slug": {
+      "status": 503,
+      "latency_ms": 1833.77,
+      "degraded": false
+    },
+    "pdp_second_hit": {
+      "status": 200,
+      "latency_ms": 749.35,
+      "degraded": true
+    },
+    "cart_first_add": {
+      "status": 201,
+      "latency_ms": 565.8,
+      "body_snippet": "{\"sku_id\":\"01a00408-82ed-78fe-8c2c-a38aa6d54188\",\"quantity\":1,\"created\":true,\"updated_at\":\"2026-12-10T15:07:19Z\"}"
+    }
+  },
+  "pdp_1replica_hot": {
+    "300": {
+      "name": "pdp_1r_hot_300",
+      "target_rps": 300,
+      "duration_sec": 15.019,
+      "scheduled": 4500,
+      "completed": 4500,
+      "dropped": 0,
+      "achieved_rps": 299.63,
+      "status_counts": {
+        "200": 4500
+      },
+      "degraded_count": 0,
+      "latency_ms": {
+        "min": 5.87,
+        "mean": 201.87,
+        "p50": 22.56,
+        "p90": 422.97,
+        "p95": 1362.62,
+        "p99": 2240.02,
+        "p999": 3145.65,
+        "max": 3311.97
+      }
+    },
+    "600": {
+      "name": "pdp_1r_hot_600",
+      "target_rps": 600,
+      "duration_sec": 22.153,
+      "scheduled": 9000,
+      "completed": 3912,
+      "dropped": 5088,
+      "achieved_rps": 176.59,
+      "status_counts": {
+        "200": 2587,
+        "503": 1014,
+        "504": 309,
+        "net_err": 2
+      },
+      "degraded_count": 28,
+      "error_samples": [
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000006\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000003\": context deadline exceeded",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+      ],
+      "latency_ms": {
+        "min": 25.82,
+        "mean": 1296.84,
+        "p50": 960.74,
+        "p90": 2801.09,
+        "p95": 3675.9,
+        "p99": 4173.4,
+        "p999": 4581.41,
+        "max": 5016.84
+      }
+    },
+    "1000": {
+      "name": "pdp_1r_hot_1000",
+      "target_rps": 1000,
+      "duration_sec": 23.946,
+      "scheduled": 20000,
+      "completed": 2163,
+      "dropped": 17837,
+      "achieved_rps": 90.33,
+      "status_counts": {
+        "200": 28,
+        "503": 1395,
+        "504": 196,
+        "net_err": 544
+      },
+      "degraded_count": 24,
+      "error_samples": [
+        "HTTP 504: Gateway Timeout",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 504: Gateway Timeout",
+        "HTTP 504: Gateway Timeout"
+      ],
+      "latency_ms": {
+        "min": 46.38,
+        "mean": 2697.29,
+        "p50": 2046.48,
+        "p90": 5753.4,
+        "p95": 6612.13,
+        "p99": 7212.42,
+        "p999": 7436.68,
+        "max": 7441.04
+      }
+    },
+    "1250": {
+      "name": "pdp_1r_hot_1250",
+      "target_rps": 1250,
+      "duration_sec": 42.209,
+      "scheduled": 25000,
+      "completed": 3865,
+      "dropped": 21135,
+      "achieved_rps": 91.57,
+      "status_counts": {
+        "200": 2172,
+        "503": 433,
+        "504": 766,
+        "net_err": 494
+      },
+      "degraded_count": 9,
+      "error_samples": [
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n",
+        "HTTP 503: no available server\n"
+      ],
+      "latency_ms": {
+        "min": 6.83,
+        "mean": 2396.13,
+        "p50": 2399.97,
+        "p90": 5029.24,
+        "p95": 5176.27,
+        "p99": 5451.55,
+        "p999": 6921.96,
+        "max": 7011.16
+      }
+    }
+  },
+  "pdp_1replica_uniform120": {
+    "300": {
+      "name": "pdp_1r_uni_300",
+      "target_rps": 300,
+      "duration_sec": 25.224,
+      "scheduled": 4500,
+      "completed": 1956,
+      "dropped": 2544,
+      "achieved_rps": 77.54,
+      "status_counts": {
+        "200": 113,
+        "503": 1181,
+        "504": 113,
+        "net_err": 549
+      },
+      "degraded_count": 66,
+      "error_samples": [
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000004\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000001\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000003\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000002\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000006\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000007\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000008\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000005\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000010\": context deadline exceeded",
+        "Get \"http://10.96.198.15:8088/api/v1/storefront/products/bench-p-000011\": context deadline exceeded"
+      ],
+      "latency_ms": {
+        "min": 12.86,
+        "mean": 2778.67,
+        "p50": 2511.84,
+        "p90": 5049.08,
+        "p95": 5126.8,
+        "p99": 5435.4,
+        "p999": 6377.6,
+        "max": 6829.2
+      }
+    },
+    "600": {
+      "name": "pdp_1r_uni_600",
+      "target_rps": 600,
+      "duration_sec": 18.852,
+      "scheduled": 9000,
+      "completed": 3579,
+      "dropped": 5421,
+      "achieved_rps": 189.84,
+      "status_counts": {
+        "200": 2315,
+        "503": 1157,
+        "504": 106,
+        "net_err": 1
+      },
+      "degraded_count": 895,
+      "error_samples": [
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+      ],
+      "latency_ms": {
+        "min": 6.53,
+        "mean": 1244.68,
+        "p50": 1032.79,
+        "p90": 2650.74,
+        "p95": 3123.14,
+        "p99": 3936.14,
+        "p999": 4354.63,
+        "max": 5115.82
+      }
+    },
+    "1000": {
+      "name": "pdp_1r_uni_1000",
+      "target_rps": 1000,
+      "duration_sec": 25.059,
+      "scheduled": 20000,
+      "completed": 7077,
+      "dropped": 12923,
+      "achieved_rps": 282.41,
+      "status_counts": {
+        "200": 6219,
+        "503": 572,
+        "504": 286
+      },
+      "degraded_count": 317,
+      "error_samples": [
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+      ],
+      "latency_ms": {
+        "min": 4.75,
+        "mean": 787.24,
+        "p50": 533.04,
+        "p90": 1656.13,
+        "p95": 2952.18,
+        "p99": 4060.16,
+        "p999": 4329.46,
+        "max": 4661.57
+      }
+    },
+    "1250": {
+      "name": "pdp_1r_uni_1250",
+      "target_rps": 1250,
+      "duration_sec": 21.416,
+      "scheduled": 25000,
+      "completed": 12040,
+      "dropped": 12960,
+      "achieved_rps": 562.2,
+      "status_counts": {
+        "200": 11455,
+        "503": 557,
+        "504": 27,
+        "net_err": 1
+      },
+      "degraded_count": 546,
+      "error_samples": [
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+        "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+      ],
+      "latency_ms": {
+        "min": 4.34,
+        "mean": 401.09,
+        "p50": 248.54,
+        "p90": 869.46,
+        "p95": 1292.1,
+        "p99": 2403.57,
+        "p999": 3056.26,
+        "max": 5000.62
+      }
+    }
+  },
+  "pdp_1replica_saturation_peak": {
+    "name": "pdp_1r_sat_peak",
+    "target_rps": 0,
+    "duration_sec": 15.18,
+    "scheduled": 17444,
+    "completed": 17444,
+    "dropped": 0,
+    "achieved_rps": 1149.15,
+    "status_counts": {
+      "200": 17365,
+      "503": 79
+    },
+    "degraded_count": 75,
+    "error_samples": [
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de",
+      "HTTP 503: {\"type\":\"https://contracts.ecommerce.local/problems/product-detail/product-detail-unavailable\",\"title\":\"Product detail temporarily unavailable\",\"status\":503,\"de"
+    ],
+    "latency_ms": {
+      "min": 3.55,
+      "mean": 76.06,
+      "p50": 57.97,
+      "p90": 141.91,
+      "p95": 183.05,
+      "p99": 348,
+      "p999": 559.17,
+      "max": 1175.8
+    }
+  },
+  "cart_read_200rps": {
+    "name": "cart_read_200",
+    "target_rps": 200,
+    "duration_sec": 15.003,
+    "scheduled": 3000,
+    "completed": 3000,
+    "dropped": 0,
+    "achieved_rps": 199.97,
+    "status_counts": {
+      "200": 3000
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 5.48,
+      "mean": 65.45,
+      "p50": 11.54,
+      "p90": 185.55,
+      "p95": 304.48,
+      "p99": 879.11,
+      "p999": 990.69,
+      "max": 1053.66
+    }
+  },
+  "cart_read_500rps": {
+    "name": "cart_read_500",
+    "target_rps": 500,
+    "duration_sec": 15.019,
+    "scheduled": 7500,
+    "completed": 7500,
+    "dropped": 0,
+    "achieved_rps": 499.38,
+    "status_counts": {
+      "200": 7500
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 5.85,
+      "mean": 43.36,
+      "p50": 14.46,
+      "p90": 120.19,
+      "p95": 196.07,
+      "p99": 321.38,
+      "p999": 415.58,
+      "max": 471.55
+    }
+  },
+  "cart_add_150rps": {
+    "name": "cart_add_150",
+    "target_rps": 150,
+    "duration_sec": 10.004,
+    "scheduled": 1500,
+    "completed": 1500,
+    "dropped": 0,
+    "achieved_rps": 149.93,
+    "status_counts": {
+      "200": 1461,
+      "201": 39
+    },
+    "degraded_count": 0,
+    "latency_ms": {
+      "min": 5.47,
+      "mean": 65.94,
+      "p50": 11.23,
+      "p90": 155.65,
+      "p95": 474.36,
+      "p99": 671.37,
+      "p999": 906.26,
+      "max": 944.89
+    }
+  },
+  "checkout_preview": {
+    "count": 0,
+    "statuses": {},
+    "p50_ms": 0.0,
+    "p95_ms": 0.0,
+    "p99_ms": 0.0,
+    "max_ms": 0
+  },
+  "checkout_voucher_options": {
+    "count": 0,
+    "statuses": {},
+    "p50_ms": 0.0,
+    "p95_ms": 0.0,
+    "p99_ms": 0.0,
+    "max_ms": 0
+  },
+  "event_freshness_proof": {
+    "slug": "bench-p-000001",
+    "sku_id": "01a00408-82ed-78fe-8c2c-a38aa6d54188",
+    "before": "IN_STOCK",
+    "after_kafka_event": "OUT_OF_STOCK",
+    "commit_to_visible_ms": 323.2,
+    "including_producer_cli_ms": 7643.3
+  },
+  "idle_postgres_isolation": {
+    "postgres_catalog_tier": {
+      "total_xact_per_sec": 1.2,
+      "by_db": {
+        "cart_db": 0.0,
+        "promotion_service": 1.1,
+        "inventory_service": 0.0,
+        "order_service": 0.0,
+        "auth_db": 0.0,
+        "user_service": 0.0,
+        "payment_service": 0.0,
+        "temporal": 0.0,
+        "notification_db": 0.0,
+        "temporal_visibility": 0.0,
+        "product_service": 0.1,
+        "review_service": 0.0
+      }
+    },
+    "postgres_ops_tier": {
+      "total_xact_per_sec": 39.2,
+      "by_db": {
+        "cart_db": 0.0,
+        "promotion_service": 0.0,
+        "inventory_service": 15.1,
+        "order_service": 5.3,
+        "auth_db": 0.2,
+        "user_service": 0.2,
+        "payment_service": 0.2,
+        "temporal": 2.8,
+        "notification_db": 15.4,
+        "temporal_visibility": 0.0,
+        "product_service": 0.0,
+        "review_service": 0.0
+      }
+    }
+  },
+  "pdp_bff_prometheus_excerpt": [
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 9",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 0.01",
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 112",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 0.055",
+    "jvm_gc_pause_seconds_count{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 5",
+    "jvm_gc_pause_seconds_sum{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 0.0",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Major Pauses\"} 0.0",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Allocation Rate\",gc=\"ZGC Minor Pauses\"} 0.001",
+    "jvm_gc_pause_seconds_max{action=\"end of GC pause\",cause=\"Metadata GC Threshold\",gc=\"ZGC Major Pauses\"} 0.0",
+    "pdp_catalog_cache_requests_total{result=\"coalesced\"} 1909.0",
+    "pdp_catalog_cache_requests_total{result=\"hit\"} 49309.0",
+    "pdp_catalog_cache_requests_total{result=\"miss\"} 2584.0",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"budget_skipped\"} 8",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"circuit_open\"} 677",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"} 163",
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"} 258",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"circuit_open\"} 1925",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"} 135",
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"} 184",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"5xx\"} 3",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"budget_skipped\"} 18",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"circuit_open\"} 759",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"} 144",
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"} 261",
+    "pdp_read_model_requests_total{result=\"coalesced\",section=\"inventory\"} 278.0",
+    "pdp_read_model_requests_total{result=\"coalesced\",section=\"review\"} 293.0",
+    "pdp_read_model_requests_total{result=\"event_projected\",section=\"inventory\"} 2.0",
+    "pdp_read_model_requests_total{result=\"l1_hit\",section=\"inventory\"} 47686.0",
+    "pdp_read_model_requests_total{result=\"l1_hit\",section=\"review\"} 47438.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"catalog\"} 243.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"inventory\"} 249.0",
+    "pdp_read_model_requests_total{result=\"l2_hit\",section=\"review\"} 269.0",
+    "pdp_read_model_requests_total{result=\"miss\",section=\"inventory\"} 1179.0",
+    "pdp_read_model_requests_total{result=\"miss\",section=\"review\"} 1231.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"closed\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"half_open\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"inventory\",state=\"open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"closed\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"half_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"product\",state=\"open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"closed\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"disabled\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"forced_open\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"half_open\"} 1.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"metrics_only\"} 0.0",
+    "resilience4j_circuitbreaker_state{name=\"review\",state=\"open\"} 0.0"
+  ]
+}

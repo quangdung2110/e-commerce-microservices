@@ -15,6 +15,7 @@ labels:
 resources:
   - namespace.yaml
   - postgres.yaml
+  - postgres-ops.yaml
   - redis.yaml
   - checkout-redis.yaml
   - zookeeper.yaml
@@ -113,6 +114,7 @@ secretGenerator:
       - SCRAM_PASSWORD_ORDER_SERVICE=order-service-local-dev
       - SCRAM_PASSWORD_PAYMENT_SERVICE=payment-service-local-dev
       - SCRAM_PASSWORD_PRODUCT_SERVICE=product-service-local-dev
+      - SCRAM_PASSWORD_PRODUCT_DETAIL_BFF=product-detail-bff-local-dev
       - SCRAM_PASSWORD_PROMOTION_SERVICE=promotion-service-local-dev
       - SCRAM_PASSWORD_REVIEW_SERVICE=review-service-local-dev
       - SCRAM_PASSWORD_SEARCH_SERVICE=search-service-local-dev

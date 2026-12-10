@@ -47,11 +47,14 @@ type JWKSConfig struct {
 }
 
 type RedisConfig struct {
-	RequireTLS            bool          `mapstructure:"require_tls"`
-	URL                   string        `mapstructure:"url"`
-	Timeout               time.Duration `mapstructure:"timeout"`
-	RevocationPrefix      string        `mapstructure:"revocation_prefix"`
-	JWKSInvalidateChannel string        `mapstructure:"jwks_invalidate_channel"`
+	RequireTLS                  bool          `mapstructure:"require_tls"`
+	URL                         string        `mapstructure:"url"`
+	Timeout                     time.Duration `mapstructure:"timeout"`
+	RevocationPrefix            string        `mapstructure:"revocation_prefix"`
+	JWKSInvalidateChannel       string        `mapstructure:"jwks_invalidate_channel"`
+	RevocationInvalidateChannel string        `mapstructure:"revocation_invalidate_channel"`
+	RevocationCacheTTL          time.Duration `mapstructure:"revocation_cache_ttl"`
+	RevocationCacheMaxEntries   int           `mapstructure:"revocation_cache_max_entries"`
 }
 
 type LoggingConfig struct {
@@ -70,6 +73,8 @@ func Load(path string) (*Config, error) {
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 	v.SetDefault("redis.require_tls", false)
+	v.SetDefault("redis.revocation_cache_ttl", 5*time.Second)
+	v.SetDefault("redis.revocation_cache_max_entries", 16384)
 
 	// Contract names shared with auth-service.
 	bindings := map[string]string{
@@ -95,6 +100,9 @@ func Load(path string) (*Config, error) {
 	}
 	// A comma-separated env value arrives as one element.
 	cfg.JWT.AllowedAlgorithms = splitList(cfg.JWT.AllowedAlgorithms)
+	if strings.TrimSpace(cfg.Redis.RevocationInvalidateChannel) == "" && cfg.Redis.RevocationPrefix != "" {
+		cfg.Redis.RevocationInvalidateChannel = cfg.Redis.RevocationPrefix + ":update"
+	}
 
 	if err := cfg.Validate(); err != nil {
 		return nil, err

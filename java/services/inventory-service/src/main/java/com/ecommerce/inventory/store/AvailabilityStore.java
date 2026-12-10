@@ -2,6 +2,7 @@ package com.ecommerce.inventory.store;
 
 import com.ecommerce.inventory.command.CommandContext;
 import com.ecommerce.inventory.common.Ids;
+import com.ecommerce.inventory.common.RequestCorrelation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.RowMapper;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Array;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -374,6 +376,8 @@ public class AvailabilityStore {
     }
 
     public List<ReadRow> readAvailability(Collection<String> skuIds) {
+        Duration effective = RequestCorrelation.effectiveTimeout(Duration.ofSeconds(2), Duration.ofMillis(15));
+        int queryTimeoutSec = Math.max(1, (int) Math.ceil(Math.max(1L, effective.toMillis()) / 1000.0));
         return jdbc.query(con -> {
             var statement = con.prepareStatement("""
                     WITH requested AS (SELECT unnest(?::varchar[]) AS sku_id)
@@ -389,6 +393,7 @@ public class AvailabilityStore {
                     FROM requested r
                     LEFT JOIN sku_availability_state s ON s.sku_id = r.sku_id
                     """);
+            statement.setQueryTimeout(queryTimeoutSec);
             Array array = con.createArrayOf("varchar", skuIds.toArray());
             statement.setArray(1, array);
             return statement;

@@ -84,9 +84,30 @@ func (s *AddressService) List(ctx context.Context, userID uuid.UUID) ([]*entity.
 	return addresses, nil
 }
 
-// Get resolves one address of one owner. It never reads the cache: the internal
-// checkout snapshot and every mutation need the authoritative row.
+// Get resolves one address of one owner. Reads through the epoch-fenced Redis
+// AddressCache first (invalidated on every Create/Replace/SetDefault/Delete/Anonymize)
+// and falls back to PostgreSQL on cache miss, eliminating a DB round trip on hot
+// checkout previews while preserving authoritative ownership checks.
 func (s *AddressService) Get(ctx context.Context, userID, addressID uuid.UUID) (*entity.Address, error) {
+	if s.cache != nil {
+		if cached, found := s.cache.Get(ctx, userID); found {
+			for _, addr := range cached {
+				if addr.ID == addressID {
+					return addr, nil
+				}
+			}
+			return nil, apperr.ErrAddressNotFound
+		}
+		// Warm the per-user address book cache (bounded by AddressBookLimit) on first lookup.
+		if listed, err := s.List(ctx, userID); err == nil {
+			for _, addr := range listed {
+				if addr.ID == addressID {
+					return addr, nil
+				}
+			}
+			return nil, apperr.ErrAddressNotFound
+		}
+	}
 	return s.addresses.GetOwned(ctx, userID, addressID)
 }
 

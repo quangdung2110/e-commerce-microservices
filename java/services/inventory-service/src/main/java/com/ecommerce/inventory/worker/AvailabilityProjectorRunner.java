@@ -56,19 +56,26 @@ class AvailabilityProjectorRunner implements SmartLifecycle {
         coordinator.start();
     }
 
+    private static final long MAX_IDLE_SLEEP_MS = 500;
+
     private void loop(ThreadPoolExecutor executor) {
+        long baseSleepMs = Math.max(10L, settings.projectorInterval().toMillis());
+        long maxSleepMs = Math.max(baseSleepMs, MAX_IDLE_SLEEP_MS);
+        long idleSleepMs = baseSleepMs;
         try {
             while (running) {
                 try {
                     List<DirtyClaim> claims = projector.claimBatch();
                     if (!claims.isEmpty()) {
+                        idleSleepMs = baseSleepMs;
                         processBatch(executor, claims);
                         continue;
                     }
                 } catch (RuntimeException e) {
                     log.warn("Availability projector pass failed", e);
                 }
-                Thread.sleep(settings.projectorInterval());
+                Thread.sleep(idleSleepMs);
+                idleSleepMs = Math.min(maxSleepMs, idleSleepMs * 2);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

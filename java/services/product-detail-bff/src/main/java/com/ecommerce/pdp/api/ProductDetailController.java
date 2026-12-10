@@ -50,6 +50,9 @@ public class ProductDetailController {
                 return Mono.just(Problems.notFound(instance));
             }
             return composer.compose(slug, context)
+                    .timeout(properties.deadline())
+                    .onErrorResume(java.util.concurrent.TimeoutException.class,
+                            ignored -> Mono.just(new PdpResult.Unavailable(1)))
                     .map(result -> toResponse(result, context, instance))
                     .contextWrite(logContext -> logContext
                             .put(DependencyGuard.REQUEST_ID_KEY, context.requestId())

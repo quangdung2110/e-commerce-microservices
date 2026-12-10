@@ -1,0 +1,158 @@
+{
+  "tag": "wave0-baseline",
+  "timestamp": "2026-12-09T22:42:59",
+  "idle": {
+    "pg_total_conns": 151,
+    "pg_active_conns": 7,
+    "pg_idle_in_tx": 0,
+    "pg_idle_xact_per_s": 86.9,
+    "redis_idle_ops_per_s": 49.1,
+    "checkout_redis_idle_ops_per_s": 1.4,
+    "docker_idle_cpu_pct": 99.0,
+    "docker_total_mem_mib": 10589.0
+  },
+  "pg_post_load_conns": 171,
+  "scenarios": [
+    {
+      "name": "S1_pdp_bff_c20",
+      "requests": 200,
+      "concurrency": 20,
+      "wall_s": 2.989,
+      "rps": 66.91,
+      "ok_2xx": 4,
+      "err_4xx": 0,
+      "err_5xx": 196,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 98.0,
+      "p50_ms": 185.96,
+      "p95_ms": 575.59,
+      "p99_ms": 871.95,
+      "max_ms": 969.0,
+      "errors_breakdown": {
+        "503:PRODUCT_DETAIL_UNAVAILABLE": 196
+      }
+    },
+    {
+      "name": "S2_cart_mine_c16",
+      "requests": 90,
+      "concurrency": 16,
+      "wall_s": 0.429,
+      "rps": 209.95,
+      "ok_2xx": 90,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 0.0,
+      "p50_ms": 16.09,
+      "p95_ms": 260.83,
+      "p99_ms": 273.08,
+      "max_ms": 273.08,
+      "errors_breakdown": {}
+    },
+    {
+      "name": "S3a_checkout_preview_c16",
+      "requests": 72,
+      "concurrency": 16,
+      "wall_s": 3.924,
+      "rps": 18.35,
+      "ok_2xx": 65,
+      "err_4xx": 0,
+      "err_5xx": 7,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 9.72,
+      "p50_ms": 871.5,
+      "p95_ms": 1196.88,
+      "p99_ms": 1476.54,
+      "max_ms": 1476.54,
+      "errors_breakdown": {
+        "503:CHECKOUT_UNAVAILABLE": 7
+      }
+    },
+    {
+      "name": "S3b_checkout_preview_c24",
+      "requests": 48,
+      "concurrency": 24,
+      "wall_s": 2.199,
+      "rps": 21.82,
+      "ok_2xx": 43,
+      "err_4xx": 0,
+      "err_5xx": 5,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 10.42,
+      "p50_ms": 874.16,
+      "p95_ms": 1457.17,
+      "p99_ms": 1576.35,
+      "max_ms": 1576.35,
+      "errors_breakdown": {
+        "503:CHECKOUT_UNAVAILABLE": 5
+      }
+    },
+    {
+      "name": "S4_preview_replay_c16",
+      "requests": 54,
+      "concurrency": 16,
+      "wall_s": 1.014,
+      "rps": 53.26,
+      "ok_2xx": 44,
+      "err_4xx": 0,
+      "err_5xx": 10,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 18.52,
+      "p50_ms": 253.46,
+      "p95_ms": 473.51,
+      "p99_ms": 493.32,
+      "max_ms": 493.32,
+      "errors_breakdown": {
+        "503:CHECKOUT_UNAVAILABLE": 10
+      }
+    },
+    {
+      "name": "S5_voucher_options_c16",
+      "requests": 72,
+      "concurrency": 16,
+      "wall_s": 3.107,
+      "rps": 23.17,
+      "ok_2xx": 0,
+      "err_4xx": 3,
+      "err_5xx": 69,
+      "timeouts": 0,
+      "net_err": 0,
+      "error_rate_pct": 100.0,
+      "p50_ms": 378.92,
+      "p95_ms": 1376.9,
+      "p99_ms": 1534.54,
+      "max_ms": 1534.54,
+      "errors_breakdown": {
+        "503:CHECKOUT_UNAVAILABLE": 21,
+        "410:CHECKOUT_SUPERSEDED": 3,
+        "503:VOUCHER_OPTIONS_UNAVAILABLE": 48
+      }
+    }
+  ],
+  "checkout_metrics": {
+    "checkout_dependency_calls_seconds_count{dependency=\"cart\",outcome=\"success\"}": 121.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"cart\",outcome=\"timeout\"}": 2.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 116.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"product\",outcome=\"bulkhead_rejected\"}": 4.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 117.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_calculation\",outcome=\"success\"}": 62.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_options\",outcome=\"bulkhead_rejected\"}": 28.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"promotion_options\",outcome=\"timeout\"}": 20.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"user\",outcome=\"success\"}": 120.0,
+    "checkout_dependency_calls_seconds_count{dependency=\"user\",outcome=\"timeout\"}": 1.0
+  },
+  "pdp_metrics": {
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"success\"}": 2.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"inventory\",outcome=\"timeout\"}": 8.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"circuit_open\"}": 160.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"success\"}": 8.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"product\",outcome=\"timeout\"}": 40.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"success\"}": 2.0,
+    "pdp_dependency_calls_seconds_count{dependency=\"review\",outcome=\"timeout\"}": 8.0
+  }
+}

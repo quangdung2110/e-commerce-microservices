@@ -41,7 +41,8 @@ public final class ProductRpcTiming implements ServerInterceptor {
     @Override
     public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(ServerCall<ReqT, RespT> call, Metadata headers,
                                                               ServerCallHandler<ReqT, RespT> next) {
-        if (!call.getMethodDescriptor().getBareMethodName().equals("GetBatchSkus")) {
+        String method = call.getMethodDescriptor().getBareMethodName();
+        if (!method.equals("GetBatchSkus") && !method.equals("GetSku")) {
             return next.startCall(call, headers);
         }
         long started = System.nanoTime();
@@ -51,10 +52,10 @@ public final class ProductRpcTiming implements ServerInterceptor {
             @Override
             public void close(Status status, Metadata trailers) {
                 long elapsed = System.nanoTime() - started;
-                Timer.builder("product.grpc.server.handling").tag("method", "GetBatchSkus")
+                Timer.builder("product.grpc.server.handling").tag("method", method)
                         .tag("status", status.getCode().name()).register(meters).record(elapsed, TimeUnit.NANOSECONDS);
-                log.info("Product RPC handled method=GetBatchSkus grpc_status={} duration_ms={} request_id={} trace_id={}",
-                        status.getCode().name(), TimeUnit.NANOSECONDS.toMillis(elapsed), requestId, traceId);
+                log.info("Product RPC handled method={} grpc_status={} duration_ms={} request_id={} trace_id={}",
+                        method, status.getCode().name(), TimeUnit.NANOSECONDS.toMillis(elapsed), requestId, traceId);
                 super.close(status, trailers);
             }
         };

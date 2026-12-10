@@ -3,9 +3,11 @@ package com.ecommerce.checkout.store;
 import com.ecommerce.checkout.config.CheckoutProperties;
 import com.ecommerce.checkout.crypto.TokenHasher;
 import com.ecommerce.checkout.domain.SessionState;
+import com.ecommerce.checkout.observability.PreviewRedisTiming;
 import com.ecommerce.checkout.observability.Spans;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -45,12 +47,16 @@ public class SessionStore {
     private static final List<String> CONTROL_FIELDS = List.of("user_id", "state", "expires_at", "claimed_at",
             "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at", "key_version",
             "order_probe_at");
+    private static final List<String> CONTROL_AND_SNAPSHOT_FIELDS = List.of("user_id", "state", "expires_at",
+            "claimed_at", "attempt_started_at", "attempt_id", "revalidated_at", "last_order_call_started_at",
+            "key_version", "order_probe_at", "snapshot");
 
     private final ReactiveStringRedisTemplate redis;
     private final TokenHasher hasher;
     private final CheckoutProperties properties;
     private final MeterRegistry meters;
     private final Spans spans;
+    private final PreviewRedisTiming previewTiming;
 
     private final RedisScript<List> peekPreview = script("peek_preview", List.class);
     private final RedisScript<List> createPreview = script("create_preview", List.class);
@@ -62,12 +68,13 @@ public class SessionStore {
     private final RedisScript<List> finalizeScript = script("finalize", List.class);
 
     public SessionStore(ReactiveStringRedisTemplate redis, TokenHasher hasher, CheckoutProperties properties,
-                        MeterRegistry meters, Spans spans) {
+                        MeterRegistry meters, Spans spans, ObjectProvider<PreviewRedisTiming> previewTiming) {
         this.redis = redis;
         this.hasher = hasher;
         this.properties = properties;
         this.meters = meters;
         this.spans = spans;
+        this.previewTiming = previewTiming.getIfAvailable();
     }
 
     /**
@@ -127,6 +134,10 @@ public class SessionStore {
         public long attemptStartMs() {
             return attemptStartedAtMs != null ? attemptStartedAtMs : claimedAtMs != null ? claimedAtMs : 0L;
         }
+    }
+
+    /** Control fields and optional encrypted snapshot read together in a single Redis HMGET. */
+    public record ControlWithSnapshot(Control control, String snapshotCipher) {
     }
 
     /** Outcome of a claim script. {@code Held} carries the existing state when nothing was claimed. */
@@ -198,9 +209,10 @@ public class SessionStore {
         List<String> keys = new ArrayList<>();
         keys.add(activeKey(userId));
         hasher.idempotencyRefs(idempotencyKey).forEach(ref -> keys.add(idemKey(userId, ref)));
-        return run("peek_preview", () -> redis.execute(peekPreview, keys,
+        Mono<Peek> read = run("peek_preview", () -> redis.execute(peekPreview, keys,
                 List.of(SESSION_PREFIX, PAYLOAD_PREFIX, fingerprint)).next())
                 .map(SessionStore::peek);
+        return previewTiming == null ? read : previewTiming.measure(read);
     }
 
     private static Peek peek(List<?> result) {
@@ -252,6 +264,22 @@ public class SessionStore {
                                 new ArrayList<Object>(CONTROL_FIELDS)))
                         .filter(values -> values.get(1) != null)
                         .map(values -> control(ref, values)))
+                .next()
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty());
+    }
+
+    /**
+     * Reads control fields and the encrypted snapshot together in a single {@code HMGET} round trip,
+     * eliminating the sequential {@code hmget} + {@code hget_snapshot} Redis hop on voucher-options and submit.
+     */
+    public Mono<Optional<ControlWithSnapshot>> findControlWithSnapshot(String token) {
+        return Flux.fromIterable(hasher.tokenRefs(token))
+                .concatMap(ref -> run("hmget_control_snapshot", () -> redis.opsForHash().multiGet(sessionKey(ref),
+                                new ArrayList<Object>(CONTROL_AND_SNAPSHOT_FIELDS)))
+                        .filter(values -> values.get(1) != null)
+                        .map(values -> new ControlWithSnapshot(control(ref, values),
+                                emptyToNull((String) values.get(10)))))
                 .next()
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty());
@@ -348,10 +376,13 @@ public class SessionStore {
     /** {@code true} when Redis answers and every Lua script is loaded (readiness, operations.md). */
     public Mono<Boolean> ready() {
         List<String> shas = allScripts().stream().map(RedisScript::getSha1).toList();
+        Duration probeTimeout = properties.redisTimeout().compareTo(Duration.ofSeconds(1)) < 0
+                ? Duration.ofSeconds(1)
+                : properties.redisTimeout();
         return redis.execute(connection -> connection.ping()
                         .thenMany(connection.scriptingCommands().scriptExists(shas)))
                 .all(Boolean::booleanValue)
-                .timeout(properties.redisTimeout())
+                .timeout(probeTimeout)
                 .onErrorReturn(false);
     }
 
@@ -394,6 +425,12 @@ public class SessionStore {
                             .tag("operation", operation)
                             .register(meters)
                             .record(Duration.ofNanos(System.nanoTime() - started)))
+                    .doOnError(error -> meters.counter("checkout.redis.failures",
+                            "operation", operation,
+                            "kind", error instanceof java.util.concurrent.TimeoutException
+                                    || error instanceof org.springframework.dao.QueryTimeoutException
+                                    || error instanceof io.lettuce.core.RedisCommandTimeoutException
+                                    ? "timeout" : "other").increment())
                     .onErrorMap(error -> new RedisUnavailableException(operation, error));
         });
         return spans.in("checkout.redis", timed, "operation", operation);

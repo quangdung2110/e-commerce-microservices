@@ -7,16 +7,19 @@ x-backend-logging: &backend-logging
 x-java-observability: &java-observability
   MANAGEMENT_OTLP_TRACING_ENDPOINT: http://otel-collector:4318/v1/traces
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
-  TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+  TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.1}
 
 # Cold starts run Flyway and initialize several JVMs concurrently.
 x-java-startup-period: &java-startup-period 240s
 x-local-java-resources: &local-java-resources
-  cpus: ${LOCAL_JAVA_CPUS:-2.0}
+  # Generational ZGC removes 200ms STW pause cliffs; no ActiveProcessorCount pinning so Netty
+  # and bounded Tomcat thread pools scale cleanly with container CPU quota.
+  cpus: ${LOCAL_JAVA_CPUS:-4.0}
+  mem_limit: ${LOCAL_JAVA_MEM:-1024m}
 
 x-go-observability: &go-observability
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-  OTEL_TRACES_SAMPLER_ARG: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+  OTEL_TRACES_SAMPLER_ARG: ${TRACING_SAMPLING_PROBABILITY:-0.1}
 
 # Password of the shared Redis (requirepass). It holds Auth security state (reset tokens, OTP,
 # revocation), so it is never open (mesh ADR-002). Development value only; override with
@@ -38,6 +41,7 @@ x-kafka-passwords:
   order-service: &kafka-pw-order ${KAFKA_ORDER_SERVICE_PASSWORD:-order-service-local-dev}
   payment-service: &kafka-pw-payment ${KAFKA_PAYMENT_SERVICE_PASSWORD:-payment-service-local-dev}
   product-service: &kafka-pw-product ${KAFKA_PRODUCT_SERVICE_PASSWORD:-product-service-local-dev}
+  product-detail-bff: &kafka-pw-pdp-bff ${KAFKA_PRODUCT_DETAIL_BFF_PASSWORD:-product-detail-bff-local-dev}
   promotion-service: &kafka-pw-promotion ${KAFKA_PROMOTION_SERVICE_PASSWORD:-promotion-service-local-dev}
   review-service: &kafka-pw-review ${KAFKA_REVIEW_SERVICE_PASSWORD:-review-service-local-dev}
   inventory-service: &kafka-pw-inventory ${KAFKA_INVENTORY_SERVICE_PASSWORD:-inventory-service-local-dev}
@@ -106,7 +110,7 @@ services:
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
     ports:
       - "127.0.0.1:9200:9200"
     healthcheck:
@@ -220,6 +224,7 @@ services:
       SCRAM_PASSWORD_ORDER_SERVICE: *kafka-pw-order
       SCRAM_PASSWORD_PAYMENT_SERVICE: *kafka-pw-payment
       SCRAM_PASSWORD_PRODUCT_SERVICE: *kafka-pw-product
+      SCRAM_PASSWORD_PRODUCT_DETAIL_BFF: *kafka-pw-pdp-bff
       SCRAM_PASSWORD_PROMOTION_SERVICE: *kafka-pw-promotion
       SCRAM_PASSWORD_REVIEW_SERVICE: *kafka-pw-review
       SCRAM_PASSWORD_SEARCH_SERVICE: *kafka-pw-search
@@ -298,6 +303,8 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+      postgres-ops:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8083/ || exit 1"]
       interval: 20s
@@ -369,8 +376,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: product_service
-      POSTGRES_MAX_CONNECTIONS: "100"
-      POSTGRES_SHARED_BUFFERS: "256MB"
     # Debezium đọc logical replication slot, nên wal_level phải là logical.
     command:
       - postgres
@@ -386,6 +391,16 @@ services:
       # Local shared DB: Temporal plus all service pools and CDC exceed the default 100.
       - -c
       - max_connections=300
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
     ports:
       - "127.0.0.1:15432:5432"
     volumes:
@@ -436,6 +451,80 @@ services:
     networks:
       - ecommerce-network
 
+  # ── PostgreSQL Ops Tier (high-write / workflow / outbox polling isolation) ──
+  postgres-ops:
+    image: postgres:16-alpine
+    container_name: postgres-ops
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: product_service
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_slot_wal_keep_size=3GB
+      - -c
+      - max_connections=300
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
+    ports:
+      - "127.0.0.1:15433:5432"
+    volumes:
+      - postgres-ops-data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventory_service"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - ecommerce-network
+
+  postgres-ops-init:
+    image: postgres:16-alpine
+    container_name: postgres-ops-init
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - /bin/sh /scripts/service-roles.sh
+    restart: "no"
+    environment:
+      PGHOST: postgres-ops
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      ROLES_FILE: /scripts/service-roles.txt
+      PG_PASSWORD_AUTH_SERVICE: *pg-pw-auth
+      PG_PASSWORD_USER_SERVICE: *pg-pw-user
+      PG_PASSWORD_NOTIFICATION_SERVICE: *pg-pw-notification
+      PG_PASSWORD_PRODUCT_SERVICE: *pg-pw-product
+      PG_PASSWORD_REVIEW_SERVICE: *pg-pw-review
+      PG_PASSWORD_PROMOTION_SERVICE: *pg-pw-promotion
+      PG_PASSWORD_INVENTORY_SERVICE: *pg-pw-inventory
+      PG_PASSWORD_ORDER_SERVICE: *pg-pw-order
+      PG_PASSWORD_PAYMENT_SERVICE: *pg-pw-payment
+    volumes:
+      - ./infra/postgres:/scripts:ro
+    depends_on:
+      postgres-ops:
+        condition: service_healthy
+    networks:
+      - ecommerce-network
+
   # ── Redis ──────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
@@ -452,6 +541,9 @@ services:
         --maxmemory-policy allkeys-lru
         --appendonly yes
         --appendfsync everysec
+        --no-appendfsync-on-rewrite yes
+        --lazyfree-lazy-expire yes
+        --save ""
         --requirepass "$$REDIS_PASSWORD"
     environment:
       REDIS_PASSWORD: *redis-password
@@ -656,11 +748,11 @@ services:
       REVIEW_S3_ACCESS_KEY: review-service
       REVIEW_S3_SECRET_KEY: *review-s3-secret
 
-      JAVA_OPTS: "-Xms512m -Xmx1024m -XX:+UseG1GC"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8087:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/liveness || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -700,12 +792,13 @@ services:
       context: ./java/services/product-service
       dockerfile: Dockerfile
     container_name: product-service
-    # Không phụ thuộc Redis: catalog không có cache hay distributed lock.
     depends_on:
       postgres:
         condition: service_healthy
       postgres-init:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-init:
@@ -722,6 +815,12 @@ services:
       DB_USERNAME: product_service
       DB_PASSWORD: *pg-pw-product
 
+      # L2 catalog/SKU read-through cache + Pub/Sub invalidation.
+      PRODUCT_REDIS_CACHE_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: *redis-password
+
       # Kafka: chỉ consume markdown snapshot của Promotion.
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_SASL_USERNAME: product-service
@@ -732,7 +831,7 @@ services:
       # Ký cursor export nội bộ; môi trường thật lấy từ secret manager.
       EXPORT_CURSOR_SECRET: dev-export-cursor-secret
 
-      JAVA_OPTS: "-Xms512m -Xmx1024m -XX:+UseG1GC"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8082:8081"
       - "127.0.0.1:9091:9091"
@@ -779,6 +878,10 @@ services:
     # Product must finish its startup warm-up before BFF primes its actual HTTP pool.
     # Review remains optional; runtime readiness never polls downstream services.
     depends_on:
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       product-service:
         condition: service_healthy
       review-service:
@@ -791,11 +894,27 @@ services:
       PDP_INVENTORY_BASE_URL: http://inventory-service:8080
       PDP_REVIEW_ENABLED: "true"
       PDP_REVIEW_BASE_URL: http://review-service:8080
+      PDP_PROJECTION_ENABLED: "true"
+      PDP_PROJECTION_KAFKA_ENABLED: "true"
+      PDP_CATALOG_CACHE_TTL: "60s"
+      PDP_CATALOG_L2_TTL: "600s"
+      PDP_INVENTORY_L1_TTL: "60s"
+      PDP_INVENTORY_L2_TTL: "300s"
+      PDP_REVIEW_L1_TTL: "60s"
+      PDP_REVIEW_L2_TTL: "300s"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: *redis-password
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PDP_KAFKA_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      KAFKA_SASL_USERNAME: product-detail-bff
+      KAFKA_SASL_PASSWORD: *kafka-pw-pdp-bff
       # Local CDN = bucket product-media của MinIO phát qua gateway; Search dùng đúng
       # cùng hai giá trị này (CDN_BASE_URL, THUMBNAIL_PLACEHOLDER_URL).
       PDP_MEDIA_CDN_BASE_URL: http://localhost:8088/media
       PDP_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       PDP_MEDIA_REQUIRE_HTTPS: "false"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8093:8080"
     healthcheck:
@@ -866,11 +985,11 @@ services:
       # Validate Product dong bo khi tao/sua markdown rule.
       PRODUCT_BASE_URL: http://product-service:8081
 
-      JAVA_OPTS: "-Xms512m -Xmx1024m -XX:+UseG1GC"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8085:8085"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health/readiness || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -901,8 +1020,8 @@ services:
       - "traefik.http.routers.promotion-me.middlewares=authenticated@file,rate-limit-api@file,compress@file"
       - "traefik.http.services.promotion-service.loadbalancer.server.port=8085"
       - "traefik.http.services.promotion-service.loadbalancer.server.scheme=http"
-      - "traefik.http.services.promotion-service.loadbalancer.healthcheck.path=/actuator/health"
-      - "traefik.http.services.promotion-service.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.promotion-service.loadbalancer.healthcheck.path=/actuator/health/readiness"
+      - "traefik.http.services.promotion-service.loadbalancer.healthcheck.interval=30s"
       - "traefik.http.services.promotion-service.loadbalancer.healthcheck.timeout=5s"
       - "traefik.http.services.promotion-service.loadbalancer.serverstransport=business-api@file"
       # /internal/v1/** cua Promotion khong co router: Checkout/Order goi trong service
@@ -921,26 +1040,27 @@ services:
       dockerfile: Dockerfile
     container_name: inventory-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
     environment:
       <<: [*java-observability, *kafka-sasl-java]
       SERVER_PORT: 8080
-      DB_URL: jdbc:postgresql://postgres:5432/inventory_service
+      DB_URL: jdbc:postgresql://postgres-ops:5432/inventory_service
       DB_USERNAME: inventory_service
       DB_PASSWORD: *pg-pw-inventory
       # Manual fail-closed switch (docs/inventory/operations.md §1, ADR-027).
       INVENTORY_WRITE_FREEZE: "false"
       WORKERS_ENABLED: "true"
+      INVENTORY_WORKERS_PROJECTOR_INTERVAL: PT0.25S
       INVENTORY_OUTBOX_VERIFIER_ENABLED: "true"
       KAFKA_BROKERS: kafka:9092
       KAFKA_SASL_USERNAME: inventory-service
       KAFKA_SASL_PASSWORD: *kafka-pw-inventory
-      JAVA_OPTS: "-Xms256m -Xmx768m -XX:+UseG1GC"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8094:8080"
     healthcheck:
@@ -962,8 +1082,8 @@ services:
       - "traefik.http.routers.inventory-admin.middlewares=authenticated@file,rate-limit-api@file,compress@file"
       - "traefik.http.services.inventory-service.loadbalancer.server.port=8080"
       - "traefik.http.services.inventory-service.loadbalancer.server.scheme=http"
-      - "traefik.http.services.inventory-service.loadbalancer.healthcheck.path=/actuator/health"
-      - "traefik.http.services.inventory-service.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.inventory-service.loadbalancer.healthcheck.path=/actuator/health/readiness"
+      - "traefik.http.services.inventory-service.loadbalancer.healthcheck.interval=30s"
       - "traefik.http.services.inventory-service.loadbalancer.healthcheck.timeout=5s"
       - "traefik.http.services.inventory-service.loadbalancer.serverstransport=business-api@file"
       # /internal/inventory/v1/** and /exports/inventory/v1/** have no router: Checkout,
@@ -976,17 +1096,20 @@ services:
     image: temporalio/auto-setup:1.25.2
     container_name: temporal
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
     environment:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: postgres
       POSTGRES_PWD: postgres
-      POSTGRES_SEEDS: postgres
+      POSTGRES_SEEDS: postgres-ops
       # Two networks: listen on every interface, advertise the fixed ecommerce-network address
       # (auto-setup otherwise binds the first address only, which may be temporal-admin's).
       BIND_ON_IP: 0.0.0.0
+      SQL_MAX_CONNS: "12"
+      SQL_MAX_IDLE_CONNS: "6"
+      SQL_MAX_CONN_LIFETIME: "30m"
       TEMPORAL_BROADCAST_ADDRESS: 10.89.3.3
     ports:
       - "127.0.0.1:7233:7233"
@@ -1026,9 +1149,9 @@ services:
       dockerfile: Dockerfile
     container_name: order-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
@@ -1041,7 +1164,7 @@ services:
     environment:
       <<: [*java-observability, *kafka-sasl-java]
       SERVER_PORT: 8080
-      DB_URL: jdbc:postgresql://postgres:5432/order_service
+      DB_URL: jdbc:postgresql://postgres-ops:5432/order_service
       DB_USERNAME: order_service
       DB_PASSWORD: *pg-pw-order
       KAFKA_BROKERS: kafka:9092
@@ -1055,7 +1178,7 @@ services:
       PROMOTION_BASE_URL: http://promotion-service:8085
       PAYMENT_BASE_URL: http://payment-service:8080
       ORDER_FRONTEND_BASE_URL: http://localhost:3000
-      JAVA_OPTS: "-Xms256m -Xmx768m -XX:+UseG1GC"
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8095:8080"
     healthcheck:
@@ -1082,8 +1205,8 @@ services:
       - "traefik.http.routers.order-admin.middlewares=authenticated@file,rate-limit-api@file,compress@file"
       - "traefik.http.services.order-service.loadbalancer.server.port=8080"
       - "traefik.http.services.order-service.loadbalancer.server.scheme=http"
-      - "traefik.http.services.order-service.loadbalancer.healthcheck.path=/actuator/health"
-      - "traefik.http.services.order-service.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.order-service.loadbalancer.healthcheck.path=/actuator/health/readiness"
+      - "traefik.http.services.order-service.loadbalancer.healthcheck.interval=30s"
       - "traefik.http.services.order-service.loadbalancer.healthcheck.timeout=5s"
       - "traefik.http.services.order-service.loadbalancer.serverstransport=business-api@file"
       # /internal/v1/** has no router: Checkout and Finance/Ops call it on the service
@@ -1108,7 +1231,7 @@ services:
         condition: service_healthy
     environment:
       <<: *go-observability
-      APP_ENV: development
+      APP_ENV: ${CART_APP_ENV:-production}
 
       # Override yaml config via CART_-prefixed env vars (viper maps . → _)
       # Redis: the cart source of truth.
@@ -1129,7 +1252,7 @@ services:
       CART_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       CART_MEDIA_REQUIRE_HTTPS: "false"
 
-      CART_LOGGING_LEVEL: debug
+      CART_LOGGING_LEVEL: ${CART_LOGGING_LEVEL:-info}
     # Access through the gateway; host 8085 belongs to Promotion.
     # Checkout still uses cart-service:8080 inside the network.
     volumes:
@@ -1288,7 +1411,7 @@ services:
     environment:
       <<: *go-observability
       # Every key of configs/application.yaml is overridable with a USER_ prefix.
-      USER_APP_ENV: development
+      USER_APP_ENV: ${USER_APP_ENV:-production}
       USER_DATABASE_HOST: postgres
       # init-db.sh creates this database in the shared PostgreSQL instance; the
       # schema itself is applied by user-migrate before this service starts.
@@ -1373,11 +1496,11 @@ services:
       dockerfile: services/notification-service/Dockerfile
     profiles: ["notification"]
     entrypoint: ["/app/notifctl"]
-    command: ["migrate", "up", "--dsn", "postgres://notification_service@postgres:5432/notification_db?sslmode=disable"]
+    command: ["migrate", "up", "--dsn", "postgres://notification_service@postgres-ops:5432/notification_db?sslmode=disable"]
     environment:
       PGPASSWORD: *pg-pw-notification
     depends_on:
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
     networks:
       - ecommerce-network
@@ -1391,9 +1514,9 @@ services:
     depends_on:
       notification-migrate:
         condition: service_completed_successfully
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -1410,7 +1533,7 @@ services:
       # Mọi key của configs/application.yaml override được với tiền tố NOTIFICATION_.
       NOTIFICATION_APP_ENV: development
       NOTIFICATION_APP_ROLE: all
-      NOTIFICATION_DATABASE_HOST: postgres
+      NOTIFICATION_DATABASE_HOST: postgres-ops
       NOTIFICATION_DATABASE_NAME: notification_db
       NOTIFICATION_DATABASE_USERNAME: notification_service
       DB_PASSWORD: *pg-pw-notification
@@ -1458,9 +1581,9 @@ services:
       context: ./java/services/payment-service
     container_name: payment-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
@@ -1471,7 +1594,7 @@ services:
       # dev: Stripe placeholders are accepted only together; a real sk_test_ key needs the
       # `stripe listen` webhook secret or Payment refuses to start (StartupSecretGuard, H1).
       SPRING_PROFILES_ACTIVE: dev
-      PAYMENT_DATABASE_URL: jdbc:postgresql://postgres:5432/payment_service
+      PAYMENT_DATABASE_URL: jdbc:postgresql://postgres-ops:5432/payment_service
       PAYMENT_DATABASE_USERNAME: payment_service
       DB_PASSWORD: *pg-pw-payment
       PAYMENT_KAFKA_BROKERS: kafka:9092
@@ -1485,7 +1608,7 @@ services:
     ports:
       - "127.0.0.1:8089:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/liveness || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 20s
       timeout: 5s
       retries: 6
@@ -1545,6 +1668,11 @@ services:
       --maxmemory-policy noeviction
       --appendonly yes
       --appendfsync everysec
+      --no-appendfsync-on-rewrite yes
+      --lazyfree-lazy-expire yes
+      --save ""
+      --io-threads 2
+      --io-threads-do-reads yes
     volumes:
       - checkout-redis-data:/data
     healthcheck:
@@ -1605,6 +1733,12 @@ services:
       CHECKOUT_MEDIA_CDN_BASE_URL: http://localhost:8088/media
       CHECKOUT_MEDIA_PLACEHOLDER_URL: http://localhost:8088/media/placeholder/product.svg
       CHECKOUT_MEDIA_REQUIRE_HTTPS: "false"
+      CHECKOUT_REDIS_TIMEOUT: 500ms
+      CHECKOUT_CB_MINIMUM_CALLS: "40"
+      CHECKOUT_CB_SLOW_CALL_RATE_THRESHOLD: "80"
+      CHECKOUT_CB_SLOW_CALL_TIMEOUT_RATIO: "0.9"
+      CHECKOUT_CB_OPEN_DURATION: 5s
+      JAVA_OPTS: "-Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError"
     ports:
       - "127.0.0.1:8096:8080"
     healthcheck:
@@ -1643,7 +1777,7 @@ services:
       - "traefik.http.services.checkout-service.loadbalancer.server.port=8080"
       - "traefik.http.services.checkout-service.loadbalancer.server.scheme=http"
       - "traefik.http.services.checkout-service.loadbalancer.healthcheck.path=/health/ready"
-      - "traefik.http.services.checkout-service.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.checkout-service.loadbalancer.healthcheck.interval=30s"
       - "traefik.http.services.checkout-service.loadbalancer.healthcheck.timeout=5s"
       - "traefik.http.services.checkout-service.loadbalancer.serverstransport=business-api@file"
 
@@ -1827,6 +1961,7 @@ volumes:
   alloy-data:
   es-data:
   postgres-data:
+  postgres-ops-data:
   redis-data:
   kafka-data:
   zookeeper-data:
