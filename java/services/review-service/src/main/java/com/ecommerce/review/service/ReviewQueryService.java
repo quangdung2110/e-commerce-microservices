@@ -2,6 +2,7 @@ package com.ecommerce.review.service;
 
 import com.ecommerce.review.common.Cursors;
 import com.ecommerce.review.common.ErrorCode;
+import com.ecommerce.review.common.RequestCorrelation;
 import com.ecommerce.review.common.ReviewException;
 import com.ecommerce.review.domain.AdminReply;
 import com.ecommerce.review.domain.AttachedMedia;
@@ -18,6 +19,9 @@ import com.ecommerce.review.repository.EligibilityRepository;
 import com.ecommerce.review.repository.RatingAggregateRepository;
 import com.ecommerce.review.repository.ReviewMediaRepository;
 import com.ecommerce.review.repository.ReviewRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +30,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -38,7 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class ReviewQueryService {
 
-    private static final long PDP_SUMMARY_TTL_NANOS = Duration.ofSeconds(5).toNanos();
+    private static final long PDP_SUMMARY_TTL_NANOS = Duration.ofSeconds(15).toNanos();
     private static final int MAX_PDP_CACHE_ENTRIES = 4096;
 
     private record PdpCacheKey(String productId, int previewLimit) {
@@ -54,7 +60,10 @@ public class ReviewQueryService {
     private final RatingAggregateRepository aggregates;
     private final ReviewAssembler assembler;
     private final TransactionTemplate transactions;
+    private final JdbcTemplate jdbc;
     private final ConcurrentHashMap<PdpCacheKey, CachedPdpSummary> pdpSummaryCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<PdpCacheKey, CompletableFuture<InternalDtos.ProductReviewPdpSummary>> pdpInFlight =
+            new ConcurrentHashMap<>();
 
     public ReviewQueryService(ReviewRepository reviews,
                               EligibilityRepository eligibilities,
@@ -63,6 +72,30 @@ public class ReviewQueryService {
                               RatingAggregateRepository aggregates,
                               ReviewAssembler assembler,
                               TransactionTemplate transactions) {
+        this(reviews, eligibilities, reviewMedia, adminReplies, aggregates, assembler, transactions, (JdbcTemplate) null);
+    }
+
+    @Autowired
+    public ReviewQueryService(ReviewRepository reviews,
+                              EligibilityRepository eligibilities,
+                              ReviewMediaRepository reviewMedia,
+                              AdminReplyRepository adminReplies,
+                              RatingAggregateRepository aggregates,
+                              ReviewAssembler assembler,
+                              TransactionTemplate transactions,
+                              ObjectProvider<JdbcTemplate> jdbcProvider) {
+        this(reviews, eligibilities, reviewMedia, adminReplies, aggregates, assembler, transactions,
+                jdbcProvider.getIfAvailable());
+    }
+
+    private ReviewQueryService(ReviewRepository reviews,
+                               EligibilityRepository eligibilities,
+                               ReviewMediaRepository reviewMedia,
+                               AdminReplyRepository adminReplies,
+                               RatingAggregateRepository aggregates,
+                               ReviewAssembler assembler,
+                               TransactionTemplate transactions,
+                               JdbcTemplate jdbc) {
         this.reviews = reviews;
         this.eligibilities = eligibilities;
         this.reviewMedia = reviewMedia;
@@ -70,6 +103,7 @@ public class ReviewQueryService {
         this.aggregates = aggregates;
         this.assembler = assembler;
         this.transactions = transactions;
+        this.jdbc = jdbc;
     }
 
     public void evictPdpSummary(String productId) {
@@ -223,8 +257,9 @@ public class ReviewQueryService {
 
     /**
      * The Product Detail BFF read: the aggregate plus a bounded approved preview.
-     * Short-TTL (5s) L1 cache runs outside a JDBC transaction so hot PDP bursts avoid
-     * acquiring DB connections on cache hits; evicted immediately on rating updates.
+     * Short-TTL (15s) L1 cache + in-flight singleflight coalescing run outside a JDBC
+     * transaction so hot PDP bursts avoid acquiring DB connections on cache hits; evicted
+     * immediately on rating updates.
      */
     public InternalDtos.ProductReviewPdpSummary pdpSummary(String productId, int previewLimit) {
         PdpCacheKey key = new PdpCacheKey(productId, previewLimit);
@@ -233,23 +268,53 @@ public class ReviewQueryService {
         if (cached != null && now < cached.expiresAtNanos()) {
             return cached.value();
         }
-        InternalDtos.ProductReviewPdpSummary loaded = transactions.execute(status -> {
-            status.setRollbackOnly();
-            List<InternalDtos.ProductReviewPreviewItem> preview = reviews.previewApproved(productId, previewLimit)
-                    .stream()
-                    .map(row -> assembler.toPreviewItem(row.review(), row.variantName()))
-                    .toList();
-            PublicDtos.ProductReviewAggregate agg = assembler.toAggregate(aggregates.find(productId)
-                    .orElseGet(() -> RatingAggregate.zero(productId)));
-            return new InternalDtos.ProductReviewPdpSummary(productId, agg, preview);
-        });
-        if (loaded != null) {
-            if (pdpSummaryCache.size() >= MAX_PDP_CACHE_ENTRIES) {
-                pdpSummaryCache.clear();
+        CompletableFuture<InternalDtos.ProductReviewPdpSummary> mine = new CompletableFuture<>();
+        CompletableFuture<InternalDtos.ProductReviewPdpSummary> existing = pdpInFlight.putIfAbsent(key, mine);
+        if (existing != null) {
+            try {
+                return existing.join();
+            } catch (CompletionException e) {
+                if (e.getCause() instanceof RuntimeException re) {
+                    throw re;
+                }
+                throw e;
             }
-            pdpSummaryCache.put(key, new CachedPdpSummary(loaded, System.nanoTime() + PDP_SUMMARY_TTL_NANOS));
         }
-        return loaded;
+        try {
+            InternalDtos.ProductReviewPdpSummary loaded = transactions.execute(status -> {
+                status.setRollbackOnly();
+                applyReadStatementTimeout();
+                List<InternalDtos.ProductReviewPreviewItem> preview = reviews.previewApproved(productId, previewLimit)
+                        .stream()
+                        .map(row -> assembler.toPreviewItem(row.review(), row.variantName()))
+                        .toList();
+                PublicDtos.ProductReviewAggregate agg = assembler.toAggregate(aggregates.find(productId)
+                        .orElseGet(() -> RatingAggregate.zero(productId)));
+                return new InternalDtos.ProductReviewPdpSummary(productId, agg, preview);
+            });
+            if (loaded != null) {
+                if (pdpSummaryCache.size() >= MAX_PDP_CACHE_ENTRIES) {
+                    pdpSummaryCache.clear();
+                }
+                pdpSummaryCache.put(key, new CachedPdpSummary(loaded, System.nanoTime() + PDP_SUMMARY_TTL_NANOS));
+            }
+            mine.complete(loaded);
+            return loaded;
+        } catch (Throwable t) {
+            mine.completeExceptionally(t);
+            throw t;
+        } finally {
+            pdpInFlight.remove(key, mine);
+        }
+    }
+
+    private void applyReadStatementTimeout() {
+        if (jdbc == null) {
+            return;
+        }
+        Duration effective = RequestCorrelation.effectiveTimeout(Duration.ofSeconds(2), Duration.ofMillis(15));
+        long ms = Math.max(50L, Math.min(2000L, effective.toMillis()));
+        jdbc.execute("SET LOCAL statement_timeout = '" + ms + "ms'");
     }
 
     private static String nextCursor(List<ReviewWithVariant> rows, int limit) {

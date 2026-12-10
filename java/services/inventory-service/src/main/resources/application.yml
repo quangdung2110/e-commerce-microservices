@@ -46,6 +46,10 @@ server:
   tomcat:
     keep-alive-timeout: 65s
     max-keep-alive-requests: 10000
+    threads:
+      max: ${TOMCAT_MAX_THREADS:128}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:16}
+    accept-count: 256
 
 inventory:
   # Manual fail-closed switch executed by Platform/SRE (operations.md §1, ADR-027).
@@ -98,7 +102,7 @@ inventory:
     # competing with synchronous command commits on WAL fsync without weakening command durability.
     async-commit: ${INVENTORY_WORKERS_ASYNC_COMMIT:true}
     # Poll delay when no dirty work is claimable or the claim fails.
-    projector-interval: PT0.05S
+    projector-interval: ${INVENTORY_WORKERS_PROJECTOR_INTERVAL:PT0.05S}
     projector-batch-size: ${INVENTORY_WORKERS_PROJECTOR_BATCH_SIZE:64}
     projector-commit-batch-size: ${INVENTORY_WORKERS_PROJECTOR_COMMIT_BATCH_SIZE:32}
     projector-parallelism: ${INVENTORY_WORKERS_PROJECTOR_PARALLELISM:2}

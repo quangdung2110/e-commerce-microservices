@@ -2,6 +2,7 @@ package com.ecommerce.inventory.service;
 
 import com.ecommerce.inventory.common.ApiException;
 import com.ecommerce.inventory.common.ErrorCode;
+import com.ecommerce.inventory.common.RequestCorrelation;
 import com.ecommerce.inventory.config.InventoryProperties;
 import com.ecommerce.inventory.store.AvailabilityStore;
 import com.ecommerce.inventory.web.dto.ReadDtos;
@@ -12,7 +13,10 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,13 +26,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * depends on Search readiness and exposes no quantity, warehouse or reservation. A known
  * state is returned while the SKU's oldest pending work is at most 30 seconds old.
  *
- * <p>Uses a short-TTL (2s) micro-cache and in-flight singleflight coalescing keyed by the
- * canonical SKU list to eliminate thundering-herd DB scans on hot product detail bursts.
+ * <p>Uses a short-TTL (5s) micro-cache (actively evicted when AvailabilityProjector commits
+ * state changes) and in-flight singleflight coalescing keyed by the canonical SKU list to
+ * eliminate thundering-herd DB scans on hot product detail bursts.
  */
 @Service
 public class AvailabilityReadService {
 
-    private static final long MICRO_CACHE_TTL_NANOS = Duration.ofSeconds(2).toNanos();
+    private static final long MICRO_CACHE_TTL_NANOS = Duration.ofSeconds(5).toNanos();
     private static final int MAX_CACHE_ENTRIES = 4096;
 
     private final AvailabilityStore store;
@@ -86,7 +91,27 @@ public class AvailabilityReadService {
         }
     }
 
+    public void evictSkus(Collection<String> skuIds) {
+        if (skuIds == null || skuIds.isEmpty() || microCache.isEmpty()) {
+            return;
+        }
+        Set<String> target = skuIds instanceof Set<String> s ? s : new HashSet<>(skuIds);
+        microCache.keySet().removeIf(keys -> {
+            for (String sku : keys) {
+                if (target.contains(sku)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
     private ReadDtos.BatchSkuAvailabilityResponse readFromStore(List<String> skuIds) {
+        RequestCorrelation correlation = RequestCorrelation.current();
+        if (correlation != null && correlation.deadlineExceeded()) {
+            throw new ApiException(ErrorCode.INVENTORY_AVAILABILITY_UNAVAILABLE,
+                    "Caller deadline exceeded before reading availability", List.of(), 1);
+        }
         List<AvailabilityStore.ReadRow> rows;
         try {
             rows = store.readAvailability(skuIds);

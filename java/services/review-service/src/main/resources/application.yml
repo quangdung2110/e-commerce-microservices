@@ -1,7 +1,7 @@
 spring:
   threads:
     virtual:
-      enabled: true
+      enabled: false
   task:
     scheduling:
       pool:
@@ -56,6 +56,10 @@ server:
   tomcat:
     keep-alive-timeout: 65s
     max-keep-alive-requests: 10000
+    threads:
+      max: ${TOMCAT_MAX_THREADS:128}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:16}
+    accept-count: 256
 
 management:
   logging:
