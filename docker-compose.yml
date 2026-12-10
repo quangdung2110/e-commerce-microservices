@@ -301,6 +301,8 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+      postgres-ops:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8083/ || exit 1"]
       interval: 20s
@@ -443,6 +445,80 @@ services:
       - ./infra/postgres:/scripts:ro
     depends_on:
       postgres:
+        condition: service_healthy
+    networks:
+      - ecommerce-network
+
+  # ── PostgreSQL Ops Tier (high-write / workflow / outbox polling isolation) ──
+  postgres-ops:
+    image: postgres:16-alpine
+    container_name: postgres-ops
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: product_service
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_slot_wal_keep_size=3GB
+      - -c
+      - max_connections=300
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
+    ports:
+      - "127.0.0.1:15433:5432"
+    volumes:
+      - postgres-ops-data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventory_service"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - ecommerce-network
+
+  postgres-ops-init:
+    image: postgres:16-alpine
+    container_name: postgres-ops-init
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - /bin/sh /scripts/service-roles.sh
+    restart: "no"
+    environment:
+      PGHOST: postgres-ops
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      ROLES_FILE: /scripts/service-roles.txt
+      PG_PASSWORD_AUTH_SERVICE: *pg-pw-auth
+      PG_PASSWORD_USER_SERVICE: *pg-pw-user
+      PG_PASSWORD_NOTIFICATION_SERVICE: *pg-pw-notification
+      PG_PASSWORD_PRODUCT_SERVICE: *pg-pw-product
+      PG_PASSWORD_REVIEW_SERVICE: *pg-pw-review
+      PG_PASSWORD_PROMOTION_SERVICE: *pg-pw-promotion
+      PG_PASSWORD_INVENTORY_SERVICE: *pg-pw-inventory
+      PG_PASSWORD_ORDER_SERVICE: *pg-pw-order
+      PG_PASSWORD_PAYMENT_SERVICE: *pg-pw-payment
+    volumes:
+      - ./infra/postgres:/scripts:ro
+    depends_on:
+      postgres-ops:
         condition: service_healthy
     networks:
       - ecommerce-network
@@ -936,16 +1012,16 @@ services:
       dockerfile: Dockerfile
     container_name: inventory-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
     environment:
       <<: [*java-observability, *kafka-sasl-java]
       SERVER_PORT: 8080
-      DB_URL: jdbc:postgresql://postgres:5432/inventory_service
+      DB_URL: jdbc:postgresql://postgres-ops:5432/inventory_service
       DB_USERNAME: inventory_service
       DB_PASSWORD: *pg-pw-inventory
       # Manual fail-closed switch (docs/inventory/operations.md §1, ADR-027).
@@ -991,14 +1067,14 @@ services:
     image: temporalio/auto-setup:1.25.2
     container_name: temporal
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
     environment:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: postgres
       POSTGRES_PWD: postgres
-      POSTGRES_SEEDS: postgres
+      POSTGRES_SEEDS: postgres-ops
       # Two networks: listen on every interface, advertise the fixed ecommerce-network address
       # (auto-setup otherwise binds the first address only, which may be temporal-admin's).
       BIND_ON_IP: 0.0.0.0
@@ -1044,9 +1120,9 @@ services:
       dockerfile: Dockerfile
     container_name: order-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
@@ -1059,7 +1135,7 @@ services:
     environment:
       <<: [*java-observability, *kafka-sasl-java]
       SERVER_PORT: 8080
-      DB_URL: jdbc:postgresql://postgres:5432/order_service
+      DB_URL: jdbc:postgresql://postgres-ops:5432/order_service
       DB_USERNAME: order_service
       DB_PASSWORD: *pg-pw-order
       KAFKA_BROKERS: kafka:9092
@@ -1391,11 +1467,11 @@ services:
       dockerfile: services/notification-service/Dockerfile
     profiles: ["notification"]
     entrypoint: ["/app/notifctl"]
-    command: ["migrate", "up", "--dsn", "postgres://notification_service@postgres:5432/notification_db?sslmode=disable"]
+    command: ["migrate", "up", "--dsn", "postgres://notification_service@postgres-ops:5432/notification_db?sslmode=disable"]
     environment:
       PGPASSWORD: *pg-pw-notification
     depends_on:
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
     networks:
       - ecommerce-network
@@ -1409,9 +1485,9 @@ services:
     depends_on:
       notification-migrate:
         condition: service_completed_successfully
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -1428,7 +1504,7 @@ services:
       # Mọi key của configs/application.yaml override được với tiền tố NOTIFICATION_.
       NOTIFICATION_APP_ENV: development
       NOTIFICATION_APP_ROLE: all
-      NOTIFICATION_DATABASE_HOST: postgres
+      NOTIFICATION_DATABASE_HOST: postgres-ops
       NOTIFICATION_DATABASE_NAME: notification_db
       NOTIFICATION_DATABASE_USERNAME: notification_service
       DB_PASSWORD: *pg-pw-notification
@@ -1476,9 +1552,9 @@ services:
       context: ./java/services/payment-service
     container_name: payment-service
     depends_on:
-      postgres:
+      postgres-ops:
         condition: service_healthy
-      postgres-init:
+      postgres-ops-init:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
@@ -1489,7 +1565,7 @@ services:
       # dev: Stripe placeholders are accepted only together; a real sk_test_ key needs the
       # `stripe listen` webhook secret or Payment refuses to start (StartupSecretGuard, H1).
       SPRING_PROFILES_ACTIVE: dev
-      PAYMENT_DATABASE_URL: jdbc:postgresql://postgres:5432/payment_service
+      PAYMENT_DATABASE_URL: jdbc:postgresql://postgres-ops:5432/payment_service
       PAYMENT_DATABASE_USERNAME: payment_service
       DB_PASSWORD: *pg-pw-payment
       PAYMENT_KAFKA_BROKERS: kafka:9092
@@ -1851,6 +1927,7 @@ volumes:
   alloy-data:
   es-data:
   postgres-data:
+  postgres-ops-data:
   redis-data:
   kafka-data:
   zookeeper-data:

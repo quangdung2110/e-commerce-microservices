@@ -61,7 +61,7 @@ spec:
         - name: SPRING_PROFILES_ACTIVE
           value: dev
         - name: PAYMENT_DATABASE_URL
-          value: jdbc:postgresql://postgres:5432/payment_service
+          value: jdbc:postgresql://postgres-ops:5432/payment_service
         - name: PAYMENT_DATABASE_USERNAME
           value: payment_service
         - name: DB_PASSWORD

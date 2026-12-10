@@ -61,7 +61,7 @@ spec:
         - name: SERVER_PORT
           value: '8080'
         - name: DB_URL
-          value: jdbc:postgresql://postgres:5432/order_service
+          value: jdbc:postgresql://postgres-ops:5432/order_service
         - name: DB_USERNAME
           value: order_service
         - name: DB_PASSWORD

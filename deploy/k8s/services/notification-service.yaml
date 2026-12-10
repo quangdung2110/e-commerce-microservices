@@ -55,7 +55,7 @@ spec:
         - migrate
         - up
         - --dsn
-        - postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable
+        - postgres://postgres:postgres@postgres-ops:5432/notification_db?sslmode=disable
       containers:
       - name: notification-service
         image: e-commerce-microservices-notification-service:latest
@@ -70,7 +70,7 @@ spec:
         - name: NOTIFICATION_APP_ROLE
           value: all
         - name: NOTIFICATION_DATABASE_HOST
-          value: postgres
+          value: postgres-ops
         - name: NOTIFICATION_DATABASE_NAME
           value: notification_db
         - name: NOTIFICATION_DATABASE_USERNAME

@@ -15,6 +15,7 @@ labels:
 resources:
   - namespace.yaml
   - postgres.yaml
+  - postgres-ops.yaml
   - redis.yaml
   - checkout-redis.yaml
   - zookeeper.yaml

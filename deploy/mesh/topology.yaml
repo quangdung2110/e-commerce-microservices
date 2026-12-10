@@ -12,10 +12,14 @@ namespaces:
 # Identities are namespace/ServiceAccount. Keep backend credentials and protocol TLS independently.
 data_access:
   postgres:
-    5432: [ecommerce/auth-service, ecommerce/user-service, ecommerce/notification-service, ecommerce/product-service,
-           ecommerce/inventory-service, ecommerce/order-service, ecommerce/payment-service, ecommerce/promotion-service,
-           ecommerce/review-service, data/temporal, data/kafka-connect, data/postgres-roles-init, observability/postgres-exporter]
+    5432: [ecommerce/auth-service, ecommerce/user-service, ecommerce/product-service,
+           ecommerce/promotion-service, ecommerce/review-service, data/kafka-connect,
+           data/postgres-roles-init, observability/postgres-exporter]
     9188: [observability/prometheus]
+  postgres-ops:
+    5432: [ecommerce/notification-service, ecommerce/inventory-service, ecommerce/order-service,
+           ecommerce/payment-service, data/temporal, data/kafka-connect, data/postgres-roles-init,
+           observability/postgres-exporter]
   redis:
     6379: [ecommerce/auth-service, ecommerce/user-service, ecommerce/cart-service, ecommerce/notification-service,
            ecommerce/order-service, ecommerce/promotion-service, edge/gateway-auth, observability/redis-exporter]
@@ -46,7 +50,7 @@ data_probe_ports:
   zookeeper: [2181]
 
 # The UI is reached by the local port-forward tool and calls Temporal with its own identity.
-data_workloads: [postgres, redis, checkout-redis, kafka, kafka-connect, kafka-connect-init,
+data_workloads: [postgres, postgres-ops, redis, checkout-redis, kafka, kafka-connect, kafka-connect-init,
                  kafka-topics-init, zookeeper, elasticsearch, minio, minio-init, postgres-roles-init,
                  temporal, temporal-ui]
 data_exporters: {redis-exporter: 9121, checkout-redis-exporter: 9121, kafka-exporter: 9308, postgres-exporter: 9187}

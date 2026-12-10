@@ -226,12 +226,7 @@ spec:
         principals:
         - cluster.local/ns/data/sa/kafka-connect
         - cluster.local/ns/data/sa/postgres-roles-init
-        - cluster.local/ns/data/sa/temporal
         - cluster.local/ns/ecommerce/sa/auth-service
-        - cluster.local/ns/ecommerce/sa/inventory-service
-        - cluster.local/ns/ecommerce/sa/notification-service
-        - cluster.local/ns/ecommerce/sa/order-service
-        - cluster.local/ns/ecommerce/sa/payment-service
         - cluster.local/ns/ecommerce/sa/product-service
         - cluster.local/ns/ecommerce/sa/promotion-service
         - cluster.local/ns/ecommerce/sa/review-service
@@ -249,6 +244,36 @@ spec:
     - operation:
         ports:
         - '9188'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-postgres-ops
+  namespace: data
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  selector:
+    matchLabels:
+      app: postgres-ops
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/data/sa/kafka-connect
+        - cluster.local/ns/data/sa/postgres-roles-init
+        - cluster.local/ns/data/sa/temporal
+        - cluster.local/ns/ecommerce/sa/inventory-service
+        - cluster.local/ns/ecommerce/sa/notification-service
+        - cluster.local/ns/ecommerce/sa/order-service
+        - cluster.local/ns/ecommerce/sa/payment-service
+        - cluster.local/ns/observability/sa/postgres-exporter
+    to:
+    - operation:
+        ports:
+        - '5432'
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy

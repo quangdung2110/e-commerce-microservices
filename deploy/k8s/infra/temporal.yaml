@@ -30,7 +30,7 @@ spec:
       initContainers:
         - name: wait-postgres
           image: postgres:16-alpine
-          command: ["sh", "-c", "until pg_isready -h postgres -U postgres; do echo waiting for postgres; sleep 3; done"]
+          command: ["sh", "-c", "until pg_isready -h postgres-ops -U postgres; do echo waiting for postgres-ops; sleep 3; done"]
       containers:
         - name: temporal
           image: temporalio/auto-setup:1.25.2
@@ -40,7 +40,7 @@ spec:
             - name: DB_PORT
               value: "5432"
             - name: POSTGRES_SEEDS
-              value: postgres
+              value: postgres-ops
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:

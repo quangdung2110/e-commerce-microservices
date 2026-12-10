@@ -91,8 +91,8 @@ JOBS = {"kafka-connect-init": dict(ns="data", mem=("256Mi", "512Mi"))}
 
 # Hạ tầng do deploy/k8s/infra quản lý (namespace data). kafka-init là Job kafka-topics-init ở đó.
 INFRA = {
-    "postgres", "redis", "checkout-redis", "zookeeper", "kafka", "kafka-init", "kafka-connect",
-    "elasticsearch", "minio", "minio-init", "temporal", "temporal-ui", "postgres-init",
+    "postgres", "postgres-ops", "postgres-ops-init", "redis", "checkout-redis", "zookeeper", "kafka", "kafka-init",
+    "kafka-connect", "elasticsearch", "minio", "minio-init", "temporal", "temporal-ui", "postgres-init",
 }
 
 # NetworkPolicy (mesh ADR-002): ai được gọi workload nào lấy từ AuthorizationPolicy L7 mà
@@ -124,7 +124,7 @@ INIT_SERVICES = {
         "image": f"{COMPOSE_PROJECT}-notification-service:latest",
         "entrypoint": ["/app/notifctl"],
         "command": ["migrate", "up", "--dsn",
-                    "postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable"],
+                    "postgres://postgres:postgres@postgres-ops:5432/notification_db?sslmode=disable"],
     },
     "auth-migrate": {
         "image": "migrate/migrate:v4.18.3",
@@ -146,7 +146,7 @@ NOT_DEPLOYED = {
 # của compose (postgres:5432, kafka:9092, http://auth-service:8080…) dùng được không đổi.
 ALIASES = {
     "ecommerce": {
-        "postgres": "data", "redis": "data", "checkout-redis": "data", "kafka": "data",
+        "postgres": "data", "postgres-ops": "data", "redis": "data", "checkout-redis": "data", "kafka": "data",
         "elasticsearch": "data", "minio": "data", "temporal": "data",
         "otel-collector": "observability",
     },
