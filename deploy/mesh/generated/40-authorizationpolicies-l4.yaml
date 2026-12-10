@@ -296,6 +296,8 @@ spec:
         - cluster.local/ns/ecommerce/sa/cart-service
         - cluster.local/ns/ecommerce/sa/notification-service
         - cluster.local/ns/ecommerce/sa/order-service
+        - cluster.local/ns/ecommerce/sa/product-detail-bff
+        - cluster.local/ns/ecommerce/sa/product-service
         - cluster.local/ns/ecommerce/sa/promotion-service
         - cluster.local/ns/ecommerce/sa/user-service
         - cluster.local/ns/edge/sa/gateway-auth
@@ -355,6 +357,7 @@ spec:
         - cluster.local/ns/ecommerce/sa/notification-service
         - cluster.local/ns/ecommerce/sa/order-service
         - cluster.local/ns/ecommerce/sa/payment-service
+        - cluster.local/ns/ecommerce/sa/product-detail-bff
         - cluster.local/ns/ecommerce/sa/product-service
         - cluster.local/ns/ecommerce/sa/promotion-service
         - cluster.local/ns/ecommerce/sa/review-service

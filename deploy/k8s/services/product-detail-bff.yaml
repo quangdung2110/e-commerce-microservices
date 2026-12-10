@@ -64,6 +64,36 @@ spec:
           value: 'true'
         - name: PDP_REVIEW_BASE_URL
           value: http://review-service:8080
+        - name: PDP_PROJECTION_ENABLED
+          value: 'true'
+        - name: PDP_PROJECTION_KAFKA_ENABLED
+          value: 'true'
+        - name: PDP_CATALOG_CACHE_TTL
+          value: 60s
+        - name: PDP_CATALOG_L2_TTL
+          value: 600s
+        - name: PDP_INVENTORY_L1_TTL
+          value: 60s
+        - name: PDP_INVENTORY_L2_TTL
+          value: 300s
+        - name: PDP_REVIEW_L1_TTL
+          value: 60s
+        - name: PDP_REVIEW_L2_TTL
+          value: 300s
+        - name: REDIS_HOST
+          value: redis
+        - name: REDIS_PORT
+          value: '6379'
+        - name: REDIS_PASSWORD
+          value: local-dev-redis-password
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: PDP_KAFKA_SECURITY_PROTOCOL
+          value: SASL_PLAINTEXT
+        - name: KAFKA_SASL_USERNAME
+          value: product-detail-bff
+        - name: KAFKA_SASL_PASSWORD
+          value: product-detail-bff-local-dev
         - name: PDP_MEDIA_CDN_BASE_URL
           value: http://localhost:8088/media
         - name: PDP_MEDIA_PLACEHOLDER_URL

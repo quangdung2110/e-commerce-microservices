@@ -857,6 +857,48 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-data-product-detail-bff
+  namespace: ecommerce
+  labels:
+    app.kubernetes.io/part-of: ecommerce-mesh
+    app.kubernetes.io/managed-by: deploy-mesh-generate
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: product-detail-bff
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+          - data
+      podSelector:
+        matchLabels:
+          app: redis
+    ports:
+    - protocol: TCP
+      port: 15008
+  - to:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+          - data
+      podSelector:
+        matchLabels:
+          app: kafka
+    ports:
+    - protocol: TCP
+      port: 15008
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: allow-data-product-service
   namespace: ecommerce
   labels:
@@ -879,6 +921,19 @@ spec:
       podSelector:
         matchLabels:
           app: postgres
+    ports:
+    - protocol: TCP
+      port: 15008
+  - to:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+          - data
+      podSelector:
+        matchLabels:
+          app: redis
     ports:
     - protocol: TCP
       port: 15008

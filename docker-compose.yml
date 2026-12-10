@@ -41,6 +41,7 @@ x-kafka-passwords:
   order-service: &kafka-pw-order ${KAFKA_ORDER_SERVICE_PASSWORD:-order-service-local-dev}
   payment-service: &kafka-pw-payment ${KAFKA_PAYMENT_SERVICE_PASSWORD:-payment-service-local-dev}
   product-service: &kafka-pw-product ${KAFKA_PRODUCT_SERVICE_PASSWORD:-product-service-local-dev}
+  product-detail-bff: &kafka-pw-pdp-bff ${KAFKA_PRODUCT_DETAIL_BFF_PASSWORD:-product-detail-bff-local-dev}
   promotion-service: &kafka-pw-promotion ${KAFKA_PROMOTION_SERVICE_PASSWORD:-promotion-service-local-dev}
   review-service: &kafka-pw-review ${KAFKA_REVIEW_SERVICE_PASSWORD:-review-service-local-dev}
   inventory-service: &kafka-pw-inventory ${KAFKA_INVENTORY_SERVICE_PASSWORD:-inventory-service-local-dev}
@@ -223,6 +224,7 @@ services:
       SCRAM_PASSWORD_ORDER_SERVICE: *kafka-pw-order
       SCRAM_PASSWORD_PAYMENT_SERVICE: *kafka-pw-payment
       SCRAM_PASSWORD_PRODUCT_SERVICE: *kafka-pw-product
+      SCRAM_PASSWORD_PRODUCT_DETAIL_BFF: *kafka-pw-pdp-bff
       SCRAM_PASSWORD_PROMOTION_SERVICE: *kafka-pw-promotion
       SCRAM_PASSWORD_REVIEW_SERVICE: *kafka-pw-review
       SCRAM_PASSWORD_SEARCH_SERVICE: *kafka-pw-search
@@ -790,12 +792,13 @@ services:
       context: ./java/services/product-service
       dockerfile: Dockerfile
     container_name: product-service
-    # Không phụ thuộc Redis: catalog không có cache hay distributed lock.
     depends_on:
       postgres:
         condition: service_healthy
       postgres-init:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-init:
@@ -811,6 +814,12 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/product_service
       DB_USERNAME: product_service
       DB_PASSWORD: *pg-pw-product
+
+      # L2 catalog/SKU read-through cache + Pub/Sub invalidation.
+      PRODUCT_REDIS_CACHE_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: *redis-password
 
       # Kafka: chỉ consume markdown snapshot của Promotion.
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -869,6 +878,10 @@ services:
     # Product must finish its startup warm-up before BFF primes its actual HTTP pool.
     # Review remains optional; runtime readiness never polls downstream services.
     depends_on:
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       product-service:
         condition: service_healthy
       review-service:
@@ -881,6 +894,21 @@ services:
       PDP_INVENTORY_BASE_URL: http://inventory-service:8080
       PDP_REVIEW_ENABLED: "true"
       PDP_REVIEW_BASE_URL: http://review-service:8080
+      PDP_PROJECTION_ENABLED: "true"
+      PDP_PROJECTION_KAFKA_ENABLED: "true"
+      PDP_CATALOG_CACHE_TTL: "60s"
+      PDP_CATALOG_L2_TTL: "600s"
+      PDP_INVENTORY_L1_TTL: "60s"
+      PDP_INVENTORY_L2_TTL: "300s"
+      PDP_REVIEW_L1_TTL: "60s"
+      PDP_REVIEW_L2_TTL: "300s"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: *redis-password
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PDP_KAFKA_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      KAFKA_SASL_USERNAME: product-detail-bff
+      KAFKA_SASL_PASSWORD: *kafka-pw-pdp-bff
       # Local CDN = bucket product-media của MinIO phát qua gateway; Search dùng đúng
       # cùng hai giá trị này (CDN_BASE_URL, THUMBNAIL_PLACEHOLDER_URL).
       PDP_MEDIA_CDN_BASE_URL: http://localhost:8088/media

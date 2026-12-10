@@ -22,13 +22,14 @@ data_access:
            observability/postgres-exporter]
   redis:
     6379: [ecommerce/auth-service, ecommerce/user-service, ecommerce/cart-service, ecommerce/notification-service,
-           ecommerce/order-service, ecommerce/promotion-service, edge/gateway-auth, observability/redis-exporter]
+           ecommerce/order-service, ecommerce/product-service, ecommerce/product-detail-bff,
+           ecommerce/promotion-service, edge/gateway-auth, observability/redis-exporter]
   checkout-redis:
     6379: [ecommerce/checkout-service, observability/checkout-redis-exporter]
   kafka:
     9092: [ecommerce/auth-service, ecommerce/user-service, ecommerce/cart-service, ecommerce/notification-service,
-           ecommerce/order-service, ecommerce/payment-service, ecommerce/product-service, ecommerce/promotion-service,
-           ecommerce/review-service, ecommerce/search-service, ecommerce/inventory-service,
+           ecommerce/order-service, ecommerce/payment-service, ecommerce/product-service, ecommerce/product-detail-bff,
+           ecommerce/promotion-service, ecommerce/review-service, ecommerce/search-service, ecommerce/inventory-service,
            data/kafka, data/kafka-connect, data/kafka-topics-init, observability/kafka-exporter]
   kafka-connect:
     8443: [data/kafka-connect-init]

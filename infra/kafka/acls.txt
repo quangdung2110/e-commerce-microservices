@@ -62,6 +62,10 @@ search-service        topic   Read    t.product.events t.category.events t.catal
 search-service        group   Read    search-indexer
 search-service        group-prefixed   Read   search-reindex-
 
+# Event-driven PDP Read Model (L1 invalidation + L2 projection): per-pod unique group suffix.
+product-detail-bff    topic   Read    t.product.events t.inventory.stock.events.v1 t.review.events
+product-detail-bff    group-prefixed   Read   pdp-bff-projection
+
 # ── Kafka Connect + Debezium ─────────────────────────────────────────────────────────
 # Worker: group của cluster Connect và ba topic nội bộ (Connect tự tạo khi chưa có).
 kafka-connect         group   Read    product-service-connect-cluster
