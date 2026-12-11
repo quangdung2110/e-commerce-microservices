@@ -142,6 +142,25 @@ class StagingRehearsalTests(unittest.TestCase):
             scenario.warmup()
         self.assertEqual(scenario.api.call_args.args[:2], ("DELETE", "/api/v1/carts/mine/items"))
 
+    @patch("e2e.time.sleep")
+    def test_order_status_poll_continues_after_gateway_502(self, sleep):
+        scenario = Scenario({
+            "DEPLOYMENT_ENVIRONMENT": "staging",
+            "POD_NAMESPACE": "ecommerce",
+            "E2E_ALLOWED_NAMESPACE": "ecommerce",
+            "API_BASE_URL": "https://rehearsal.example",
+            "STOREFRONT_URL": "https://rehearsal.example",
+            "E2E_STRIPE_SECRET_KEY": "sk_test_fixture",
+        })
+        scenario.api = Mock(side_effect=[RequestHTTPError(502), {"payment_status": "PAID"}])
+
+        self.assertEqual(scenario.poll("123", lambda order: order["payment_status"] == "PAID"),
+                         {"payment_status": "PAID"})
+
+        self.assertEqual(scenario.api.call_args_list[0], scenario.api.call_args_list[1])
+        self.assertEqual(scenario.api.call_args.args, ("GET", "/api/v1/orders/123"))
+        sleep.assert_called_once_with(2)
+
     def test_existing_candidate_uses_merged_release_and_rejects_different_digests(self):
         source, revision, head = "a" * 40, "b" * 40, "c" * 40
         release = f"{source[:12]}-123-1"
