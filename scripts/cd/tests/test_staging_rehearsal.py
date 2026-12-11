@@ -73,6 +73,39 @@ class StagingRehearsalTests(unittest.TestCase):
         ])
         sleep.assert_called_once_with(1)
 
+    def test_rehearsal_waits_for_stripe_delivery_before_replaying(self):
+        scenario = Scenario({
+            "DEPLOYMENT_ENVIRONMENT": "staging",
+            "POD_NAMESPACE": "ecommerce",
+            "E2E_ALLOWED_NAMESPACE": "ecommerce",
+            "API_BASE_URL": "https://rehearsal.example",
+            "STOREFRONT_URL": "https://rehearsal.example",
+            "E2E_STRIPE_SECRET_KEY": "sk_test_fixture",
+        }, require_provider_webhook=True)
+        calls = Mock()
+        scenario.login = calls.login
+        scenario.create_order = calls.create_order
+        calls.create_order.side_effect = [("123", {}), ("124", {
+            "payment": {"client_secret": "pi_fixture_secret_value"},
+        })]
+        scenario.stripe = calls.stripe
+        calls.stripe.return_value = {"livemode": False}
+        scenario.api = calls.api
+        scenario.poll = calls.poll
+        calls.poll.return_value = {"payment": {"active_attempt_number": 1}}
+        scenario.replay_webhook = calls.replay_webhook
+
+        scenario.run()
+
+        confirm, first_poll, replay, second_poll = calls.mock_calls[6:10]
+        self.assertEqual(confirm.args[:2], ("POST", "payment_intents/pi_fixture/confirm"))
+        self.assertEqual(first_poll[0], "poll")
+        self.assertEqual(first_poll.args[0], "124")
+        self.assertFalse(first_poll.args[1]({"payment_status": "PENDING"}))
+        self.assertTrue(first_poll.args[1]({"payment_status": "PAID"}))
+        self.assertEqual(replay.args, ("pi_fixture",))
+        self.assertEqual(second_poll.args[0], "124")
+
     def test_existing_candidate_uses_merged_release_and_rejects_different_digests(self):
         source, revision, head = "a" * 40, "b" * 40, "c" * 40
         release = f"{source[:12]}-123-1"
