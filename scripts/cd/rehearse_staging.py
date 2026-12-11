@@ -4,15 +4,15 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import time
-import urllib.error
 from urllib.parse import urlencode, urlsplit
 
 import yaml
 
 from common import SHA, catalog, now, read_json, run, tree_sha, validate_manifest, verify_images, write_json
 from delivery import download, github_run, gitops_environment
-from e2e import Scenario, request
+from e2e import RequestHTTPError, Scenario, request
 
 GITOPS = "quangdung2110/e-commerce-microservices-gitops-rehearsal"
 SOURCE = "quangdung2110/e-commerce-microservices"
@@ -83,12 +83,15 @@ def render(stack, target, images, revision, release):
     }
 
 
-def prepare(gitops, run_id, output):
+def check_gitops_checkout(gitops):
     remote = run(["git", "remote", "get-url", "origin"], cwd=gitops)
     if remote.rstrip("/").removesuffix(".git") != "https://github.com/" + GITOPS:
         raise ValueError("Checkout must target the isolated rehearsal repository")
     if (gitops / BUNDLE).resolve() != gitops.resolve() / BUNDLE:
         raise ValueError("Rehearsal bundle directory must not be a symlink")
+
+
+def release_images(run_id, output):
     ci = github_run(SOURCE, run_id, ".github/workflows/ci.yml", ("push", "workflow_dispatch"))
     download(SOURCE, run_id, "release-manifest", output)
     manifest = read_json(output / "release-manifest.json")
@@ -96,7 +99,12 @@ def prepare(gitops, run_id, output):
         raise ValueError("Release manifest is not bound to the requested CI run")
     images = validate_manifest(manifest, SOURCE)
     verify_images(images, SOURCE)
-    revision = ci["head_sha"]
+    return ci["head_sha"], images
+
+
+def prepare(gitops, run_id, output):
+    check_gitops_checkout(gitops)
+    revision, images = release_images(run_id, output)
     source = output.resolve() / "source"
     run(["git", "worktree", "add", "--detach", str(source), revision])
     try:
@@ -177,14 +185,32 @@ def https_origin(name):
     return origin
 
 
+class ArgoUnavailable(RuntimeError):
+    pass
+
+
 def argo_get(suffix=""):
     origin = https_origin("REHEARSAL_ARGO_URL")
+    endpoint = f"/api/v1/applications/{APP}{suffix}"
     project = urlencode({"project": APP})
-    return request("GET", f"{origin}/api/v1/applications/{APP}{suffix}?{project}",
-                   token=os.environ["ARGOCD_AUTH_TOKEN"], timeout=60)
+    for delay in (2, 5, 10, None):
+        try:
+            return request("GET", f"{origin}{endpoint}?{project}",
+                           token=os.environ["ARGOCD_AUTH_TOKEN"], timeout=30)
+        except RequestHTTPError as error:
+            if error.status not in {502, 503, 504}:
+                raise RuntimeError(f"Argo CD GET {endpoint} returned HTTP {error.status}") from None
+            reason = f"HTTP {error.status}"
+        except OSError as error:
+            reason = type(error).__name__
+        message = f"Argo CD GET {endpoint} failed with {reason}"
+        if delay is None:
+            raise ArgoUnavailable(message)
+        print(f"{message}; retrying in {delay}s", flush=True)
+        time.sleep(delay)
 
 
-def preflight():
+def preflight(check_login=True):
     storefront = https_origin("REHEARSAL_STOREFRONT_URL")
     if storefront == https_origin("REHEARSAL_ARGO_URL"):
         raise ValueError("Use separate storefront and read-only Argo HTTPS origins")
@@ -208,18 +234,60 @@ def preflight():
     if scenario.stripe("GET", "balance").get("livemode") is not False:
         raise ValueError("Rehearsal requires a verified Stripe sandbox key")
     check_application(argo_get())
-    scenario.login()
+    if check_login:
+        scenario.login()
     print("Rehearsal preflight passed", flush=True)
 
 
-def verify(gitops, candidate_path, output):
-    candidate = read_json(candidate_path)
+def merged_candidate(gitops, number, run_id, output):
+    if not re.fullmatch(r"[1-9][0-9]*", number):
+        raise ValueError("Invalid GitOps PR number")
+    check_gitops_checkout(gitops)
+    pr = json.loads(run(["gh", "api", f"repos/{GITOPS}/pulls/{number}"], env=gitops_environment()))
+    revision = pr["merge_commit_sha"]
+    if not pr["merged"] or pr["base"]["ref"] != "main" or not revision or not SHA.fullmatch(revision):
+        raise ValueError("GitOps PR must already be merged to main")
+    if revision != run(["git", "rev-parse", "HEAD"], cwd=gitops):
+        raise ValueError(f"GitOps PR #{number} merge {revision} is no longer the checked-out main revision")
+
+    source_revision, images = release_images(run_id, output)
+    release = pr["head"]["ref"].removeprefix("codex/kind-staging-")
+    if not re.fullmatch(rf"{source_revision[:12]}-[0-9]+-[0-9]+", release):
+        raise ValueError("Merged GitOps PR does not belong to the requested source revision")
+    bundle = gitops / BUNDLE
+    objects = list(yaml.safe_load_all((bundle / "deployments.yaml").read_text(encoding="utf-8")))
+    if len(objects) != len(WORKLOADS) or any(obj.get("kind") != "Deployment" for obj in objects):
+        raise ValueError("Merged bundle must contain the rehearsal Deployments")
+    expected_images = {component: images[component]["reference"] for component in WORKLOADS}
+    expected = {key: (release, expected_images[component]) for component, key in WORKLOADS.items()}
+    actual = {}
+    for obj in objects:
+        template = obj["spec"]["template"]
+        meta = obj["metadata"]
+        actual[(meta["namespace"], meta["name"])] = (
+            template["metadata"].get("annotations", {}).get("delivery.ecommerce/rehearsal-release"),
+            template["spec"]["containers"][0]["image"],
+        )
+    if actual != expected:
+        raise ValueError("Merged rehearsal release markers or image digests differ from the candidate")
+    print(f"Verifying existing GitOps PR #{number} at {revision} from CI run {run_id}", flush=True)
+    return {
+        "proof_type": "kind-staging-rehearsal",
+        "source_revision": source_revision,
+        "release": release,
+        "bundle_sha256": tree_sha(bundle),
+        "images": expected_images,
+        "gitops_head": pr["head"]["sha"],
+        "pull_request": f"https://github.com/{GITOPS}/pull/{number}",
+    }, revision
+
+
+def verify(gitops, candidate, output, revision=None):
     number = candidate["pull_request"].removeprefix(f"https://github.com/{GITOPS}/pull/")
     if not number.isdecimal() or not SHA.fullmatch(candidate["gitops_head"]):
         raise ValueError("Invalid rehearsal PR identity")
     env = gitops_environment()
     deadline = time.monotonic() + 1200
-    revision = None
     while time.monotonic() < deadline:
         if revision is None:
             pr = json.loads(run(["gh", "api", f"repos/{GITOPS}/pulls/{number}"], env=env))
@@ -240,11 +308,12 @@ def verify(gitops, candidate_path, output):
         try:
             app = argo_get()
             managed = argo_get("/managed-resources")
-        except (TimeoutError, urllib.error.URLError, OSError) as err:
-            print(f"Transient Argo CD poll error ({type(err).__name__}: {err}); retrying...", flush=True)
+        except ArgoUnavailable as error:
+            print(f"{error}; continuing rollout checks", flush=True)
             time.sleep(10)
             continue
         if ready(app, managed, candidate, revision):
+            print(f"Argo CD is Synced / Healthy at {revision}; starting Stripe sandbox E2E", flush=True)
             scenario = Scenario()
             if scenario.stripe("GET", "balance").get("livemode") is not False:
                 raise ValueError("Rehearsal requires a verified Stripe sandbox key")
@@ -266,6 +335,7 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=("preflight", "prepare", "verify"))
     parser.add_argument("--gitops", type=Path, default=Path("gitops-checkout"))
     parser.add_argument("--run-id")
+    parser.add_argument("--gitops-pr")
     parser.add_argument("--output", type=Path, default=Path("ci-artifacts/kind-rehearsal"))
     args = parser.parse_args()
     if (os.environ.get("GITHUB_REPOSITORY") != SOURCE
@@ -274,10 +344,15 @@ if __name__ == "__main__":
         raise SystemExit("Use the manual rehearsal workflow in the canonical source repository")
     try:
         if args.action == "preflight":
-            preflight()
+            preflight(check_login=not args.gitops_pr)
         elif args.action == "prepare":
             prepare(args.gitops, args.run_id, args.output)
         else:
-            verify(args.gitops, args.output / "candidate.json", args.output / "staging-rehearsal-proof.json")
+            if args.gitops_pr:
+                candidate, revision = merged_candidate(args.gitops, args.gitops_pr, args.run_id, args.output)
+            else:
+                candidate = read_json(args.output / "candidate.json")
+                revision = None
+            verify(args.gitops, candidate, args.output / "staging-rehearsal-proof.json", revision)
     except Exception as error:
         raise SystemExit(f"Staging rehearsal failed: {type(error).__name__}: {error}") from None

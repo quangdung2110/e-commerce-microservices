@@ -7,6 +7,10 @@ on:
         description: Successful main CI run with a complete release-manifest
         required: true
         type: string
+      gitops_pr:
+        description: Already-merged rehearsal GitOps PR number (verify only)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -46,7 +50,8 @@ jobs:
           E2E_ADMIN_PASSWORD: ${{ secrets.REHEARSAL_ADMIN_PASSWORD }}
           E2E_ADDRESS_ID: ${{ vars.REHEARSAL_ADDRESS_ID }}
           E2E_SKU_ID: ${{ vars.REHEARSAL_SKU_ID }}
-        run: python scripts/cd/rehearse_staging.py preflight
+          GITOPS_PR: ${{ inputs.gitops_pr }}
+        run: python scripts/cd/rehearse_staging.py preflight --gitops-pr "$GITOPS_PR"
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
@@ -59,8 +64,8 @@ jobs:
           private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
           owner: quangdung2110
           repositories: e-commerce-microservices-gitops-rehearsal
-          permission-contents: write
-          permission-pull-requests: write
+          permission-contents: ${{ inputs.gitops_pr != '' && 'read' || 'write' }}
+          permission-pull-requests: ${{ inputs.gitops_pr != '' && 'read' || 'write' }}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: quangdung2110/e-commerce-microservices-gitops-rehearsal
@@ -69,6 +74,7 @@ jobs:
           path: gitops-checkout
           persist-credentials: false
       - name: Open staging-only GitOps PR
+        if: inputs.gitops_pr == ''
         env:
           GH_TOKEN: ${{ github.token }}
           GITOPS_TOKEN: ${{ steps.app.outputs.token }}
@@ -76,6 +82,9 @@ jobs:
         run: python scripts/cd/rehearse_staging.py prepare --run-id "$CI_RUN_ID"
       - name: Verify merged revision, digest rollout and sandbox checkout
         env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          GITOPS_PR: ${{ inputs.gitops_pr }}
           GITOPS_TOKEN: ${{ steps.app.outputs.token }}
           REHEARSAL_ARGO_URL: ${{ vars.REHEARSAL_ARGO_URL }}
           ARGOCD_AUTH_TOKEN: ${{ secrets.REHEARSAL_ARGOCD_AUTH_TOKEN }}
@@ -92,7 +101,7 @@ jobs:
           E2E_ADMIN_PASSWORD: ${{ secrets.REHEARSAL_ADMIN_PASSWORD }}
           E2E_ADDRESS_ID: ${{ vars.REHEARSAL_ADDRESS_ID }}
           E2E_SKU_ID: ${{ vars.REHEARSAL_SKU_ID }}
-        run: python scripts/cd/rehearse_staging.py verify
+        run: python scripts/cd/rehearse_staging.py verify --run-id "$CI_RUN_ID" --gitops-pr "$GITOPS_PR"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: staging-rehearsal-proof

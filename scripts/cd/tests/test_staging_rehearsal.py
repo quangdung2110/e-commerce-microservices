@@ -1,17 +1,19 @@
 import copy
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import ROOT
 from delivery import github_run
-from rehearse_staging import APP, BUNDLE, GITOPS, SOURCE, WORKLOADS, ready, render
+from rehearse_staging import APP, BUNDLE, GITOPS, SOURCE, WORKLOADS, argo_get, merged_candidate, ready, render
 
 
 class StagingRehearsalTests(unittest.TestCase):
@@ -27,6 +29,51 @@ class StagingRehearsalTests(unittest.TestCase):
         with patch("delivery.run", return_value=json.dumps(rehearsal_run)):
             with self.assertRaisesRegex(ValueError, "successful trusted main-branch run"):
                 github_run(SOURCE, "123", ".github/workflows/cd-staging.yml", ("workflow_run", "workflow_dispatch"))
+
+    @patch.dict("os.environ", {"REHEARSAL_ARGO_URL": "https://argo.example", "ARGOCD_AUTH_TOKEN": "test"})
+    @patch("rehearse_staging.time.sleep")
+    @patch("e2e.urllib.request.build_opener")
+    def test_retries_argo_html_502_but_fails_on_403(self, opener, sleep):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b'{"items": []}'
+        opener.return_value.open.side_effect = [
+            HTTPError("https://argo.example", 502, "Bad Gateway", None, BytesIO(b"<h1>Bad Gateway</h1>")),
+            opener.return_value.open.return_value,
+            HTTPError("https://argo.example", 403, "Forbidden", None, BytesIO()),
+        ]
+        self.assertEqual(argo_get("/managed-resources"), {"items": []})
+        with self.assertRaisesRegex(RuntimeError, f"{APP}/managed-resources returned HTTP 403"):
+            argo_get("/managed-resources")
+        sleep.assert_called_once_with(2)
+
+    def test_existing_candidate_uses_merged_release_and_rejects_different_digests(self):
+        source, revision, head = "a" * 40, "b" * 40, "c" * 40
+        release = f"{source[:12]}-123-1"
+        images = {name: {"reference": f"ghcr.io/test/{name}@sha256:{'a' * 64}"} for name in WORKLOADS}
+        pr = {
+            "merged": True, "merge_commit_sha": revision, "base": {"ref": "main"},
+            "head": {"sha": head, "ref": f"codex/kind-staging-{release}"},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            gitops = Path(tmp)
+            expected = render(ROOT / "deploy/gitops/rehearsal/stack/resources.yaml",
+                              gitops / BUNDLE, images, source, release)
+            with (patch("rehearse_staging.run") as run,
+                  patch("rehearse_staging.gitops_environment"),
+                  patch("rehearse_staging.release_images", return_value=(source, images))):
+                reads = [f"https://github.com/{GITOPS}.git", json.dumps(pr), revision]
+                run.side_effect = reads
+                candidate, actual_revision = merged_candidate(gitops, "8", "42", gitops / "output")
+                self.assertEqual(actual_revision, revision)
+                self.assertEqual(candidate, {**expected, "gitops_head": head,
+                                             "pull_request": f"https://github.com/{GITOPS}/pull/8"})
+                self.assertEqual([call.args[0][:2] for call in run.call_args_list],
+                                 [["git", "remote"], ["gh", "api"], ["git", "rev-parse"]])
+                run.side_effect = reads
+                images["frontend"]["reference"] = "old:latest"
+                with self.assertRaisesRegex(ValueError, "image digests differ"):
+                    merged_candidate(gitops, "8", "42", gitops / "output")
 
     def test_only_kind_workloads_and_digest_pinned_replicas_can_pass(self):
         stack = ROOT / "deploy/gitops/rehearsal/stack/resources.yaml"
