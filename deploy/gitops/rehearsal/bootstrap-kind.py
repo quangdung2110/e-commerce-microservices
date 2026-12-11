@@ -77,7 +77,11 @@ def base(kube, args, public, private):
         apply(kube, [job])
         kube("-n", "data", "wait", "--for=condition=complete", f"job/{name}", "--timeout=6m")
     apply(kube, [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "argocd"}}])
-    kube("-n", "argocd", "apply", "--server-side", "-f", str(args.argo_install))
+    argo = [obj for obj in yaml.safe_load_all(args.argo_install.read_text(encoding="utf-8")) if obj]
+    crds = [obj for obj in argo if obj["kind"] == "CustomResourceDefinition"]
+    apply(kube, crds)
+    kube("-n", "argocd", "apply", "-f", "-",
+         payload=yaml.safe_dump_all([obj for obj in argo if obj["kind"] != "CustomResourceDefinition"], sort_keys=False))
     kube("-n", "argocd", "rollout", "status", "deployment/argocd-server", "--timeout=300s")
     secrets = read_secret(args.gitops_secret, "argocd")
     apply(kube, [secrets])
