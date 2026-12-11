@@ -42,6 +42,14 @@ def render():
             if kind == "Job":
                 # Keep completed jobs so Argo CD self-heal does not recreate them after TTL.
                 doc["spec"].pop("ttlSecondsAfterFinished", None)
+            if (kind, namespace, name) == ("StatefulSet", "data", "elasticsearch"):
+                # A cold index bootstrap uses native memory beyond the configured JVM heap.
+                container = doc["spec"]["template"]["spec"]["containers"][0]
+                container["resources"]["limits"]["memory"] = "1536Mi"
+            if (kind, namespace, name) == ("Deployment", "data", "kafka-connect"):
+                worker = doc["spec"]["template"]["spec"]["containers"][0]
+                worker["startupProbe"] = {"exec": worker["readinessProbe"]["exec"],
+                                          "timeoutSeconds": 5, "periodSeconds": 10, "failureThreshold": 72}
             if (kind, namespace, name) == ("Deployment", "ecommerce", "checkout-service"):
                 # A cold start on one kind node shares CPU with all upstreams.
                 env = doc["spec"]["template"]["spec"]["containers"][0]["env"]

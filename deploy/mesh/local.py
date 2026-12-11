@@ -130,7 +130,17 @@ def install(config=CONFIG, context=CONTEXT, tools_dir=TOOLS, manifests=None):
             manifest = manifests / f"istio-{chart}.yaml"
             if not manifest.is_file():
                 raise ValueError(f"Missing rendered mesh manifest: {manifest}")
-            cluster("-n", "istio-system", "apply", "--server-side", "-f", manifest)
+            docs = [obj for obj in yaml.safe_load_all(manifest.read_text(encoding="utf-8")) if obj]
+            for obj in docs:
+                if obj["kind"] != "ValidatingWebhookConfiguration":
+                    continue
+                name = obj["metadata"]["name"]
+                if cluster("get", "validatingwebhookconfiguration", name, "--ignore-not-found", "-o", "name", capture=True).strip():
+                    # Istiod owns the transition to Fail after its validator becomes ready.
+                    for webhook in obj["webhooks"]:
+                        webhook.pop("failurePolicy", None)
+            cluster("-n", "istio-system", "apply", "--server-side", "-f", "-",
+                    input=yaml.safe_dump_all(docs, sort_keys=False))
         for workload in ("deployment/istiod", "daemonset/istio-cni-node", "daemonset/ztunnel"):
             cluster("-n", "istio-system", "rollout", "status", workload, "--timeout=300s")
     else:

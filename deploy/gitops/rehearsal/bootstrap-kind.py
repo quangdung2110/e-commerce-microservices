@@ -64,7 +64,18 @@ def base(kube, args, public, private):
     infrastructure = [obj for obj in public
                       if not (obj["kind"] == "Deployment" and obj["metadata"]["name"] in workload_names)
                       and obj["metadata"]["name"] != "kafka-connect-init"]
-    apply(kube, infrastructure)
+    jobs = [obj for obj in infrastructure if obj["kind"] == "Job"]
+    apply(kube, [obj for obj in infrastructure if obj["kind"] != "Job"])
+    for stateful in ("postgres", "postgres-ops", "kafka", "redis", "checkout-redis", "elasticsearch", "minio"):
+        kube("-n", "data", "rollout", "status", f"statefulset/{stateful}", "--timeout=12m")
+    for job in jobs:
+        name = job["metadata"]["name"]
+        existing = kube("-n", "data", "get", "job", name, "--ignore-not-found", "-o", "json", capture=True)
+        if existing.strip() and any(c["type"] == "Failed" and c["status"] == "True"
+                                    for c in yaml.safe_load(existing).get("status", {}).get("conditions", [])):
+            kube("-n", "data", "delete", "job", name, "--wait=true")
+        apply(kube, [job])
+        kube("-n", "data", "wait", "--for=condition=complete", f"job/{name}", "--timeout=6m")
     apply(kube, [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "argocd"}}])
     kube("-n", "argocd", "apply", "--server-side", "-f", str(args.argo_install))
     kube("-n", "argocd", "rollout", "status", "deployment/argocd-server", "--timeout=300s")

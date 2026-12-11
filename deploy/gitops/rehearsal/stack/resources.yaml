@@ -1251,7 +1251,7 @@ spec:
           timeoutSeconds: 10
         name: kafka-connect
         readinessProbe:
-          exec:
+          exec: &id001
             command:
             - curl
             - -fsS
@@ -1267,6 +1267,11 @@ spec:
           requests:
             cpu: 250m
             memory: 512Mi
+        startupProbe:
+          exec: *id001
+          timeoutSeconds: 5
+          periodSeconds: 10
+          failureThreshold: 72
       - image: nginx:1.28-alpine
         name: rest-proxy
         ports:
@@ -1647,7 +1652,7 @@ spec:
           timeoutSeconds: 5
         resources:
           limits:
-            memory: 1Gi
+            memory: 1536Mi
           requests:
             cpu: 250m
             memory: 768Mi
