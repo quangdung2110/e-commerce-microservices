@@ -77,6 +77,12 @@ rehearsal. Thêm các biến và secrets dưới đây.
    revision GitOps, digest và replica sẵn sàng được xác minh trước và sau khi
    bài checkout, hủy đơn, thanh toán, replay webhook và refund sandbox đạt.
 
+Để xác minh lại revision đã merge, chạy **CD Staging Rehearsal** trên main
+với CI run ID ban đầu và số PR GitOps trong input gitops_pr. Workflow dùng quyền
+đọc GitOps, kiểm tra SHA merge đang ở đầu nhánh main của repo rehearsal,
+đối chiếu digest trong bundle với release-manifest, rồi chạy Stripe sandbox khi
+Argo và các Deployment đã sẵn sàng.
+
 Workflow production chỉ chấp nhận `staging-proof` từ **CD Staging** theo
 luồng phát hành chuẩn. **CD Staging Rehearsal** dùng entry point riêng và không
 mở PR production. `CD_ENABLED` có thể để tắt trong diễn tập.

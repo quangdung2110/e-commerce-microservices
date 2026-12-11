@@ -18,6 +18,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("Unexpected redirect; credentials must not follow another endpoint")
 
 
+class RequestHTTPError(RuntimeError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"E2E request failed with HTTP {status}; response body redacted")
+
+
 def request(method, url, payload=None, token=None, key=None, form=False, headers=None, timeout=20):
     data = (payload if isinstance(payload, bytes) else (urlencode(payload).encode() if form else json.dumps(payload).encode())) if payload is not None else None
     request_headers = {"Accept": "application/json", **(headers or {})}
@@ -32,11 +38,11 @@ def request(method, url, payload=None, token=None, key=None, form=False, headers
         with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as response:
             raw, status = response.read(), response.status
     except urllib.error.HTTPError as error:
-        raw, status = error.read(), error.code
-    body = json.loads(raw) if raw else {}
+        error.close()
+        raise RequestHTTPError(error.code) from None
     if status not in (200, 201, 202, 204):
-        raise RuntimeError(f"E2E request failed with HTTP {status}; response body redacted")
-    return body
+        raise RequestHTTPError(status)
+    return json.loads(raw) if raw else {}
 
 
 class Scenario:
