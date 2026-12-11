@@ -80,9 +80,15 @@ class Scenario:
     def poll(self, order_id, predicate, seconds=180):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            detail = self.api("GET", "/api/v1/orders/" + order_id)
-            if predicate(detail):
-                return detail
+            try:
+                detail = self.api("GET", "/api/v1/orders/" + order_id)
+            except RequestHTTPError as error:
+                if error.status not in {502, 503, 504}:
+                    raise
+                print(f"Order status polling returned HTTP {error.status}; waiting to retry", flush=True)
+            else:
+                if predicate(detail):
+                    return detail
             time.sleep(2)
         raise RuntimeError("Order did not converge before the E2E deadline")
 
