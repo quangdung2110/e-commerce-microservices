@@ -66,7 +66,7 @@ def base(kube, args, public, private):
                       and obj["metadata"]["name"] != "kafka-connect-init"]
     apply(kube, infrastructure)
     apply(kube, [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "argocd"}}])
-    kube("-n", "argocd", "apply", "-f", str(args.argo_install))
+    kube("-n", "argocd", "apply", "--server-side", "-f", str(args.argo_install))
     kube("-n", "argocd", "rollout", "status", "deployment/argocd-server", "--timeout=300s")
     secrets = read_secret(args.gitops_secret, "argocd")
     apply(kube, [secrets])
