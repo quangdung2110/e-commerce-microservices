@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 import yaml
@@ -13,6 +13,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import ROOT
 from delivery import github_run
+from e2e import RequestHTTPError, Scenario
 from rehearse_staging import APP, BUNDLE, GITOPS, SOURCE, WORKLOADS, argo_get, merged_candidate, ready, render
 
 
@@ -46,6 +47,31 @@ class StagingRehearsalTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, f"{APP}/managed-resources returned HTTP 403"):
             argo_get("/managed-resources")
         sleep.assert_called_once_with(2)
+
+    @patch("e2e.time.sleep")
+    def test_cart_add_retry_reuses_key_and_does_not_repeat_checkout(self, sleep):
+        scenario = Scenario({
+            "DEPLOYMENT_ENVIRONMENT": "staging",
+            "POD_NAMESPACE": "ecommerce",
+            "E2E_ALLOWED_NAMESPACE": "ecommerce",
+            "API_BASE_URL": "https://rehearsal.example",
+            "STOREFRONT_URL": "https://rehearsal.example",
+            "E2E_STRIPE_SECRET_KEY": "sk_test_fixture",
+            "E2E_SKU_ID": "fixture-sku",
+            "E2E_ADDRESS_ID": "fixture-address",
+        }, cart_retry_delays=(1, 2))
+        submission = {"order_id": "123"}
+        scenario.api = Mock(side_effect=[RequestHTTPError(503), {}, {"checkout_token": "token"}, submission, {}])
+
+        self.assertEqual(scenario.create_order(), ("123", submission))
+
+        calls = scenario.api.call_args_list
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual([call.args[1] for call in calls], [
+            "/api/v1/carts/mine/items", "/api/v1/carts/mine/items",
+            "/api/v1/checkout/preview", "/api/v1/checkout/submit", "/api/v1/carts/mine/items",
+        ])
+        sleep.assert_called_once_with(1)
 
     def test_existing_candidate_uses_merged_release_and_rejects_different_digests(self):
         source, revision, head = "a" * 40, "b" * 40, "c" * 40

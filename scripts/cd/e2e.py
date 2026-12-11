@@ -46,7 +46,8 @@ def request(method, url, payload=None, token=None, key=None, form=False, headers
 
 
 class Scenario:
-    def __init__(self, environ=None):
+    def __init__(self, environ=None, *, cart_retry_delays=()):
+        self.cart_retry_delays = cart_retry_delays
         self.env = dict(os.environ if environ is None else environ)
         if self.env.get("DEPLOYMENT_ENVIRONMENT") != "staging":
             raise ValueError("Mutating E2E is permitted only in staging")
@@ -85,7 +86,17 @@ class Scenario:
         raise RuntimeError("Order did not converge before the E2E deadline")
 
     def create_order(self):
-        self.api("POST", "/api/v1/carts/mine/items", {"sku_id": self.env["E2E_SKU_ID"], "delta": 1}, key=str(uuid.uuid4()))
+        sku = {"sku_id": self.env["E2E_SKU_ID"], "delta": 1}
+        key = str(uuid.uuid4())
+        for delay in (*self.cart_retry_delays, None):
+            try:
+                self.api("POST", "/api/v1/carts/mine/items", sku, key=key)
+                break
+            except RequestHTTPError as error:
+                if error.status != 503 or delay is None:
+                    raise
+                print(f"Rehearsal cart add returned HTTP 503; retrying in {delay}s with the same idempotency key", flush=True)
+                time.sleep(delay)
         preview = self.api("POST", "/api/v1/checkout/preview", {"delivery_address_id": self.env["E2E_ADDRESS_ID"]}, key=str(uuid.uuid4()))
         checkout_token = preview["checkout_token"]
         result = self.api("POST", "/api/v1/checkout/submit", {"checkout_token": checkout_token})
