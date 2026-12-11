@@ -17,7 +17,24 @@ from e2e import RequestHTTPError, Scenario
 from rehearse_staging import APP, BUNDLE, GITOPS, SOURCE, WORKLOADS, argo_get, merged_candidate, ready, render
 
 
+sys.path.insert(0, str(ROOT / "deploy/gitops/rehearsal"))
+from kind_preflight import connector_sources, validate_health_checks
+
+
 class StagingRehearsalTests(unittest.TestCase):
+    def test_bootstrap_agrees_with_mesh_and_rejects_wrong_cdc_database(self):
+        stack = ROOT / "deploy/gitops/rehearsal/stack/resources.yaml"
+        objects = list(yaml.safe_load_all(stack.read_text(encoding="utf-8")))
+        topology = yaml.safe_load((ROOT / "deploy/mesh/topology.yaml").read_text(encoding="utf-8"))
+        validate_health_checks(objects, topology)
+        self.assertEqual(connector_sources(objects)["payment-outbox-connector"],
+                         ("postgres-ops", 5432, "payment_service"))
+        config = next(obj for obj in objects if "payment-outbox.json" in obj.get("data", {}))
+        original = config["data"]["payment-outbox.json"]
+        config["data"]["payment-outbox.json"] = original.replace("${DB_HOSTNAME:postgres-ops}", "postgres")
+        with self.assertRaisesRegex(ValueError, "payment-outbox-connector.*different PostgreSQL"):
+            connector_sources(objects)
+
     def test_production_promotion_rejects_rehearsal_workflow_run(self):
         rehearsal_run = {
             "conclusion": "success",

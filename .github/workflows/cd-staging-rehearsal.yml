@@ -11,6 +11,10 @@ on:
         description: Already-merged rehearsal GitOps PR number (verify only)
         required: false
         type: string
+      prepare_only:
+        description: Open the verified GitOps PR for a clean cluster bootstrap
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +41,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r deploy/checks/requirements.txt
+      - name: Check preparation mode
+        if: inputs.prepare_only && inputs.gitops_pr != ''
+        run: |
+          echo "Specify either prepare_only or an existing gitops_pr" >&2
+          exit 1
       - name: Check rehearsal parameters
+        if: inputs.prepare_only == false
         env:
           REHEARSAL_ARGO_URL: ${{ vars.REHEARSAL_ARGO_URL }}
           REHEARSAL_STOREFRONT_URL: ${{ vars.REHEARSAL_STOREFRONT_URL }}
@@ -81,6 +91,7 @@ jobs:
           CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: python scripts/cd/rehearse_staging.py prepare --run-id "$CI_RUN_ID"
       - name: Verify merged revision, digest rollout and sandbox checkout
+        if: inputs.prepare_only == false
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
@@ -103,6 +114,7 @@ jobs:
           E2E_SKU_ID: ${{ vars.REHEARSAL_SKU_ID }}
         run: python scripts/cd/rehearse_staging.py verify --run-id "$CI_RUN_ID" --gitops-pr "$GITOPS_PR"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.prepare_only == false
         with:
           name: staging-rehearsal-proof
           path: ci-artifacts/kind-rehearsal/staging-rehearsal-proof.json

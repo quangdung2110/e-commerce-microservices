@@ -40,6 +40,33 @@ kind trước khi áp dụng Application. Nạp image build từ Compose project
 `deploy/k8s/data_credentials.py` với kubeconfig riêng của cụm. Các Service
 `LoadBalancer` của bản local được render thành `ClusterIP` để dùng qua port-forward.
 
+## Bootstrap cụm kind sạch cho staging rehearsal
+
+Tạo cụm kind với tên bắt đầu bằng ecommerce-rehearsal- và kubeconfig riêng.
+Chuẩn bị tool Istio theo hướng dẫn deploy/mesh/local.py bootstrap, manifest
+cài đặt Argo CD đã ghim version, Secret SSH chỉ đọc repo GitOps và Secret
+stripe-sandbox-local từ Stripe sandbox. Giữ hai file Secret ngoài Git.
+
+1. Chạy bootstrap-kind.py base với --kubeconfig, --context, --mesh-tools,
+   --argo-install, --gitops-secret và --stripe-secret. Bước này render
+   cấu hình từ source, kiểm tra probe của Traefik với quyền Istio và kiểm tra
+   JDBC của sáu ứng dụng khớp nguồn connector. Sau đó nó cài mesh, dữ liệu,
+   ConfigMap, Secret, Service và Argo CD.
+2. Dispatch CD Staging Rehearsal với ci_run_id và prepare_only=true để
+   tạo PR chứa bundle từ release-manifest đã xác minh. Merge PR GitOps đã
+   duyệt, rồi chạy bootstrap-kind.py release
+   với cùng kubeconfig và context. Argo triển khai image digest đã duyệt.
+   Job kafka-connect-init nạp các connector từ ConfigMap, kể cả Inventory,
+   Order và Payment trên postgres-ops. Sau khi Job hoàn tất, script đọc
+   nguồn CDC đang chạy và yêu cầu connector cùng mọi task đều RUNNING.
+3. Port-forward API gateway tới loopback và chạy seed-kind.py với cùng kubeconfig, context và --gateway. Script tạo fixture buyer/admin, địa chỉ và SKU rồi lưu vào Secret của cụm. Sau đó cấu hình các
+   endpoint rehearsal. Chạy kind_preflight.py với cùng kubeconfig và
+   context ngay trước khi dispatch chế độ verify-only.
+
+Dùng release-manifest từ cùng source đã render ConfigMap của bundle. Các
+image private cần quyền pull hoặc phải được nạp sẵn theo digest. Init
+container thông báo dùng image của chính Notification từ release-manifest.
+
 ## Chạy workflow staging-only
 
 **CD Staging Rehearsal** dùng cụm kind đã bootstrap stack local. Workflow phải
