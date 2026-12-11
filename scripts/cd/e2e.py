@@ -86,19 +86,45 @@ class Scenario:
             time.sleep(2)
         raise RuntimeError("Order did not converge before the E2E deadline")
 
-    def create_order(self):
-        sku = {"sku_id": self.env["E2E_SKU_ID"], "delta": 1}
+    def post_with_retry(self, path, body, retry_delays, step):
         key = str(uuid.uuid4())
-        for delay in (*self.cart_retry_delays, None):
+        for delay in (*retry_delays, None):
             try:
-                self.api("POST", "/api/v1/carts/mine/items", sku, key=key)
-                break
+                return self.api("POST", path, body, key=key)
             except RequestHTTPError as error:
                 if error.status != 503 or delay is None:
                     raise
-                print(f"Rehearsal cart add returned HTTP 503; retrying in {delay}s with the same idempotency key", flush=True)
+                print(f"{step} returned HTTP 503; retrying in {delay}s with the same idempotency key", flush=True)
                 time.sleep(delay)
-        preview = self.api("POST", "/api/v1/checkout/preview", {"delivery_address_id": self.env["E2E_ADDRESS_ID"]}, key=str(uuid.uuid4()))
+
+    def add_fixture_sku(self, retry_delays):
+        self.post_with_retry("/api/v1/carts/mine/items", {"sku_id": self.env["E2E_SKU_ID"], "delta": 1},
+                             retry_delays, "Rehearsal cart add")
+
+    def preview_checkout(self, retry_delays=()):
+        return self.post_with_retry("/api/v1/checkout/preview", {"delivery_address_id": self.env["E2E_ADDRESS_ID"]},
+                                    retry_delays, "Rehearsal checkout preview")
+
+    def remove_fixture_sku(self):
+        self.api("DELETE", "/api/v1/carts/mine/items", {"sku_ids": [self.env["E2E_SKU_ID"]]}, key=str(uuid.uuid4()))
+
+    def warmup(self):
+        self.login()
+        retry_delays = (1, 2, 4, 8)
+        try:
+            self.add_fixture_sku(retry_delays)
+            preview = self.preview_checkout(retry_delays)
+            if not preview.get("checkout_token"):
+                raise RuntimeError("Rehearsal warmup did not receive a checkout token")
+        finally:
+            self.remove_fixture_sku()
+        if self.api("GET", "/api/v1/carts/mine").get("items"):
+            raise RuntimeError("Dedicated E2E cart is not empty after warmup")
+        print("Rehearsal warmup passed: Cart and Checkout Preview ready", flush=True)
+
+    def create_order(self):
+        self.add_fixture_sku(self.cart_retry_delays)
+        preview = self.preview_checkout(self.cart_retry_delays)
         checkout_token = preview["checkout_token"]
         result = self.api("POST", "/api/v1/checkout/submit", {"checkout_token": checkout_token})
         deadline = time.monotonic() + 90
@@ -109,8 +135,7 @@ class Scenario:
             raise RuntimeError("Checkout did not produce an order")
         order = str(result["order_id"])
         self.created.append(order)
-        # Only our fixture SKU is removed; unrelated/shared carts are never cleared.
-        self.api("DELETE", "/api/v1/carts/mine/items", {"sku_ids": [self.env["E2E_SKU_ID"]]}, key=str(uuid.uuid4()))
+        self.remove_fixture_sku()
         return order, result
 
     def replay_webhook(self, payment_intent):

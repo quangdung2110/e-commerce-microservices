@@ -106,6 +106,42 @@ class StagingRehearsalTests(unittest.TestCase):
         self.assertEqual(replay.args, ("pi_fixture",))
         self.assertEqual(second_poll.args[0], "124")
 
+    @patch("e2e.time.sleep")
+    def test_warmup_retries_preview_and_clears_only_fixture_without_submitting(self, sleep):
+        scenario = Scenario({
+            "DEPLOYMENT_ENVIRONMENT": "staging",
+            "POD_NAMESPACE": "ecommerce",
+            "E2E_ALLOWED_NAMESPACE": "ecommerce",
+            "API_BASE_URL": "https://rehearsal.example",
+            "STOREFRONT_URL": "https://rehearsal.example",
+            "E2E_STRIPE_SECRET_KEY": "sk_test_fixture",
+            "E2E_SKU_ID": "fixture-sku",
+            "E2E_ADDRESS_ID": "fixture-address",
+        })
+        scenario.login = Mock()
+        scenario.stripe = Mock()
+        scenario.api = Mock(side_effect=[{}, RequestHTTPError(503), {"checkout_token": "token"}, {}, {"items": []}])
+
+        scenario.warmup()
+
+        calls = scenario.api.call_args_list
+        self.assertEqual(calls[1], calls[2])
+        self.assertEqual([(call.args[0], call.args[1]) for call in calls], [
+            ("POST", "/api/v1/carts/mine/items"),
+            ("POST", "/api/v1/checkout/preview"),
+            ("POST", "/api/v1/checkout/preview"),
+            ("DELETE", "/api/v1/carts/mine/items"),
+            ("GET", "/api/v1/carts/mine"),
+        ])
+        self.assertEqual(calls[3].args[2], {"sku_ids": ["fixture-sku"]})
+        scenario.stripe.assert_not_called()
+        sleep.assert_called_once_with(1)
+        scenario.api.reset_mock(side_effect=True)
+        scenario.api.side_effect = [{}, RequestHTTPError(403), {}]
+        with self.assertRaises(RequestHTTPError):
+            scenario.warmup()
+        self.assertEqual(scenario.api.call_args.args[:2], ("DELETE", "/api/v1/carts/mine/items"))
+
     def test_existing_candidate_uses_merged_release_and_rejects_different_digests(self):
         source, revision, head = "a" * 40, "b" * 40, "c" * 40
         release = f"{source[:12]}-123-1"

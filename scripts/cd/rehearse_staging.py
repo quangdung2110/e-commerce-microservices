@@ -313,10 +313,12 @@ def verify(gitops, candidate, output, revision=None):
             time.sleep(10)
             continue
         if ready(app, managed, candidate, revision):
-            print(f"Argo CD is Synced / Healthy at {revision}; starting Stripe sandbox E2E", flush=True)
+            print(f"Argo CD is Synced / Healthy at {revision}; warming up the rehearsal", flush=True)
             scenario = Scenario(cart_retry_delays=(1, 2), require_provider_webhook=True)
             if scenario.stripe("GET", "balance").get("livemode") is not False:
                 raise ValueError("Rehearsal requires a verified Stripe sandbox key")
+            scenario.warmup()
+            print("Starting Stripe sandbox E2E", flush=True)
             scenario.run()
             # Ensure the observed release stayed in place during the mutating check.
             app = argo_get()
