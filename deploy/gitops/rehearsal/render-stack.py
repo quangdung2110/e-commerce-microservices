@@ -9,6 +9,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "deploy/mesh"))
 from local import prepare_layer
+from kind_preflight import connector_sources, validate_health_checks
 
 PROJECT = "ecommerce-staging-local"
 HERE = Path(__file__).resolve().parent
@@ -20,7 +21,7 @@ def key(doc):
     return doc["kind"], doc["metadata"].get("namespace"), doc["metadata"]["name"]
 
 
-def main():
+def render():
     topology = yaml.safe_load((MESH / "topology.yaml").read_text(encoding="utf-8"))
     platform = {key(doc) for path in (MESH / "generated").glob("*.yaml")
                 for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")) if doc}
@@ -55,6 +56,13 @@ def main():
                 private.append(doc)
             else:
                 public.append(doc)
+    connector_sources(public)
+    validate_health_checks(public, topology)
+    return public, private
+
+
+def main():
+    public, private = render()
     (HERE / "stack").mkdir(exist_ok=True)
     PRIVATE.mkdir(parents=True, exist_ok=True)
     (HERE / "stack/resources.yaml").write_text(yaml.safe_dump_all(public, sort_keys=False), encoding="utf-8")

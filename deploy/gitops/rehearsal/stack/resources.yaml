@@ -147,58 +147,131 @@ metadata:
 apiVersion: v1
 data:
   KafkaInit.java: "import org.apache.kafka.clients.admin.Admin;\r\nimport org.apache.kafka.clients.admin.AdminClientConfig;\r\
+    \nimport org.apache.kafka.clients.admin.AlterConfigOp;\r\nimport org.apache.kafka.clients.admin.Config;\r\
+    \nimport org.apache.kafka.clients.admin.ConfigEntry;\r\nimport org.apache.kafka.clients.admin.NewPartitions;\r\
     \nimport org.apache.kafka.clients.admin.NewTopic;\r\nimport org.apache.kafka.clients.admin.ScramCredentialInfo;\r\
-    \nimport org.apache.kafka.clients.admin.ScramMechanism;\r\nimport org.apache.kafka.clients.admin.UserScramCredentialAlteration;\r\
-    \nimport org.apache.kafka.clients.admin.UserScramCredentialUpsertion;\r\nimport\
-    \ org.apache.kafka.clients.admin.UserScramCredentialsDescription;\r\nimport org.apache.kafka.common.acl.AccessControlEntry;\r\
+    \nimport org.apache.kafka.clients.admin.ScramMechanism;\r\nimport org.apache.kafka.clients.admin.TopicDescription;\r\
+    \nimport org.apache.kafka.clients.admin.UserScramCredentialAlteration;\r\nimport\
+    \ org.apache.kafka.clients.admin.UserScramCredentialUpsertion;\r\nimport org.apache.kafka.clients.admin.UserScramCredentialsDescription;\r\
+    \nimport org.apache.kafka.common.TopicPartitionInfo;\r\nimport org.apache.kafka.common.acl.AccessControlEntry;\r\
     \nimport org.apache.kafka.common.acl.AclBinding;\r\nimport org.apache.kafka.common.acl.AclBindingFilter;\r\
     \nimport org.apache.kafka.common.acl.AclOperation;\r\nimport org.apache.kafka.common.acl.AclPermissionType;\r\
-    \nimport org.apache.kafka.common.config.SaslConfigs;\r\nimport org.apache.kafka.common.errors.TopicExistsException;\r\
-    \nimport org.apache.kafka.common.resource.PatternType;\r\nimport org.apache.kafka.common.resource.ResourcePattern;\r\
-    \nimport org.apache.kafka.common.resource.ResourceType;\r\n\r\nimport java.nio.file.Files;\r\
-    \nimport java.nio.file.Path;\r\nimport java.util.ArrayList;\r\nimport java.util.Arrays;\r\
-    \nimport java.util.Comparator;\r\nimport java.util.HashMap;\r\nimport java.util.LinkedHashSet;\r\
-    \nimport java.util.List;\r\nimport java.util.Locale;\r\nimport java.util.Map;\r\
-    \nimport java.util.Properties;\r\nimport java.util.Set;\r\nimport java.util.TreeSet;\r\
-    \nimport java.util.concurrent.ExecutionException;\r\nimport java.util.concurrent.TimeUnit;\r\
-    \nimport java.util.stream.Collectors;\r\n\r\n/**\r\n * kafka-init (docker-compose)\
-    \ v\xE0 Job kafka-topics-init (deploy/k8s): \u0111\u01B0a broker v\u1EC1 tr\u1EA1\
-    ng th\xE1i mong\r\n * mu\u1ED1n c\u1EE7a {@code topics.txt} v\xE0 {@code acls.txt}\
-    \ (mesh ADR-002, ADR-003). Ch\u1EA1y b\u1EB1ng source launcher\r\n * c\u1EE7a\
-    \ JDK trong image cp-kafka ({@code infra/kafka/init.sh}), m\u1ED9t JVM cho m\u1ECD\
-    i thao t\xE1c: m\u1ED7i l\u1EC7nh CLI\r\n * kafka-topics/kafka-configs/kafka-acls\
-    \ l\xE0 m\u1ED9t JVM ri\xEAng, h\u01A1n 100 l\u1EC7nh m\u1EA5t t\u1EDBi b\u1EA3\
-    y ph\xFAt.\r\n *\r\n * <ul>\r\n *   <li>Topic: t\u1EA1o topic c\xF2n thi\u1EBF\
-    u; kh\xF4ng bao gi\u1EDD s\u1EEDa topic \u0111\xE3 c\xF3.</li>\r\n *   <li>User:\
-    \ t\u1EA1o credential SCRAM-SHA-512 cho principal ch\u01B0a c\xF3, m\u1EADt kh\u1EA9\
-    u t\u1EEB\r\n *       {@code SCRAM_PASSWORD_<PRINCIPAL>}; {@code SCRAM_RESET=true}\
-    \ \u0111\u1EB7t l\u1EA1i m\u1ECDi m\u1EADt kh\u1EA9u.</li>\r\n *   <li>ACL: th\xEA\
-    m ACL ALLOW c\xF2n thi\u1EBFu, xo\xE1 ACL ALLOW host {@code *} kh\xF4ng c\xF2\
-    n trong file (k\u1EC3 c\u1EA3 c\u1EE7a\r\n *       principal \u0111\xE3 b\u1ECF\
-    ). ACL DENY ho\u1EB7c theo host c\u1EE5 th\u1EC3 kh\xF4ng b\u1ECB \u0111\u1EE5\
-    ng.</li>\r\n * </ul>\r\n * Exit kh\xE1c 0 khi m\u1ED9t b\u01B0\u1EDBc th\u1EA5\
-    t b\u1EA1i, \u0111\u1EC3 client ph\u1EE5 thu\u1ED9c kh\xF4ng kh\u1EDFi \u0111\u1ED9\
-    ng tr\xEAn broker thi\u1EBFu topic/quy\u1EC1n.\r\n */\r\npublic class KafkaInit\
-    \ {\r\n\r\n    private static final long CALL_TIMEOUT_SECONDS = 60;\r\n\r\n  \
-    \  public static void main(String[] args) throws Exception {\r\n        String\
-    \ bootstrap = env(\"BOOTSTRAP_SERVER\", \"kafka:9092\");\r\n        Path topicsFile\
-    \ = Path.of(env(\"TOPICS_FILE\", \"/scripts/topics.txt\"));\r\n        Path aclsFile\
-    \ = Path.of(env(\"ACLS_FILE\", \"/scripts/acls.txt\"));\r\n        long deadline\
-    \ = System.currentTimeMillis() + Long.parseLong(env(\"TIMEOUT_SECONDS\", \"300\"\
-    )) * 1000;\r\n\r\n        Properties props = new Properties();\r\n        props.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,\
+    \nimport org.apache.kafka.common.config.ConfigResource;\r\nimport org.apache.kafka.common.config.SaslConfigs;\r\
+    \nimport org.apache.kafka.common.errors.TopicExistsException;\r\nimport org.apache.kafka.common.resource.PatternType;\r\
+    \nimport org.apache.kafka.common.resource.ResourcePattern;\r\nimport org.apache.kafka.common.resource.ResourceType;\r\
+    \n\r\nimport java.nio.file.Files;\r\nimport java.nio.file.Path;\r\nimport java.util.ArrayList;\r\
+    \nimport java.util.Arrays;\r\nimport java.util.Collection;\r\nimport java.util.Collections;\r\
+    \nimport java.util.Comparator;\r\nimport java.util.HashMap;\r\nimport java.util.LinkedHashMap;\r\
+    \nimport java.util.LinkedHashSet;\r\nimport java.util.List;\r\nimport java.util.Locale;\r\
+    \nimport java.util.Map;\r\nimport java.util.Properties;\r\nimport java.util.Set;\r\
+    \nimport java.util.TreeMap;\r\nimport java.util.TreeSet;\r\nimport java.util.concurrent.ExecutionException;\r\
+    \nimport java.util.concurrent.TimeUnit;\r\nimport java.util.stream.Collectors;\r\
+    \n\r\n/**\r\n * kafka-init (docker-compose), Job kafka-topics-init (deploy/k8s)\
+    \ v\xE0 drift-check CI/CD:\r\n * \u0111\u01B0a broker v\u1EC1 tr\u1EA1ng th\xE1\
+    i mong mu\u1ED1n c\u1EE7a {@code topics*.txt} v\xE0 {@code acls.txt}\r\n * (mesh\
+    \ ADR-002, ADR-003; Step 8 topic governance). Ch\u1EA1y b\u1EB1ng source launcher\
+    \ c\u1EE7a JDK trong\r\n * image cp-kafka ({@code infra/kafka/init.sh}), m\u1ED9\
+    t JVM cho m\u1ECDi thao t\xE1c.\r\n *\r\n * <ul>\r\n *   <li>{@code MODE=apply}\
+    \ (m\u1EB7c \u0111\u1ECBnh):\r\n *     <ul>\r\n *       <li>T\u1EA1o topic c\xF2\
+    n thi\u1EBFu v\u1EDBi {@code REPLICATION_FACTOR} (m\u1EB7c \u0111\u1ECBnh 1) v\xE0\
+    \ c\u1EA5u h\xECnh \u0111\u1ED9ng.</li>\r\n *       <li>\u0110\u1ED3ng b\u1ED9\
+    \ c\u1EA5u h\xECnh \u0111\u1ED9ng cho topic \u0111\xE3 c\xF3 b\u1EB1ng {@code\
+    \ incrementalAlterConfigs} (v\xED d\u1EE5\r\n *           {@code retention.ms},\
+    \ {@code min.insync.replicas}, {@code max.message.bytes}).</li>\r\n *       <li>B\u1EA3\
+    o v\u1EC7 s\u1ED1 partition: t\u1EEB ch\u1ED1i gi\u1EA3m partition; ch\u1EC9 m\u1EDF\
+    \ r\u1ED9ng partition khi \u0111\u1EB7t t\u01B0\u1EDDng minh\r\n *           {@code\
+    \ ALLOW_PARTITION_EXPANSION=true} \u0111\u1EC3 tr\xE1nh \u0111\u1ED5i hash key\
+    \ ng\u1EA7m.</li>\r\n *       <li>Ph\xE1t hi\u1EC7n sai l\u1EC7ch replication\
+    \ factor (y\xEAu c\u1EA7u reassignment ri\xEAng).</li>\r\n *       <li>\u0110\u1ED3\
+    ng b\u1ED9 user SCRAM-SHA-512 v\xE0 ACL ALLOW host {@code *} (tr\u1EEB khi {@code\
+    \ SKIP_ACLS=true}).</li>\r\n *     </ul>\r\n *   </li>\r\n *   <li>{@code MODE=drift-check}\
+    \ (ch\u1EC9 \u0111\u1ECDc, kh\xF4ng s\u1EEDa broker): ki\u1EC3m tra topic thi\u1EBF\
+    u, l\u1EC7ch s\u1ED1\r\n *       partition, l\u1EC7ch replication factor, partition\
+    \ under-replicated, l\u1EC7ch c\u1EA5u h\xECnh \u0111\u1ED9ng v\xE0\r\n *    \
+    \   l\u1EC7ch ACL. Exit 0 khi kh\xF4ng c\xF3 sai l\u1EC7ch, exit 2 khi ph\xE1\
+    t hi\u1EC7n drift.</li>\r\n * </ul>\r\n */\r\npublic class KafkaInit {\r\n\r\n\
+    \    private static final long CALL_TIMEOUT_SECONDS = 60;\r\n    private static\
+    \ final int EXIT_DRIFT = 2;\r\n\r\n    public static void main(String[] args)\
+    \ throws Exception {\r\n        String mode = env(\"MODE\", \"apply\").toLowerCase(Locale.ROOT);\r\
+    \n        if (!\"apply\".equals(mode) && !\"drift-check\".equals(mode)) {\r\n\
+    \            fail(\"MODE kh\xF4ng h\u1EE3p l\u1EC7: '\" + mode + \"' (ch\u1EC9\
+    \ h\u1ED7 tr\u1EE3 'apply' ho\u1EB7c 'drift-check')\");\r\n        }\r\n     \
+    \   boolean driftOnly = \"drift-check\".equals(mode);\r\n\r\n        String bootstrap\
+    \ = env(\"BOOTSTRAP_SERVER\", \"kafka:9092\");\r\n        Path topicsFile = Path.of(env(\"\
+    TOPICS_FILE\", \"/scripts/topics.txt\"));\r\n        Path aclsFile = Path.of(env(\"\
+    ACLS_FILE\", \"/scripts/acls.txt\"));\r\n        long deadline = System.currentTimeMillis()\
+    \ + Long.parseLong(env(\"TIMEOUT_SECONDS\", \"300\")) * 1000;\r\n        short\
+    \ replicationFactor = Short.parseShort(env(\"REPLICATION_FACTOR\", \"1\"));\r\n\
+    \        if (replicationFactor < 1) {\r\n            fail(\"REPLICATION_FACTOR\
+    \ ph\u1EA3i >= 1, nh\u1EADn \u0111\u01B0\u1EE3c \" + replicationFactor);\r\n \
+    \       }\r\n        boolean allowPartitionExpansion = \"true\".equalsIgnoreCase(env(\"\
+    ALLOW_PARTITION_EXPANSION\", \"false\"));\r\n        boolean skipAcls = \"true\"\
+    .equalsIgnoreCase(env(\"SKIP_ACLS\", \"false\"));\r\n\r\n        Map<String, String>\
+    \ defaultTopicConfigs = new LinkedHashMap<>();\r\n        String defaultMinIsr\
+    \ = System.getenv(\"DEFAULT_MIN_INSYNC_REPLICAS\");\r\n        if (defaultMinIsr\
+    \ != null && !defaultMinIsr.isBlank()) {\r\n            defaultTopicConfigs.put(\"\
+    min.insync.replicas\", defaultMinIsr.trim());\r\n        }\r\n        String defaultUnclean\
+    \ = System.getenv(\"DEFAULT_UNCLEAN_LEADER_ELECTION\");\r\n        if (defaultUnclean\
+    \ != null && !defaultUnclean.isBlank()) {\r\n            defaultTopicConfigs.put(\"\
+    unclean.leader.election.enable\", defaultUnclean.trim());\r\n        }\r\n\r\n\
+    \        Properties props = new Properties();\r\n        props.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,\
     \ bootstrap);\r\n        props.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG,\
     \ \"15000\");\r\n        props.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG,\
     \ \"30000\");\r\n        String adminUser = System.getenv(\"SCRAM_ADMIN_USERNAME\"\
     );\r\n        if (adminUser != null && !adminUser.isBlank()) {\r\n           \
-    \ props.put(AdminClientConfig.SECURITY_PROTOCOL_CONFIG, \"SASL_PLAINTEXT\");\r\
-    \n            props.put(SaslConfigs.SASL_MECHANISM, \"SCRAM-SHA-512\");\r\n  \
-    \          props.put(SaslConfigs.SASL_JAAS_CONFIG, jaas(adminUser, required(\"\
-    SCRAM_ADMIN_PASSWORD\")));\r\n        }\r\n\r\n        try (Admin admin = Admin.create(props))\
-    \ {\r\n            Set<String> existingTopics = waitForBroker(admin, bootstrap,\
-    \ deadline);\r\n            syncTopics(admin, topicsFile, existingTopics);\r\n\
-    \            if (Files.exists(aclsFile)) {\r\n                List<AclBinding>\
-    \ desired = desiredAcls(aclsFile);\r\n                syncUsers(admin, desired);\r\
-    \n                syncAcls(admin, desired);\r\n            }\r\n        }\r\n\
+    \ props.put(AdminClientConfig.SECURITY_PROTOCOL_CONFIG, env(\"SECURITY_PROTOCOL\"\
+    , \"SASL_PLAINTEXT\"));\r\n            props.put(SaslConfigs.SASL_MECHANISM, \"\
+    SCRAM-SHA-512\");\r\n            props.put(SaslConfigs.SASL_JAAS_CONFIG, jaas(adminUser,\
+    \ required(\"SCRAM_ADMIN_PASSWORD\")));\r\n        }\r\n\r\n        try (Admin\
+    \ admin = Admin.create(props)) {\r\n            Set<String> existingTopics = waitForBroker(admin,\
+    \ bootstrap, deadline);\r\n            int brokerCount = admin.describeCluster().nodes().get(CALL_TIMEOUT_SECONDS,\
+    \ TimeUnit.SECONDS).size();\r\n            if (replicationFactor > brokerCount)\
+    \ {\r\n                fail(\"REPLICATION_FACTOR=\" + replicationFactor + \" v\u01B0\
+    \u1EE3t qu\xE1 s\u1ED1 broker \u0111ang ch\u1EA1y (\" + brokerCount + \")\");\r\
+    \n            }\r\n            log(\"ch\u1EBF \u0111\u1ED9=\" + mode + \", broker=\"\
+    \ + brokerCount + \", RF=\" + replicationFactor\r\n                    + \", allowPartitionExpansion=\"\
+    \ + allowPartitionExpansion);\r\n\r\n            List<String> drifts = new ArrayList<>();\r\
+    \n            Map<String, TopicSpec> desiredTopics = loadTopicSpecs(topicsFile,\
+    \ replicationFactor, defaultTopicConfigs);\r\n            reconcileTopics(admin,\
+    \ desiredTopics, existingTopics, driftOnly, allowPartitionExpansion, drifts);\r\
+    \n\r\n            if (!skipAcls && Files.exists(aclsFile)) {\r\n             \
+    \   List<AclBinding> desiredAcls = desiredAcls(aclsFile);\r\n                if\
+    \ (!driftOnly) {\r\n                    syncUsers(admin, desiredAcls);\r\n   \
+    \             }\r\n                reconcileAcls(admin, desiredAcls, driftOnly,\
+    \ drifts);\r\n            }\r\n\r\n            if (!drifts.isEmpty()) {\r\n  \
+    \              log(\"PH\xC1T HI\u1EC6N \" + drifts.size() + \" SAI L\u1EC6CH /\
+    \ CH\u1EB6N AN TO\xC0N:\");\r\n                for (String d : drifts) {\r\n \
+    \                   System.err.println(\"[kafka-init] DRIFT: \" + d);\r\n    \
+    \            }\r\n                System.exit(EXIT_DRIFT);\r\n            }\r\n\
+    \            if (driftOnly) {\r\n                log(\"drift-check PASS: 0 sai\
+    \ l\u1EC7ch tr\xEAn \" + desiredTopics.size() + \" topic\");\r\n            }\r\
+    \n        }\r\n    }\r\n\r\n    private static final class TopicSpec {\r\n   \
+    \     final String name;\r\n        final int partitions;\r\n        final short\
+    \ replicationFactor;\r\n        final Map<String, String> configs;\r\n\r\n   \
+    \     TopicSpec(String name, int partitions, short replicationFactor, Map<String,\
+    \ String> configs) {\r\n            this.name = name;\r\n            this.partitions\
+    \ = partitions;\r\n            this.replicationFactor = replicationFactor;\r\n\
+    \            this.configs = configs;\r\n        }\r\n    }\r\n\r\n    /** D\xF2\
+    ng: t\xEAn  s\u1ED1-partition  [c\u1EA5u h\xECnh a=b,c=d]. */\r\n    private static\
+    \ Map<String, TopicSpec> loadTopicSpecs(\r\n            Path file, short defaultRf,\
+    \ Map<String, String> defaultConfigs) throws Exception {\r\n        Map<String,\
+    \ TopicSpec> specs = new LinkedHashMap<>();\r\n        for (String[] cols : rows(file))\
+    \ {\r\n            String name = cols[0];\r\n            int partitions = cols.length\
+    \ > 1 ? Integer.parseInt(cols[1]) : 1;\r\n            if (partitions < 1) {\r\n\
+    \                fail(\"topic \" + name + \" c\xF3 s\u1ED1 partition kh\xF4ng\
+    \ h\u1EE3p l\u1EC7: \" + partitions);\r\n            }\r\n            Map<String,\
+    \ String> configs = new LinkedHashMap<>(defaultConfigs);\r\n            if (cols.length\
+    \ > 2) {\r\n                for (String pair : cols[2].split(\",\")) {\r\n   \
+    \                 String trimmed = pair.trim();\r\n                    if (trimmed.isEmpty())\
+    \ {\r\n                        continue;\r\n                    }\r\n        \
+    \            String[] kv = trimmed.split(\"=\", 2);\r\n                    if\
+    \ (kv.length != 2 || kv[0].trim().isEmpty()) {\r\n                        fail(\"\
+    c\u1EA5u h\xECnh topic kh\xF4ng h\u1EE3p l\u1EC7 cho \" + name + \": '\" + pair\
+    \ + \"'\");\r\n                    }\r\n                    configs.put(kv[0].trim(),\
+    \ kv[1].trim());\r\n                }\r\n            }\r\n            if (specs.containsKey(name))\
+    \ {\r\n                fail(\"topic b\u1ECB khai b\xE1o tr\xF9ng trong \" + file\
+    \ + \": \" + name);\r\n            }\r\n            specs.put(name, new TopicSpec(name,\
+    \ partitions, defaultRf, configs));\r\n        }\r\n        return specs;\r\n\
     \    }\r\n\r\n    private static Set<String> waitForBroker(Admin admin, String\
     \ bootstrap, long deadline) throws InterruptedException {\r\n        while (true)\
     \ {\r\n            try {\r\n                return admin.listTopics().names().get(CALL_TIMEOUT_SECONDS,\
@@ -208,35 +281,111 @@ data:
     \          fail(\"broker \" + bootstrap + \" kh\xF4ng s\u1EB5n s\xE0ng: \" + cause);\r\
     \n                }\r\n                log(\"ch\u1EDD broker \" + bootstrap +\
     \ \": \" + cause.getClass().getSimpleName());\r\n                Thread.sleep(3000);\r\
-    \n            }\r\n        }\r\n    }\r\n\r\n    /** D\xF2ng: t\xEAn  s\u1ED1\
-    -partition  [c\u1EA5u h\xECnh a=b,c=d]. */\r\n    private static void syncTopics(Admin\
-    \ admin, Path file, Set<String> existing) throws Exception {\r\n        List<NewTopic>\
-    \ missing = new ArrayList<>();\r\n        int kept = 0;\r\n        for (String[]\
-    \ cols : rows(file)) {\r\n            if (existing.contains(cols[0])) {\r\n  \
-    \              kept++;\r\n                continue;\r\n            }\r\n     \
-    \       NewTopic topic = new NewTopic(cols[0], cols.length > 1 ? Integer.parseInt(cols[1])\
-    \ : 1, (short) 1);\r\n            if (cols.length > 2) {\r\n                Map<String,\
-    \ String> configs = new HashMap<>();\r\n                for (String pair : cols[2].split(\"\
-    ,\")) {\r\n                    String[] kv = pair.split(\"=\", 2);\r\n       \
-    \             configs.put(kv[0], kv[1]);\r\n                }\r\n            \
-    \    topic.configs(configs);\r\n            }\r\n            missing.add(topic);\r\
-    \n        }\r\n        if (!missing.isEmpty()) {\r\n            for (Map.Entry<String,\
+    \n            }\r\n        }\r\n    }\r\n\r\n    private static void reconcileTopics(\r\
+    \n            Admin admin,\r\n            Map<String, TopicSpec> desired,\r\n\
+    \            Set<String> existingNames,\r\n            boolean driftOnly,\r\n\
+    \            boolean allowPartitionExpansion,\r\n            List<String> drifts)\
+    \ throws Exception {\r\n\r\n        List<NewTopic> missing = new ArrayList<>();\r\
+    \n        List<String> presentNames = new ArrayList<>();\r\n        for (TopicSpec\
+    \ spec : desired.values()) {\r\n            if (!existingNames.contains(spec.name))\
+    \ {\r\n                if (driftOnly) {\r\n                    drifts.add(\"topic\
+    \ thi\u1EBFu: \" + spec.name + \" (mong mu\u1ED1n partitions=\" + spec.partitions\r\
+    \n                            + \", RF=\" + spec.replicationFactor + \")\");\r\
+    \n                } else {\r\n                    NewTopic nt = new NewTopic(spec.name,\
+    \ spec.partitions, spec.replicationFactor);\r\n                    if (!spec.configs.isEmpty())\
+    \ {\r\n                        nt.configs(spec.configs);\r\n                 \
+    \   }\r\n                    missing.add(nt);\r\n                }\r\n       \
+    \     } else {\r\n                presentNames.add(spec.name);\r\n           \
+    \ }\r\n        }\r\n\r\n        if (!missing.isEmpty()) {\r\n            for (Map.Entry<String,\
     \ org.apache.kafka.common.KafkaFuture<Void>> result\r\n                    : admin.createTopics(missing).values().entrySet())\
     \ {\r\n                try {\r\n                    result.getValue().get(CALL_TIMEOUT_SECONDS,\
     \ TimeUnit.SECONDS);\r\n                    log(\"\u0111\xE3 t\u1EA1o topic \"\
     \ + result.getKey());\r\n                } catch (ExecutionException e) {\r\n\
     \                    if (!(e.getCause() instanceof TopicExistsException)) {\r\n\
     \                        throw e;\r\n                    }\r\n               \
-    \ }\r\n            }\r\n        }\r\n        log(\"topic: t\u1EA1o \" + missing.size()\
-    \ + \", \u0111\xE3 c\xF3 \" + kept);\r\n    }\r\n\r\n    /** D\xF2ng: principal\
-    \  t\xE0i-nguy\xEAn  thao-t\xE1c[,thao-t\xE1c]  t\xEAn... */\r\n    private static\
-    \ List<AclBinding> desiredAcls(Path file) throws Exception {\r\n        Set<AclBinding>\
-    \ bindings = new LinkedHashSet<>();\r\n        for (String[] cols : rows(file))\
-    \ {\r\n            if (cols.length < 3) {\r\n                fail(\"d\xF2ng ACL\
-    \ thi\u1EBFu c\u1ED9t: \" + String.join(\" \", cols));\r\n            }\r\n  \
-    \          String principal = \"User:\" + cols[0];\r\n            ResourceType\
-    \ type;\r\n            PatternType pattern = PatternType.LITERAL;\r\n        \
-    \    switch (cols[1]) {\r\n                case \"topic\": type = ResourceType.TOPIC;\
+    \     presentNames.add(result.getKey());\r\n                }\r\n            }\r\
+    \n        }\r\n\r\n        int expanded = 0;\r\n        int configsUpdated = 0;\r\
+    \n        if (!presentNames.isEmpty()) {\r\n            Map<String, TopicDescription>\
+    \ descriptions = admin.describeTopics(presentNames)\r\n                    .allTopicNames().get(CALL_TIMEOUT_SECONDS,\
+    \ TimeUnit.SECONDS);\r\n            List<ConfigResource> resources = presentNames.stream()\r\
+    \n                    .map(n -> new ConfigResource(ConfigResource.Type.TOPIC,\
+    \ n))\r\n                    .collect(Collectors.toList());\r\n            Map<ConfigResource,\
+    \ Config> liveConfigs = admin.describeConfigs(resources)\r\n                 \
+    \   .all().get(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);\r\n\r\n            Map<String,\
+    \ NewPartitions> expansions = new LinkedHashMap<>();\r\n            Map<ConfigResource,\
+    \ Collection<AlterConfigOp>> configAlters = new LinkedHashMap<>();\r\n\r\n   \
+    \         for (String name : presentNames) {\r\n                TopicSpec spec\
+    \ = desired.get(name);\r\n                TopicDescription desc = descriptions.get(name);\r\
+    \n                int actualPartitions = desc.partitions().size();\r\n\r\n   \
+    \             // 1. Ki\u1EC3m tra s\u1ED1 partition\r\n                if (actualPartitions\
+    \ > spec.partitions) {\r\n                    drifts.add(\"topic \" + name + \"\
+    \ c\xF3 actual partitions=\" + actualPartitions\r\n                          \
+    \  + \" > desired=\" + spec.partitions + \" (Kafka kh\xF4ng h\u1ED7 tr\u1EE3 gi\u1EA3\
+    m partition)\");\r\n                } else if (actualPartitions < spec.partitions)\
+    \ {\r\n                    if (driftOnly) {\r\n                        drifts.add(\"\
+    topic \" + name + \" l\u1EC7ch partition: actual=\" + actualPartitions\r\n   \
+    \                             + \", desired=\" + spec.partitions);\r\n       \
+    \             } else if (!allowPartitionExpansion) {\r\n                     \
+    \   drifts.add(\"topic \" + name + \" c\u1EA7n m\u1EDF r\u1ED9ng partition \"\
+    \ + actualPartitions\r\n                                + \" -> \" + spec.partitions\r\
+    \n                                + \" nh\u01B0ng ALLOW_PARTITION_EXPANSION=false\
+    \ (c\u1EA7n x\xE1c nh\u1EADn partition key & k\u1EBF ho\u1EA1ch migration)\");\r\
+    \n                    } else {\r\n                        expansions.put(name,\
+    \ NewPartitions.increaseTo(spec.partitions));\r\n                    }\r\n   \
+    \             }\r\n\r\n                // 2. Ki\u1EC3m tra replication factor\
+    \ v\xE0 ISR health\r\n                int minIsrExpected = spec.configs.containsKey(\"\
+    min.insync.replicas\")\r\n                        ? Integer.parseInt(spec.configs.get(\"\
+    min.insync.replicas\"))\r\n                        : 1;\r\n                Set<Integer>\
+    \ observedRfs = new TreeSet<>();\r\n                int underReplicated = 0;\r\
+    \n                for (TopicPartitionInfo p : desc.partitions()) {\r\n       \
+    \             observedRfs.add(p.replicas().size());\r\n                    if\
+    \ (p.isr().size() < Math.min(spec.replicationFactor, p.replicas().size())\r\n\
+    \                            || p.isr().size() < minIsrExpected) {\r\n       \
+    \                 underReplicated++;\r\n                    }\r\n            \
+    \    }\r\n                if (observedRfs.size() != 1 || !observedRfs.contains((int)\
+    \ spec.replicationFactor)) {\r\n                    drifts.add(\"topic \" + name\
+    \ + \" l\u1EC7ch replication factor: actual=\" + observedRfs\r\n             \
+    \               + \", desired=\" + spec.replicationFactor + \" (c\u1EA7n partition\
+    \ reassignment)\");\r\n                }\r\n                if (driftOnly && underReplicated\
+    \ > 0) {\r\n                    drifts.add(\"topic \" + name + \" c\xF3 \" + underReplicated\
+    \ + \" partition under-replicated (ISR < RF/min.ISR)\");\r\n                }\r\
+    \n\r\n                // 3. Ki\u1EC3m tra v\xE0 \u0111\u1ED3ng b\u1ED9 c\u1EA5\
+    u h\xECnh \u0111\u1ED9ng\r\n                ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC,\
+    \ name);\r\n                Config liveConfig = liveConfigs.get(resource);\r\n\
+    \                List<AlterConfigOp> ops = new ArrayList<>();\r\n            \
+    \    for (Map.Entry<String, String> entry : spec.configs.entrySet()) {\r\n   \
+    \                 String key = entry.getKey();\r\n                    String want\
+    \ = entry.getValue();\r\n                    ConfigEntry current = liveConfig.get(key);\r\
+    \n                    String actual = current == null ? null : current.value();\r\
+    \n                    if (!want.equals(actual)) {\r\n                        if\
+    \ (driftOnly) {\r\n                            drifts.add(\"topic \" + name +\
+    \ \" l\u1EC7ch config \" + key\r\n                                    + \": actual=\"\
+    \ + actual + \", desired=\" + want);\r\n                        } else {\r\n \
+    \                           ops.add(new AlterConfigOp(new ConfigEntry(key, want),\
+    \ AlterConfigOp.OpType.SET));\r\n                            log(\"c\u1EADp nh\u1EAD\
+    t config \" + name + \": \" + key + \" \" + actual + \" -> \" + want);\r\n   \
+    \                     }\r\n                    }\r\n                }\r\n    \
+    \            if (!ops.isEmpty()) {\r\n                    configAlters.put(resource,\
+    \ ops);\r\n                }\r\n            }\r\n\r\n            if (!expansions.isEmpty())\
+    \ {\r\n                admin.createPartitions(expansions).all().get(CALL_TIMEOUT_SECONDS,\
+    \ TimeUnit.SECONDS);\r\n                expanded = expansions.size();\r\n    \
+    \            for (Map.Entry<String, NewPartitions> e : expansions.entrySet())\
+    \ {\r\n                    log(\"\u0111\xE3 m\u1EDF r\u1ED9ng partition topic\
+    \ \" + e.getKey() + \" -> \" + e.getValue().totalCount());\r\n               \
+    \ }\r\n            }\r\n\r\n            if (!configAlters.isEmpty()) {\r\n   \
+    \             admin.incrementalAlterConfigs(configAlters).all().get(CALL_TIMEOUT_SECONDS,\
+    \ TimeUnit.SECONDS);\r\n                configsUpdated = configAlters.size();\r\
+    \n            }\r\n        }\r\n\r\n        log(\"topic: t\u1EA1o=\" + missing.size()\
+    \ + \", \u0111\xE3 c\xF3=\" + presentNames.size()\r\n                + \", m\u1EDF\
+    \ r\u1ED9ng partition=\" + expanded + \", c\u1EADp nh\u1EADt config=\" + configsUpdated);\r\
+    \n    }\r\n\r\n    /** D\xF2ng: principal  t\xE0i-nguy\xEAn  thao-t\xE1c[,thao-t\xE1\
+    c]  t\xEAn... */\r\n    private static List<AclBinding> desiredAcls(Path file)\
+    \ throws Exception {\r\n        Set<AclBinding> bindings = new LinkedHashSet<>();\r\
+    \n        for (String[] cols : rows(file)) {\r\n            if (cols.length <\
+    \ 3) {\r\n                fail(\"d\xF2ng ACL thi\u1EBFu c\u1ED9t: \" + String.join(\"\
+    \ \", cols));\r\n            }\r\n            String principal = \"User:\" + cols[0];\r\
+    \n            ResourceType type;\r\n            PatternType pattern = PatternType.LITERAL;\r\
+    \n            switch (cols[1]) {\r\n                case \"topic\": type = ResourceType.TOPIC;\
     \ break;\r\n                case \"topic-prefixed\": type = ResourceType.TOPIC;\
     \ pattern = PatternType.PREFIXED; break;\r\n                case \"group\": type\
     \ = ResourceType.GROUP; break;\r\n                case \"group-prefixed\": type\
@@ -244,20 +393,21 @@ data:
     \     case \"cluster\": type = ResourceType.CLUSTER; break;\r\n              \
     \  default: fail(\"t\xE0i nguy\xEAn l\u1EA1 '\" + cols[1] + \"' c\u1EE7a \" +\
     \ cols[0]); return null;\r\n            }\r\n            List<String> names =\
-    \ type == ResourceType.CLUSTER\r\n                    ? List.of(\"kafka-cluster\"\
-    ) : Arrays.asList(cols).subList(3, cols.length);\r\n            if (names.isEmpty())\
-    \ {\r\n                fail(\"d\xF2ng ACL kh\xF4ng c\xF3 t\xEAn t\xE0i nguy\xEA\
-    n: \" + String.join(\" \", cols));\r\n            }\r\n            for (String\
-    \ op : cols[2].split(\",\")) {\r\n                AclOperation operation = operation(op);\r\
-    \n                for (String name : names) {\r\n                    bindings.add(new\
-    \ AclBinding(new ResourcePattern(type, name, pattern),\r\n                   \
-    \         new AccessControlEntry(principal, \"*\", operation, AclPermissionType.ALLOW)));\r\
-    \n                }\r\n            }\r\n        }\r\n        return new ArrayList<>(bindings);\r\
-    \n    }\r\n\r\n    private static void syncUsers(Admin admin, List<AclBinding>\
-    \ desired) throws Exception {\r\n        boolean reset = \"true\".equalsIgnoreCase(env(\"\
-    SCRAM_RESET\", \"false\"));\r\n        int iterations = Integer.parseInt(env(\"\
-    SCRAM_ITERATIONS\", \"8192\"));\r\n        Map<String, UserScramCredentialsDescription>\
-    \ users =\r\n                admin.describeUserScramCredentials().all().get(CALL_TIMEOUT_SECONDS,\
+    \ type == ResourceType.CLUSTER\r\n                    ? Collections.singletonList(\"\
+    kafka-cluster\") : Arrays.asList(cols).subList(3, cols.length);\r\n          \
+    \  if (names.isEmpty()) {\r\n                fail(\"d\xF2ng ACL kh\xF4ng c\xF3\
+    \ t\xEAn t\xE0i nguy\xEAn: \" + String.join(\" \", cols));\r\n            }\r\n\
+    \            for (String op : cols[2].split(\",\")) {\r\n                AclOperation\
+    \ operation = operation(op);\r\n                for (String name : names) {\r\n\
+    \                    bindings.add(new AclBinding(new ResourcePattern(type, name,\
+    \ pattern),\r\n                            new AccessControlEntry(principal, \"\
+    *\", operation, AclPermissionType.ALLOW)));\r\n                }\r\n         \
+    \   }\r\n        }\r\n        return new ArrayList<>(bindings);\r\n    }\r\n\r\
+    \n    private static void syncUsers(Admin admin, List<AclBinding> desired) throws\
+    \ Exception {\r\n        boolean reset = \"true\".equalsIgnoreCase(env(\"SCRAM_RESET\"\
+    , \"false\"));\r\n        int iterations = Integer.parseInt(env(\"SCRAM_ITERATIONS\"\
+    , \"8192\"));\r\n        Map<String, UserScramCredentialsDescription> users =\r\
+    \n                admin.describeUserScramCredentials().all().get(CALL_TIMEOUT_SECONDS,\
     \ TimeUnit.SECONDS);\r\n        Set<String> principals = desired.stream()\r\n\
     \                .map(b -> b.entry().principal().substring(\"User:\".length()))\r\
     \n                .collect(Collectors.toCollection(TreeSet::new));\r\n       \
@@ -277,8 +427,9 @@ data:
     \ {\r\n            admin.alterUserScramCredentials(upserts).all().get(CALL_TIMEOUT_SECONDS,\
     \ TimeUnit.SECONDS);\r\n        }\r\n        log(\"user: \" + principals.size()\
     \ + \" principal, \u0111\u1EB7t \" + upserts.size() + \" credential\");\r\n  \
-    \  }\r\n\r\n    private static void syncAcls(Admin admin, List<AclBinding> desired)\
-    \ throws Exception {\r\n        Set<AclBinding> existing = admin.describeAcls(AclBindingFilter.ANY).values()\r\
+    \  }\r\n\r\n    private static void reconcileAcls(Admin admin, List<AclBinding>\
+    \ desired, boolean driftOnly, List<String> drifts)\r\n            throws Exception\
+    \ {\r\n        Set<AclBinding> existing = admin.describeAcls(AclBindingFilter.ANY).values()\r\
     \n                .get(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).stream()\r\n  \
     \              .filter(b -> b.entry().permissionType() == AclPermissionType.ALLOW\
     \ && \"*\".equals(b.entry().host()))\r\n                .collect(Collectors.toSet());\r\
@@ -286,7 +437,13 @@ data:
     \ missing = desired.stream().filter(b -> !existing.contains(b)).collect(Collectors.toList());\r\
     \n        List<AclBinding> stale = existing.stream().filter(b -> !wanted.contains(b))\r\
     \n                .sorted(Comparator.comparing(AclBinding::toString)).collect(Collectors.toList());\r\
-    \n        if (!missing.isEmpty()) {\r\n            admin.createAcls(missing).all().get(CALL_TIMEOUT_SECONDS,\
+    \n        if (driftOnly) {\r\n            for (AclBinding b : missing) {\r\n \
+    \               drifts.add(\"ACL thi\u1EBFu: \" + describe(b));\r\n          \
+    \  }\r\n            for (AclBinding b : stale) {\r\n                drifts.add(\"\
+    ACL d\u01B0 th\u1EEBa: \" + describe(b));\r\n            }\r\n            log(\"\
+    acl (drift-check): mong mu\u1ED1n=\" + desired.size() + \", thi\u1EBFu=\" + missing.size()\
+    \ + \", d\u01B0=\" + stale.size());\r\n            return;\r\n        }\r\n  \
+    \      if (!missing.isEmpty()) {\r\n            admin.createAcls(missing).all().get(CALL_TIMEOUT_SECONDS,\
     \ TimeUnit.SECONDS);\r\n            missing.forEach(b -> log(\"th\xEAm \" + describe(b)));\r\
     \n        }\r\n        if (!stale.isEmpty()) {\r\n            admin.deleteAcls(stale.stream().map(AclBinding::toFilter).collect(Collectors.toList()))\r\
     \n                    .all().get(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);\r\n\
@@ -379,14 +536,16 @@ data:
     \ order-inventory-return-consumer order-outbox-receipt-observer\r\n\r\n# Inbox\
     \ webhook Stripe \u0111\xE3 verify: Payment v\u1EEBa ghi v\u1EEBa \u0111\u1ECD\
     c. t.payment.events.v2 l\xE0 c\u1EE7a debezium-payment.\r\npayment-service   \
-    \    topic   Read,Write   t.payment.webhooks.raw\r\npayment-service       group\
-    \   Read    payment-webhook-processor\r\n\r\n# Describe: KafkaCatalogOffsetProvider\
-    \ \u0111\u1ECDc end offset c\u1EE7a topic catalog cho phi\xEAn export.\r\nproduct-service\
-    \       topic   Read    t.promotion.markdown.events\r\nproduct-service       group\
-    \   Read    product-markdown-consumer\r\nproduct-service       topic   Write \
-    \  t.promotion.markdown.events.dlq\r\nproduct-service       topic   Describe \
-    \  t.product.events t.category.events\r\n\r\npromotion-service     topic   Read\
-    \    t.product.events\r\npromotion-service     group   Read    promotion-product-tombstone-consumer\r\
+    \    topic   Read,Write   t.payment.webhooks.raw\r\npayment-service       topic\
+    \   Read    t.payment.events.v2\r\npayment-service       group   Read    payment-webhook-processor\r\
+    \npayment-service       group   Read    payment-outbox-receipts\r\n\r\n# Describe:\
+    \ KafkaCatalogOffsetProvider \u0111\u1ECDc end offset c\u1EE7a topic catalog cho\
+    \ phi\xEAn export.\r\nproduct-service       topic   Read    t.promotion.markdown.events\r\
+    \nproduct-service       group   Read    product-markdown-consumer\r\nproduct-service\
+    \       topic   Write   t.promotion.markdown.events.dlq\r\nproduct-service   \
+    \    topic   Describe   t.product.events t.category.events\r\n\r\npromotion-service\
+    \     topic   Read    t.product.events t.promotion.markdown.events\r\npromotion-service\
+    \     group   Read    promotion-product-tombstone-consumer promotion-outbox-receipts\r\
     \npromotion-service     topic   Write   t.product.events.promotion.dlq\r\n\r\n\
     review-service        topic   Read    t.order.events t.review.events t.auth.events\r\
     \nreview-service        group   Read    review-order-sync review-privacy-sync\
@@ -395,14 +554,17 @@ data:
     \ t\u1EA1m c\u1EE7a ReindexCatchUp.\r\nsearch-service        topic   Read    t.product.events\
     \ t.category.events t.catalog.control.events t.inventory.stock.events.v1 t.review.events\r\
     \nsearch-service        group   Read    search-indexer\r\nsearch-service     \
-    \   group-prefixed   Read   search-reindex-\r\n\r\n# \u2500\u2500 Kafka Connect\
-    \ + Debezium \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \   group-prefixed   Read   search-reindex-\r\n\r\n# Event-driven PDP Read Model\
+    \ (L1 invalidation + L2 projection): per-pod unique group suffix.\r\nproduct-detail-bff\
+    \    topic   Read    t.product.events t.inventory.stock.events.v1 t.review.events\r\
+    \nproduct-detail-bff    group-prefixed   Read   pdp-bff-projection\r\n\r\n# \u2500\
+    \u2500 Kafka Connect + Debezium \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
-    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\r\n# Worker: group c\u1EE7a cluster\
-    \ Connect v\xE0 ba topic n\u1ED9i b\u1ED9 (Connect t\u1EF1 t\u1EA1o khi ch\u01B0\
-    a c\xF3).\r\nkafka-connect         group   Read    product-service-connect-cluster\r\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\r\n# Worker: group\
+    \ c\u1EE7a cluster Connect v\xE0 ba topic n\u1ED9i b\u1ED9 (Connect t\u1EF1 t\u1EA1\
+    o khi ch\u01B0a c\xF3).\r\nkafka-connect         group   Read    product-service-connect-cluster\r\
     \nkafka-connect         topic   Read,Write,Create,DescribeConfigs   product-service-connect-configs\
     \ product-service-connect-offsets product-service-connect-status\r\n\r\n# M\u1ED7\
     i connector produce b\u1EB1ng principal ri\xEAng (producer.override.sasl.jaas.config),\
@@ -438,51 +600,192 @@ data:
     log4j.appender.stderr.layout.ConversionPattern=[%d] %p %m (%c)%n\nEOF\n\nexec\
     \ java -Xmx256m -Dlog4j.configuration=file:/tmp/kafka-init-log4j.properties \\\
     \n  -cp '/usr/share/java/kafka/*' \"$DIR/KafkaInit.java\"\n"
-  topics.txt: "# M\u1ECDi topic c\u1EE7a broker local. Broker t\u1EAFt auto.create.topics.enable\
-    \ (mesh ADR-002), n\xEAn m\u1ED9t topic\r\n# ch\u1EC9 t\u1ED3n t\u1EA1i khi c\xF3\
-    \ \u1EDF \u0111\xE2y: kafka-init (docker-compose) v\xE0 Job kafka-topics-init\
-    \ (deploy/k8s/infra)\r\n# t\u1EA1o ch\xFAng b\u1EB1ng kafka-topics --create --if-not-exists,\
-    \ kh\xF4ng bao gi\u1EDD s\u1EEDa topic \u0111\xE3 c\xF3.\r\n#\r\n# C\u1ED9t: t\xEA\
-    n  s\u1ED1-partition  [c\u1EA5u h\xECnh topic, c\xE1ch nhau b\u1EB1ng d\u1EA5\
-    u ph\u1EA9y]\r\n# Local ch\u1EA1y m\u1ED9t broker v\xE0 m\u1ED9t partition, gi\u1ED1\
-    ng c\xE1c topic auto-create tr\u01B0\u1EDBc \u0111\xE2y. M\xF4i tr\u01B0\u1EDD\
-    ng th\u1EADt\r\n# d\xF9ng s\u1ED1 partition v\xE0 replication factor trong t\xE0\
-    i li\u1EC7u t\u1EEBng service.\r\n# Kh\xF4ng li\u1EC7t k\xEA topic n\u1ED9i b\u1ED9\
-    : __consumer_offsets do broker t\u1EA1o, product-service-connect-* do Kafka\r\n\
-    # Connect t\u1EA1o b\u1EB1ng Admin API.\r\n\r\n# Auth (Go, sarama): danh t\xED\
-    nh v\xE0 th\xF4ng b\xE1o b\u1EA3o m\u1EADt.\r\nt.auth.events                 \
-    \        1\r\nt.auth.events.dlq                     1\r\nt.auth.notification.events\
-    \            1\r\nt.auth.notification.events.dlq        1\r\n\r\n# User\r\nt.user.events\
-    \                         1\r\nt.user.events.dlq                     1\r\n\r\n\
-    # Cart\r\nt.cart.events                         1\r\nt.cart.events.dlq       \
-    \              1\r\n\r\n# Product (Debezium outbox) v\xE0 Search\r\nt.product.events\
-    \                      1\r\nt.product.events.promotion.dlq        1\r\nt.category.events\
-    \                     1\r\nt.catalog.control.events              1\r\n\r\n# Promotion\
-    \ (Debezium outbox) \u2192 Product\r\nt.promotion.markdown.events           1\r\
-    \nt.promotion.markdown.events.dlq       1\r\n\r\n# Inventory (Debezium outbox)\r\
-    \nt.inventory.order.events.v1           1\r\nt.inventory.stock.events.v1     \
-    \      1\r\n\r\n# Delivery \u2192 Order (ADR-021: ch\u01B0a c\xF3 Delivery service;\
-    \ Order v\u1EABn consume)\r\nt.delivery.order.events.v1            1\r\n\r\n#\
-    \ Order (Debezium outbox)\r\nt.order.events                        1\r\nt.order.events.dlq\
-    \                    1\r\n\r\n# Payment (Debezium outbox, webhook inbox)\r\nt.payment.events.v2\
-    \                   1\r\nt.payment.webhooks.raw                1\r\n\r\n# Review\
-    \ (outbox) v\xE0 DLQ <topic>.dlq c\u1EE7a c\xE1c consumer Review/Notification\r\
-    \nt.review.events                       1\r\nt.review.events.dlq             \
-    \      1\r\n\r\n# Notification\r\nt.notification.critical.v1            1\r\n\
-    t.notification.critical.v1.dlq        1\r\nt.notification.transactional.v1   \
-    \    1\r\nt.notification.transactional.v1.dlq   1\r\nt.notification.bulk.v1  \
-    \              1\r\nt.notification.bulk.v1.dlq            1\r\nt.notification.outcomes.v1\
-    \            1\r\nt.notification.outcomes.v1.dlq        1\r\n\r\n# Heartbeat c\u1EE7\
-    a c\xE1c Debezium connector (heartbeat.interval.ms, t\xEAn __debezium-heartbeat.<topic.prefix>)\r\
-    \n__debezium-heartbeat.product-db       1\r\n__debezium-heartbeat.promotion-db\
-    \     1\r\n__debezium-heartbeat.inventory-db     1\r\n__debezium-heartbeat.order-db\
-    \         1\r\n__debezium-heartbeat.payment-db       1\r\n__debezium-heartbeat.review\
-    \           1\r\n"
+  topics.production.txt: "# C\u1EA5u h\xECnh topic chu\u1EA9n cho c\u1EE5m Production\
+    \ (>= 3 Kafka brokers).\r\n# \xC1p d\u1EE5ng v\u1EDBi KafkaInit.java:\r\n#   REPLICATION_FACTOR=3\r\
+    \n#   DEFAULT_MIN_INSYNC_REPLICAS=2\r\n#   DEFAULT_UNCLEAN_LEADER_ELECTION=false\r\
+    \n#   TOPICS_FILE=/scripts/topics.production.txt\r\n#\r\n# L\u01B0u \xFD dung\
+    \ l\u01B0\u1EE3ng \u0111\u0129a cho 30 ng\xE0y retention c\u1EE7a Inventory:\r\
+    \n# - Gi\u1EA3 s\u1EED t\u1EA3i duy tr\xEC 125\u2013250 event/s x ~1 KiB/event\
+    \ => ~10.8\u201321.6 GiB/ng\xE0y (raw) x RF=3 \u2248 32\u201365 GiB/ng\xE0y\r\n\
+    #   => 30 ng\xE0y c\u1EA7n ~1\u20132 TiB t\u1ED5ng c\u1EE5m (ch\u01B0a t\xEDnh\
+    \ n\xE9n lz4/zstd ~3x gi\u1EA3m xu\u1ED1ng ~350\u2013700 GiB).\r\n# - \u0110\u1EB7\
+    t retention.bytes theo t\u1EEBng partition l\xE0m h\xE0ng r\xE0o b\u1EA3o v\u1EC7\
+    \ \u0111\u0129a khi b\u1EA5t th\u01B0\u1EDDng, \u0111\u1ED3ng th\u1EDDi theo d\xF5\
+    i\r\n#   disk headroom tr\u01B0\u1EDBc khi \u0111\u1EA7y.\r\n\r\n# Auth\r\nt.auth.events\
+    \                         6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.auth.events.dlq                     3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \nt.auth.notification.events            6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.auth.notification.events.dlq        3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# User\r\nt.user.events                         6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.user.events.dlq                     3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Cart (64 Redis buckets, ph\xE2n t\xE1n t\u1ED1i \u0111a cho 8\u201316\
+    \ relay workers \u0111a broker)\r\nt.cart.events                         16 retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.cart.events.dlq                     3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Product (Debezium outbox) v\xE0 Search (4 replicas x concurrency=3 = 12\
+    \ consumers)\r\nt.product.events                      12 retention.ms=604800000,retention.bytes=21474836480\r\
+    \nt.product.events.promotion.dlq        3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \nt.category.events                     3  retention.ms=604800000,retention.bytes=5368709120\r\
+    \nt.catalog.control.events              1  retention.ms=604800000,retention.bytes=1073741824\r\
+    \n\r\n# Promotion (Debezium outbox) \u2192 Product + receipt observer\r\nt.promotion.markdown.events\
+    \           6  retention.ms=1209600000,retention.bytes=10737418240\r\nt.promotion.markdown.events.dlq\
+    \       3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Inventory (Debezium outbox): b\u1EAFt bu\u1ED9c 30 ng\xE0y (2592000000\
+    \ ms) theo docs/inventory/operations.md\r\n# 12 partitions x 64 GiB/partition\
+    \ cap = 768 GiB raw headroom tr\xEAn topic stock\r\nt.inventory.order.events.v1\
+    \           6  retention.ms=2592000000,retention.bytes=34359738368\r\nt.inventory.stock.events.v1\
+    \           12 retention.ms=2592000000,retention.bytes=68719476736\r\n\r\n# Delivery\
+    \ \u2192 Order (d\u1EF1 tr\u1EEF)\r\nt.delivery.order.events.v1            6 \
+    \ retention.ms=604800000,retention.bytes=10737418240\r\n\r\n# Order (Debezium\
+    \ outbox)\r\nt.order.events                        12 retention.ms=1209600000,retention.bytes=21474836480\r\
+    \nt.order.events.dlq                    3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Payment (Debezium outbox + webhook inbox): 15 ng\xE0y kh\u1EDBp outbox\
+    \ retention c\u1EE7a Payment\r\nt.payment.events.v2                   12 retention.ms=1296000000,retention.bytes=21474836480\r\
+    \nt.payment.webhooks.raw                6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \n\r\n# Review (outbox): partition key B\u1EAET BU\u1ED8C l\xE0 product_id \u0111\
+    \u1EC3 gom batch-coalesce\r\nt.review.events                       6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.review.events.dlq                   3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Notification\r\nt.notification.critical.v1            6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.notification.critical.v1.dlq        3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \nt.notification.transactional.v1       6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.notification.transactional.v1.dlq   3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \nt.notification.bulk.v1                6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.notification.bulk.v1.dlq            3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \nt.notification.outcomes.v1            6  retention.ms=604800000,retention.bytes=10737418240\r\
+    \nt.notification.outcomes.v1.dlq        3  retention.ms=2592000000,retention.bytes=5368709120,max.message.bytes=2097152\r\
+    \n\r\n# Heartbeat Debezium (3 ng\xE0y)\r\n__debezium-heartbeat.product-db    \
+    \   1  retention.ms=259200000,retention.bytes=1073741824\r\n__debezium-heartbeat.promotion-db\
+    \     1  retention.ms=259200000,retention.bytes=1073741824\r\n__debezium-heartbeat.inventory-db\
+    \     1  retention.ms=259200000,retention.bytes=1073741824\r\n__debezium-heartbeat.order-db\
+    \         1  retention.ms=259200000,retention.bytes=1073741824\r\n__debezium-heartbeat.payment-db\
+    \       1  retention.ms=259200000,retention.bytes=1073741824\r\n__debezium-heartbeat.review\
+    \           1  retention.ms=259200000,retention.bytes=1073741824\r\n\r\n# Kafka\
+    \ Connect internal topics (multi-worker HA)\r\nproduct-service-connect-configs\
+    \       1  cleanup.policy=compact\r\nproduct-service-connect-offsets       25\
+    \ cleanup.policy=compact\r\nproduct-service-connect-status        5  cleanup.policy=compact\r\
+    \n"
+  topics.staging.txt: "# C\u1EA5u h\xECnh topic chu\u1EA9n cho c\u1EE5m Staging (>=\
+    \ 3 Kafka brokers).\r\n# \xC1p d\u1EE5ng v\u1EDBi KafkaInit.java:\r\n#   REPLICATION_FACTOR=3\r\
+    \n#   DEFAULT_MIN_INSYNC_REPLICAS=2\r\n#   DEFAULT_UNCLEAN_LEADER_ELECTION=false\r\
+    \n#   TOPICS_FILE=/scripts/topics.staging.txt\r\n#\r\n# Sizing d\u1EF1a tr\u1EF1\
+    c ti\u1EBFp tr\xEAn k\u1EBFt qu\u1EA3 \u0111o B\u01B0\u1EDBc 1\u20137:\r\n# -\
+    \ t.product.events (6): kh\u1EDBp Search 2 replicas x concurrency=3 (B\u01B0\u1EDB\
+    c 4).\r\n# - t.inventory.{stock,order}.events.v1 (6, retention=30d): kh\u1EDB\
+    p Search & Order, \u0111\u1EE7 runway 30 ng\xE0y cho OutboxVerifier.\r\n# - t.payment.events.v2\
+    \ (6): kh\u1EDBp Order 2 replicas x concurrency=3 (B\u01B0\u1EDBc 7: ~57 rec/s/thread,\
+    \ tr\xE1nh HoL row-lock) + payment-outbox-receipts.\r\n# - t.payment.webhooks.raw\
+    \ (3): kh\u1EDBp payment-webhook-processor (auto-offset-reset=earliest, B\u01B0\
+    \u1EDBc 8).\r\n# - t.cart.events (8): kh\u1EDBp Cart relay Concurrency=8, ph\xE2\
+    n t\xE1n leader \u0111a broker tr\xE1nh ngh\u1EBDn MaxOpenRequests=1 c\u1EE7a\
+    \ Idempotent producer (B\u01B0\u1EDBc 7).\r\n# - t.review.events (3): gi\u1EEF\
+    \ partition key=product_id \u0111\u1EC3 t\u1ED1i \u0111a h\xF3a batch-coalescing\
+    \ + _bulk (B\u01B0\u1EDBc 7: 184\u2013982 ev/s).\r\n# - t.catalog.control.events\
+    \ (1): gi\u1EEF th\u1EE9 t\u1EF1 to\xE0n c\u1EE5c cho t\xEDn hi\u1EC7u \u0111\
+    i\u1EC1u khi\u1EC3n reindex.\r\n# - Topic n\u1ED9i b\u1ED9 Kafka Connect (RF=3,\
+    \ min.ISR=2, compact): b\u1EAFt bu\u1ED9c cho c\u1EE5m Connect >= 2 workers.\r\
+    \n\r\n# Auth\r\nt.auth.events                         3  retention.ms=604800000\r\
+    \nt.auth.events.dlq                     3  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \nt.auth.notification.events            3  retention.ms=604800000\r\nt.auth.notification.events.dlq\
+    \        3  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n# User\r\n\
+    t.user.events                         3  retention.ms=604800000\r\nt.user.events.dlq\
+    \                     3  retention.ms=2592000000,max.message.bytes=2097152\r\n\
+    \r\n# Cart (64 Redis buckets, 8 relay workers)\r\nt.cart.events              \
+    \           8  retention.ms=604800000\r\nt.cart.events.dlq                   \
+    \  3  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n# Product (Debezium\
+    \ outbox) v\xE0 Search\r\nt.product.events                      6  retention.ms=604800000\r\
+    \nt.product.events.promotion.dlq        3  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \nt.category.events                     3  retention.ms=604800000\r\nt.catalog.control.events\
+    \              1  retention.ms=604800000\r\n\r\n# Promotion (Debezium outbox)\
+    \ \u2192 Product + receipt observer (B\u01B0\u1EDBc 3)\r\nt.promotion.markdown.events\
+    \           3  retention.ms=1209600000\r\nt.promotion.markdown.events.dlq    \
+    \   3  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n# Inventory (Debezium\
+    \ outbox): b\u1EAFt bu\u1ED9c 30 ng\xE0y (2592000000 ms) theo docs/inventory/operations.md\r\
+    \nt.inventory.order.events.v1           6  retention.ms=2592000000\r\nt.inventory.stock.events.v1\
+    \           6  retention.ms=2592000000\r\n\r\n# Delivery \u2192 Order (d\u1EF1\
+    \ tr\u1EEF)\r\nt.delivery.order.events.v1            3  retention.ms=604800000\r\
+    \n\r\n# Order (Debezium outbox)\r\nt.order.events                        6  retention.ms=1209600000\r\
+    \nt.order.events.dlq                    3  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \n\r\n# Payment (Debezium outbox + webhook inbox): 15 ng\xE0y kh\u1EDBp outbox\
+    \ retention c\u1EE7a Payment\r\nt.payment.events.v2                   6  retention.ms=1296000000\r\
+    \nt.payment.webhooks.raw                3  retention.ms=604800000\r\n\r\n# Review\
+    \ (outbox): partition key B\u1EAET BU\u1ED8C l\xE0 product_id\r\nt.review.events\
+    \                       3  retention.ms=604800000\r\nt.review.events.dlq     \
+    \              3  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n# Notification\r\
+    \nt.notification.critical.v1            3  retention.ms=604800000\r\nt.notification.critical.v1.dlq\
+    \        3  retention.ms=2592000000,max.message.bytes=2097152\r\nt.notification.transactional.v1\
+    \       3  retention.ms=604800000\r\nt.notification.transactional.v1.dlq   3 \
+    \ retention.ms=2592000000,max.message.bytes=2097152\r\nt.notification.bulk.v1\
+    \                3  retention.ms=604800000\r\nt.notification.bulk.v1.dlq     \
+    \       3  retention.ms=2592000000,max.message.bytes=2097152\r\nt.notification.outcomes.v1\
+    \            3  retention.ms=604800000\r\nt.notification.outcomes.v1.dlq     \
+    \   3  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n# Heartbeat Debezium\
+    \ (3 ng\xE0y)\r\n__debezium-heartbeat.product-db       1  retention.ms=259200000\r\
+    \n__debezium-heartbeat.promotion-db     1  retention.ms=259200000\r\n__debezium-heartbeat.inventory-db\
+    \     1  retention.ms=259200000\r\n__debezium-heartbeat.order-db         1  retention.ms=259200000\r\
+    \n__debezium-heartbeat.payment-db       1  retention.ms=259200000\r\n__debezium-heartbeat.review\
+    \           1  retention.ms=259200000\r\n\r\n# Kafka Connect internal topics (multi-worker\
+    \ HA)\r\nproduct-service-connect-configs       1  cleanup.policy=compact\r\nproduct-service-connect-offsets\
+    \       25 cleanup.policy=compact\r\nproduct-service-connect-status        5 \
+    \ cleanup.policy=compact\r\n"
+  topics.txt: "# M\u1ECDi topic c\u1EE7a broker local (1 broker, RF=1). Broker t\u1EAF\
+    t auto.create.topics.enable (mesh ADR-002),\r\n# n\xEAn m\u1ED9t topic ch\u1EC9\
+    \ t\u1ED3n t\u1EA1i khi c\xF3 \u1EDF \u0111\xE2y: kafka-init (docker-compose)\
+    \ v\xE0 Job kafka-topics-init\r\n# (deploy/k8s/infra) ch\u1EA1y KafkaInit.java\
+    \ \u0111\u1EC3 t\u1EA1o topic c\xF2n thi\u1EBFu v\xE0 \u0111\u1ED3ng b\u1ED9 c\u1EA5\
+    u h\xECnh \u0111\u1ED9ng\r\n# (incrementalAlterConfigs) cho topic \u0111\xE3 t\u1ED3\
+    n t\u1EA1i.\r\n#\r\n# C\u1ED9t: t\xEAn  s\u1ED1-partition  [c\u1EA5u h\xECnh topic,\
+    \ c\xE1ch nhau b\u1EB1ng d\u1EA5u ph\u1EA9y]\r\n# Staging/Production d\xF9ng topics.staging.txt\
+    \ v\xE0 topics.production.txt c\xF9ng REPLICATION_FACTOR=3,\r\n# DEFAULT_MIN_INSYNC_REPLICAS=2,\
+    \ DEFAULT_UNCLEAN_LEADER_ELECTION=false.\r\n# Kh\xF4ng li\u1EC7t k\xEA topic n\u1ED9\
+    i b\u1ED9 \u1EDF local: __consumer_offsets do broker t\u1EA1o, product-service-connect-*\r\
+    \n# do Kafka Connect t\u1EA1o b\u1EB1ng Admin API.\r\n#\r\n# Ghi ch\xFA retention\
+    \ (B\u01B0\u1EDBc 8):\r\n# - 2 topic Inventory d\xF9ng retention.ms=2592000000\
+    \ (30 ng\xE0y) kh\u1EDBp docs/inventory/operations.md.\r\n# - 12 topic DLQ d\xF9\
+    ng retention.ms=2592000000 (30 ng\xE0y) v\xE0 max.message.bytes=2097152 (2 MiB)\
+    \ \u0111\u1EC3\r\n#   \u0111\u1EE7 headroom ch\u1EE9a header metadata ngu\u1ED3\
+    n (B\u01B0\u1EDBc 2) v\xE0 c\xF3 \u0111\u1EE7 th\u1EDDi gian redrive.\r\n# - 6\
+    \ topic heartbeat Debezium d\xF9ng retention.ms=259200000 (3 ng\xE0y).\r\n\r\n\
+    # Auth (Go, sarama): danh t\xEDnh v\xE0 th\xF4ng b\xE1o b\u1EA3o m\u1EADt.\r\n\
+    t.auth.events                         1\r\nt.auth.events.dlq                 \
+    \    1  retention.ms=2592000000,max.message.bytes=2097152\r\nt.auth.notification.events\
+    \            1\r\nt.auth.notification.events.dlq        1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \n\r\n# User\r\nt.user.events                         1\r\nt.user.events.dlq \
+    \                    1  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\
+    \n# Cart\r\nt.cart.events                         1\r\nt.cart.events.dlq     \
+    \                1  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\n\
+    # Product (Debezium outbox) v\xE0 Search\r\nt.product.events                 \
+    \     1\r\nt.product.events.promotion.dlq        1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \nt.category.events                     1\r\nt.catalog.control.events        \
+    \      1\r\n\r\n# Promotion (Debezium outbox) \u2192 Product\r\nt.promotion.markdown.events\
+    \           1\r\nt.promotion.markdown.events.dlq       1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \n\r\n# Inventory (Debezium outbox): b\u1EAFt bu\u1ED9c 30 ng\xE0y cho OutboxVerifier\
+    \ v\xE0 ph\u1EE5c h\u1ED3i replay\r\nt.inventory.order.events.v1           1 \
+    \ retention.ms=2592000000\r\nt.inventory.stock.events.v1           1  retention.ms=2592000000\r\
+    \n\r\n# Delivery \u2192 Order (ADR-021: ch\u01B0a c\xF3 Delivery service; Order\
+    \ v\u1EABn consume)\r\nt.delivery.order.events.v1            1\r\n\r\n# Order\
+    \ (Debezium outbox)\r\nt.order.events                        1\r\nt.order.events.dlq\
+    \                    1  retention.ms=2592000000,max.message.bytes=2097152\r\n\r\
+    \n# Payment (Debezium outbox, webhook inbox)\r\nt.payment.events.v2          \
+    \         1\r\nt.payment.webhooks.raw                1\r\n\r\n# Review (outbox)\
+    \ v\xE0 DLQ <topic>.dlq c\u1EE7a c\xE1c consumer Review/Notification\r\nt.review.events\
+    \                       1\r\nt.review.events.dlq                   1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \n\r\n# Notification\r\nt.notification.critical.v1            1\r\nt.notification.critical.v1.dlq\
+    \        1  retention.ms=2592000000,max.message.bytes=2097152\r\nt.notification.transactional.v1\
+    \       1\r\nt.notification.transactional.v1.dlq   1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \nt.notification.bulk.v1                1\r\nt.notification.bulk.v1.dlq      \
+    \      1  retention.ms=2592000000,max.message.bytes=2097152\r\nt.notification.outcomes.v1\
+    \            1\r\nt.notification.outcomes.v1.dlq        1  retention.ms=2592000000,max.message.bytes=2097152\r\
+    \n\r\n# Heartbeat c\u1EE7a c\xE1c Debezium connector (heartbeat.interval.ms, t\xEA\
+    n __debezium-heartbeat.<topic.prefix>)\r\n__debezium-heartbeat.product-db    \
+    \   1  retention.ms=259200000\r\n__debezium-heartbeat.promotion-db     1  retention.ms=259200000\r\
+    \n__debezium-heartbeat.inventory-db     1  retention.ms=259200000\r\n__debezium-heartbeat.order-db\
+    \         1  retention.ms=259200000\r\n__debezium-heartbeat.payment-db       1\
+    \  retention.ms=259200000\r\n__debezium-heartbeat.review           1  retention.ms=259200000\r\
+    \n"
 kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: kafka-topics-2479mt46kt
+  name: kafka-topics-429k9kd86b
   namespace: data
 ---
 apiVersion: v1
@@ -778,6 +1081,20 @@ kind: Service
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
+  name: postgres-ops
+  namespace: data
+spec:
+  ports:
+  - name: postgres
+    port: 5432
+  selector:
+    app: postgres-ops
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/part-of: ecommerce
   name: postgres-volume-metrics
   namespace: data
 spec:
@@ -1037,7 +1354,7 @@ spec:
         - name: DB_PORT
           value: '5432'
         - name: POSTGRES_SEEDS
-          value: postgres
+          value: postgres-ops
         - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
@@ -1050,6 +1367,12 @@ spec:
               name: postgres-credentials-f4h8k5cd45
         - name: BIND_ON_IP
           value: 0.0.0.0
+        - name: SQL_MAX_CONNS
+          value: '12'
+        - name: SQL_MAX_IDLE_CONNS
+          value: '6'
+        - name: SQL_MAX_CONN_LIFETIME
+          value: 30m
         - name: TEMPORAL_BROADCAST_ADDRESS
           valueFrom:
             fieldRef:
@@ -1075,7 +1398,7 @@ spec:
       - command:
         - sh
         - -c
-        - until pg_isready -h postgres -U postgres; do echo waiting for postgres;
+        - until pg_isready -h postgres-ops -U postgres; do echo waiting for postgres-ops;
           sleep 3; done
         image: postgres:16-alpine
         name: wait-postgres
@@ -1149,6 +1472,16 @@ spec:
         - 'yes'
         - --appendfsync
         - everysec
+        - --no-appendfsync-on-rewrite
+        - 'yes'
+        - --lazyfree-lazy-expire
+        - 'yes'
+        - --save
+        - ''
+        - --io-threads
+        - '2'
+        - --io-threads-do-reads
+        - 'yes'
         - --aclfile
         - /acl/users.acl
         - --port
@@ -1171,14 +1504,10 @@ spec:
               name: checkout-redis-server
         image: redis:7-alpine
         livenessProbe:
-          exec:
-            command:
-            - sh
-            - -ec
-            - test "$(redis-cli --tls --cacert /run/checkout-redis/ca.crt --user probe
-              ping)" = PONG
           initialDelaySeconds: 10
           periodSeconds: 20
+          tcpSocket:
+            port: redis
           timeoutSeconds: 3
         name: redis
         ports:
@@ -1191,13 +1520,13 @@ spec:
             - -ec
             - test "$(redis-cli --tls --cacert /run/checkout-redis/ca.crt --user probe
               ping)" = PONG
-          periodSeconds: 10
+          periodSeconds: 30
           timeoutSeconds: 3
         resources:
           limits:
-            memory: 384Mi
+            memory: 512Mi
           requests:
-            cpu: 50m
+            cpu: 150m
             memory: 64Mi
         volumeMounts:
         - mountPath: /data
@@ -1299,7 +1628,7 @@ spec:
               key: probe-password
               name: elasticsearch-server
         - name: ES_JAVA_OPTS
-          value: -Xms1g -Xmx1g
+          value: -Xms512m -Xmx512m
         image: ecommerce-elasticsearch:8.11.0-icu
         imagePullPolicy: IfNotPresent
         name: elasticsearch
@@ -1318,10 +1647,10 @@ spec:
           timeoutSeconds: 5
         resources:
           limits:
-            memory: 2Gi
+            memory: 1Gi
           requests:
-            cpu: 500m
-            memory: 1536Mi
+            cpu: 250m
+            memory: 768Mi
         startupProbe:
           exec:
             command:
@@ -1428,14 +1757,14 @@ spec:
           valueFrom:
             secretKeyRef:
               key: SCRAM_BROKER_PASSWORD
-              name: kafka-credentials-5fht2kkbkc
+              name: kafka-credentials-ch427c944c
         - name: SCRAM_ADMIN_USERNAME
           value: kafka-admin
         - name: SCRAM_ADMIN_PASSWORD
           valueFrom:
             secretKeyRef:
               key: SCRAM_ADMIN_PASSWORD
-              name: kafka-credentials-5fht2kkbkc
+              name: kafka-credentials-ch427c944c
         image: confluentinc/cp-kafka:7.5.0
         livenessProbe:
           initialDelaySeconds: 60
@@ -1599,6 +1928,14 @@ spec:
         - max_connections=300
         - -c
         - shared_buffers=256MB
+        - -c
+        - effective_cache_size=768MB
+        - -c
+        - wal_buffers=16MB
+        - -c
+        - max_wal_size=2GB
+        - -c
+        - checkpoint_completion_target=0.9
         env:
         - name: POSTGRES_DB
           value: product_service
@@ -1609,13 +1946,10 @@ spec:
             name: postgres-credentials-f4h8k5cd45
         image: postgres:16-alpine
         livenessProbe:
-          exec:
-            command:
-            - sh
-            - -c
-            - pg_isready -U postgres -d product_service
           initialDelaySeconds: 30
           periodSeconds: 20
+          tcpSocket:
+            port: postgres
           timeoutSeconds: 5
         name: postgres
         ports:
@@ -1631,9 +1965,9 @@ spec:
           timeoutSeconds: 5
         resources:
           limits:
-            memory: 1Gi
+            memory: 1536Mi
           requests:
-            cpu: 250m
+            cpu: 300m
             memory: 512Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
@@ -1692,6 +2026,102 @@ kind: StatefulSet
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
+  name: postgres-ops
+  namespace: data
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-ops
+  serviceName: postgres-ops
+  template:
+    metadata:
+      labels:
+        app: postgres-ops
+    spec:
+      containers:
+      - args:
+        - -c
+        - wal_level=logical
+        - -c
+        - max_replication_slots=10
+        - -c
+        - max_wal_senders=10
+        - -c
+        - max_slot_wal_keep_size=3GB
+        - -c
+        - max_connections=300
+        - -c
+        - shared_buffers=256MB
+        - -c
+        - effective_cache_size=768MB
+        - -c
+        - wal_buffers=16MB
+        - -c
+        - max_wal_size=2GB
+        - -c
+        - checkpoint_completion_target=0.9
+        env:
+        - name: POSTGRES_DB
+          value: product_service
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        envFrom:
+        - secretRef:
+            name: postgres-credentials-f4h8k5cd45
+        image: postgres:16-alpine
+        livenessProbe:
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          tcpSocket:
+            port: postgres
+          timeoutSeconds: 5
+        name: postgres
+        ports:
+        - containerPort: 5432
+          name: postgres
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - pg_isready -U postgres -d inventory_service
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            memory: 1536Mi
+          requests:
+            cpu: 250m
+            memory: 384Mi
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: data
+        - mountPath: /docker-entrypoint-initdb.d
+          name: init
+          readOnly: true
+      enableServiceLinks: false
+      volumes:
+      - configMap:
+          name: postgres-init-hfdm6ftccm
+        name: init
+      serviceAccountName: postgres-ops
+      automountServiceAccountToken: false
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 10Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app.kubernetes.io/part-of: ecommerce
   name: redis
   namespace: data
 spec:
@@ -1716,6 +2146,12 @@ spec:
         - 'yes'
         - --appendfsync
         - everysec
+        - --no-appendfsync-on-rewrite
+        - 'yes'
+        - --lazyfree-lazy-expire
+        - 'yes'
+        - --save
+        - ''
         - --requirepass
         - $(REDIS_PASSWORD)
         env:
@@ -1731,12 +2167,10 @@ spec:
               name: redis-credentials-fd58tt994d
         image: redis:7-alpine
         livenessProbe:
-          exec:
-            command:
-            - redis-cli
-            - ping
           initialDelaySeconds: 10
           periodSeconds: 20
+          tcpSocket:
+            port: redis
           timeoutSeconds: 3
         name: redis
         ports:
@@ -1747,13 +2181,13 @@ spec:
             command:
             - redis-cli
             - ping
-          periodSeconds: 10
+          periodSeconds: 20
           timeoutSeconds: 3
         resources:
           limits:
-            memory: 640Mi
+            memory: 768Mi
           requests:
-            cpu: 100m
+            cpu: 150m
             memory: 128Mi
         volumeMounts:
         - mountPath: /data
@@ -1867,7 +2301,7 @@ spec:
           value: kafka-admin
         envFrom:
         - secretRef:
-            name: kafka-credentials-5fht2kkbkc
+            name: kafka-credentials-ch427c944c
         image: confluentinc/cp-kafka:7.5.0
         name: kafka-topics
         resources:
@@ -1884,7 +2318,7 @@ spec:
       restartPolicy: OnFailure
       volumes:
       - configMap:
-          name: kafka-topics-2479mt46kt
+          name: kafka-topics-429k9kd86b
         name: scripts
       serviceAccountName: kafka-topics-init
       automountServiceAccountToken: false
@@ -1970,10 +2404,13 @@ spec:
       containers:
       - command:
         - /bin/sh
-        - /scripts/service-roles.sh
+        - -ec
+        - 'PGHOST=postgres.data.svc.cluster.local /bin/sh /scripts/service-roles.sh
+
+          PGHOST=postgres-ops.data.svc.cluster.local /bin/sh /scripts/service-roles.sh
+
+          '
         env:
-        - name: PGHOST
-          value: postgres.data.svc.cluster.local
         - name: PGUSER
           valueFrom:
             secretKeyRef:
@@ -2035,8 +2472,8 @@ data:
     ,\r\n    \"tasks.max\": \"1\",\r\n    \"producer.override.sasl.jaas.config\":\
     \ \"org.apache.kafka.common.security.scram.ScramLoginModule required username=\\\
     \"debezium-inventory\\\" password=\\\"${env:SCRAM_PASSWORD_DEBEZIUM_INVENTORY}\\\
-    \";\",\r\n\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres}\",\r\n    \"\
-    database.port\": \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\"\
+    \";\",\r\n\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres-ops}\",\r\n\
+    \    \"database.port\": \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\"\
     ,\r\n    \"database.password\": \"${DB_PASSWORD:postgres}\",\r\n    \"database.dbname\"\
     : \"${DB_NAME:inventory_service}\",\r\n    \"topic.prefix\": \"inventory-db\"\
     ,\r\n\r\n    \"plugin.name\": \"pgoutput\",\r\n    \"publication.name\": \"dbz_inventory_published_publication\"\
@@ -2071,9 +2508,9 @@ data:
     ,\r\n    \"tasks.max\": \"1\",\r\n    \"producer.override.sasl.jaas.config\":\
     \ \"org.apache.kafka.common.security.scram.ScramLoginModule required username=\\\
     \"debezium-order\\\" password=\\\"${env:SCRAM_PASSWORD_DEBEZIUM_ORDER}\\\";\"\
-    ,\r\n\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres}\",\r\n    \"database.port\"\
-    : \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\",\r\
-    \n    \"database.password\": \"${DB_PASSWORD:postgres}\",\r\n    \"database.dbname\"\
+    ,\r\n\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres-ops}\",\r\n    \"\
+    database.port\": \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\"\
+    ,\r\n    \"database.password\": \"${DB_PASSWORD:postgres}\",\r\n    \"database.dbname\"\
     : \"${DB_NAME:order_service}\",\r\n    \"topic.prefix\": \"order-db\",\r\n\r\n\
     \    \"plugin.name\": \"pgoutput\",\r\n    \"publication.name\": \"dbz_order_outbox_publication\"\
     ,\r\n    \"publication.autocreate.mode\": \"filtered\",\r\n    \"slot.name\":\
@@ -2106,9 +2543,9 @@ data:
     ,\r\n    \"tasks.max\": \"1\",\r\n    \"producer.override.sasl.jaas.config\":\
     \ \"org.apache.kafka.common.security.scram.ScramLoginModule required username=\\\
     \"debezium-payment\\\" password=\\\"${env:SCRAM_PASSWORD_DEBEZIUM_PAYMENT}\\\"\
-    ;\",\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres}\",\r\n    \"database.port\"\
-    : \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\",\r\
-    \n    \"database.password\": \"${DB_PASSWORD:postgres}\",\r\n    \"database.dbname\"\
+    ;\",\r\n    \"database.hostname\": \"${DB_HOSTNAME:postgres-ops}\",\r\n    \"\
+    database.port\": \"${DB_PORT:5432}\",\r\n    \"database.user\": \"${DB_USERNAME:postgres}\"\
+    ,\r\n    \"database.password\": \"${DB_PASSWORD:postgres}\",\r\n    \"database.dbname\"\
     : \"${DB_NAME:payment_service}\",\r\n    \"topic.prefix\": \"payment-db\",\r\n\
     \    \"plugin.name\": \"pgoutput\",\r\n    \"publication.name\": \"dbz_payment_outbox_publication\"\
     ,\r\n    \"publication.autocreate.mode\": \"filtered\",\r\n    \"slot.name\":\
@@ -2261,7 +2698,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: kafka-connect-init-connectors-g6k96m6ftt
+  name: kafka-connect-init-connectors-d7hcm4ckh7
   namespace: data
 ---
 apiVersion: v1
@@ -2537,10 +2974,10 @@ data:
     \n  event_data_schema: \"/contracts/events/cart/v1/schemas/cart-abandoned.schema.json\"\
     \r\n\r\n# Pull model: Product is called when a user writes and when a user reads,\
     \ never\r\n# on a schedule and never through a change feed (ADR-005).\r\nproduct:\r\
-    \n  address: \"localhost:9091\"\r\n  dial_timeout: 5s\r\n  get_sku_timeout: 200ms\r\
-    \n  get_batch_skus_timeout: 200ms\r\n  cache_size: 4096\r\n  cache_ttl: 45s\r\n\
-    \  circuit_breaker:\r\n    failure_threshold: 5\r\n    half_open_max_calls: 1\r\
-    \n    open_timeout: 30s\r\n\r\n# Public media. Product gRPC returns image storage\
+    \n  address: \"localhost:9091\"\r\n  dial_timeout: 5s\r\n  get_sku_timeout: 500ms\r\
+    \n  get_batch_skus_timeout: 800ms\r\n  cache_size: 4096\r\n  cache_ttl: 45s\r\n\
+    \  circuit_breaker:\r\n    failure_threshold: 15\r\n    half_open_max_calls: 2\r\
+    \n    open_timeout: 5s\r\n\r\n# Public media. Product gRPC returns image storage\
     \ keys; Cart builds the CDN URL\r\n# when it renders a response. Values must match\
     \ the Product Detail BFF and\r\n# Search so a cart line shows the same file. Local\
     \ values serve MinIO through\r\n# the gateway over http; every other environment\
@@ -2566,7 +3003,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: cart-service-app-configs-474ff7668d
+  name: cart-service-app-configs-49f4ff2ct6
   namespace: ecommerce
 ---
 apiVersion: v1
@@ -2635,15 +3072,15 @@ data:
     \ \"localhost\"\r\n  port: 5432\r\n  name: \"notification_db\"\r\n  username:\
     \ \"postgres\"\r\n  password: \"${DB_PASSWORD}\"\r\n  sslmode: \"disable\"\r\n\
     \  conn_max_lifetime: 30m\r\n  connect_timeout: 5s\r\n  pools:               \
-    \     # bulkhead per role (06-backpressure.md \xA73)\r\n    consumer: 10\r\n \
-    \   deliver_critical: 5\r\n    deliver_transactional: 10\r\n    deliver_bulk:\
-    \ 15\r\n    track: 5\r\n    api: 10\r\n    jobs: 3\r\n\r\nredis:\r\n  host: \"\
-    localhost\"\r\n  port: 6379\r\n  password: \"${REDIS_PASSWORD}\"\r\n  db: 0\r\n\
-    \  pool_size: 20\r\n  min_idle_conns: 2\r\n  dial_timeout: 1s\r\n  read_timeout:\
-    \ 1s\r\n  write_timeout: 1s\r\n  key_prefix: \"notification\"\r\n\r\nkafka:\r\n\
-    \  brokers: [\"localhost:9092\"]\r\n  client_id: \"notification-service\"\r\n\
-    \  version: \"3.5.0\"\r\n  session_timeout: 30s\r\n  heartbeat_interval: 3s\r\n\
-    \  max_processing_time: 60s\r\n  consume_max_attempts: 5\r\n  consume_min_backoff:\
+    \     # bulkhead per role (06-backpressure.md \xA73); bounded for shared single-node\
+    \ Postgres\r\n    consumer: 4\r\n    deliver_critical: 2\r\n    deliver_transactional:\
+    \ 4\r\n    deliver_bulk: 4\r\n    track: 2\r\n    api: 4\r\n    jobs: 2\r\n\r\n\
+    redis:\r\n  host: \"localhost\"\r\n  port: 6379\r\n  password: \"${REDIS_PASSWORD}\"\
+    \r\n  db: 0\r\n  pool_size: 20\r\n  min_idle_conns: 2\r\n  dial_timeout: 1s\r\n\
+    \  read_timeout: 1s\r\n  write_timeout: 1s\r\n  key_prefix: \"notification\"\r\
+    \n\r\nkafka:\r\n  brokers: [\"localhost:9092\"]\r\n  client_id: \"notification-service\"\
+    \r\n  version: \"3.5.0\"\r\n  session_timeout: 30s\r\n  heartbeat_interval: 3s\r\
+    \n  max_processing_time: 60s\r\n  consume_max_attempts: 5\r\n  consume_min_backoff:\
     \ 200ms\r\n  consume_max_backoff: 5s\r\n  sources:\r\n    critical:       { enabled:\
     \ true, topic: t.notification.critical.v1,      group: notification-critical,\
     \               dlq: t.notification.critical.v1.dlq }\r\n    transactional:  {\
@@ -2726,7 +3163,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: notification-service-app-configs-5fgc2mh6c4
+  name: notification-service-app-configs-2kcb6k868h
   namespace: ecommerce
 ---
 apiVersion: v1
@@ -2969,13 +3406,13 @@ data:
     \n    headers:\r\n      defaultMode: drop\r\n      names:\r\n        X-Request-Id:\
     \ keep\r\n\r\nmetrics:\r\n  prometheus:\r\n    entryPoint: metrics\r\n    addRoutersLabels:\
     \ true\r\n    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]\r\
-    \n\r\ntracing:\r\n  serviceName: api-gateway\r\n  sampleRate: 1.0\r\n  otlp:\r\
+    \n\r\ntracing:\r\n  serviceName: api-gateway\r\n  sampleRate: 0.1\r\n  otlp:\r\
     \n    http:\r\n      endpoint: http://otel-collector:4318/v1/traces\r\n"
 kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: api-gateway-etc-traefik-7bt4g8hh66
+  name: api-gateway-etc-traefik-86d55cb6hg
   namespace: edge
 ---
 apiVersion: v1
@@ -3112,157 +3549,147 @@ data:
     \n          path: /\r\n          interval: 30s\r\n          timeout: 5s\r\n\r\n\
     \  # =============================================================================\r\
     \n  # Servers Transport\r\n  # =============================================================================\r\
-    \n  serversTransports:\r\n    # Default transport\r\n    default:\r\n      maxIdleConnsPerHost:\
-    \ 200\r\n      forwardingTimeouts:\r\n        idleConnTimeout: 200s\r\n      \
-    \  responseHeaderTimeout: 60s\r\n\r\n    # Insecure transport (for internal services)\r\
-    \n    insecure-transport:\r\n      insecureSkipVerify: true\r\n\r\n    # Business\
-    \ API transport - ngan sach timeout tai runtime-contract.md muc 5.1\r\n    business-api:\r\
-    \n      maxIdleConnsPerHost: 100\r\n      forwardingTimeouts:\r\n        dialTimeout:\
-    \ 3s\r\n        responseHeaderTimeout: 25s\r\n        idleConnTimeout: 120s\r\n\
-    \r\n    # Product Detail BFF - runtime-contract.md muc 5.1: cho response header\
-    \ toi da 3 giay;\r\n    # BFF co deadline noi bo 1 giay nen gioi han nay chi cham\
-    \ khi BFF loi.\r\n    product-detail-bff:\r\n      maxIdleConnsPerHost: 100\r\n\
-    \      forwardingTimeouts:\r\n        dialTimeout: 3s\r\n        responseHeaderTimeout:\
-    \ 3s\r\n        idleConnTimeout: 120s\r\n\r\n# =============================================================================\r\
+    \n  serversTransports:\r\n    # Default transport: keep idleConnTimeout (45s)\
+    \ strictly below upstream keep-alive (65s Tomcat / 120s Go)\r\n    # so Traefik\
+    \ closes idle sockets before backends do and avoids stale-connection 502 resets.\r\
+    \n    default:\r\n      maxIdleConnsPerHost: 200\r\n      forwardingTimeouts:\r\
+    \n        idleConnTimeout: 45s\r\n        responseHeaderTimeout: 60s\r\n\r\n \
+    \   # Insecure transport (for internal services)\r\n    insecure-transport:\r\n\
+    \      insecureSkipVerify: true\r\n\r\n    # Business API transport - ngan sach\
+    \ timeout tai runtime-contract.md muc 5.1\r\n    business-api:\r\n      maxIdleConnsPerHost:\
+    \ 100\r\n      forwardingTimeouts:\r\n        dialTimeout: 3s\r\n        responseHeaderTimeout:\
+    \ 25s\r\n        idleConnTimeout: 45s\r\n\r\n    # Product Detail BFF - runtime-contract.md\
+    \ muc 5.1: cho response header toi da 3 giay;\r\n    # BFF co deadline noi bo\
+    \ 1 giay nen gioi han nay chi cham khi BFF loi.\r\n    product-detail-bff:\r\n\
+    \      maxIdleConnsPerHost: 100\r\n      forwardingTimeouts:\r\n        dialTimeout:\
+    \ 3s\r\n        responseHeaderTimeout: 3s\r\n        idleConnTimeout: 45s\r\n\r\
+    \n# =============================================================================\r\
     \n# TCP Services (for non-HTTP protocols)\r\n# =============================================================================\r\
     \ntcp:\r\n  services:\r\n    # Redis TCP service\r\n    redis-tcp:\r\n      loadBalancer:\r\
     \n        servers:\r\n          - address: \"redis:6379\"\r\n"
   routes.yml: "# GENERATED by deploy/k8s/generate.py t\u1EEB docker-compose.yml. Kh\xF4\
-    ng s\u1EEDa tay: s\u1EEDa compose\r\n# (ho\u1EB7c b\u1EA3ng trong generate.py)\
-    \ r\u1ED3i ch\u1EA1y `python deploy/k8s/generate.py`.\r\nhttp:\r\n  routers:\r\
-    \n    auth-service:\r\n      rule: PathPrefix(`/api/v1/auth`)\r\n      entryPoints:\r\
-    \n      - web\r\n      service: auth-service\r\n      middlewares:\r\n      -\
-    \ strip-identity-headers@file\r\n      - rate-limit-auth@file\r\n    auth-service-protected:\r\
-    \n      rule: (Path(`/api/v1/auth/sessions`) && (Method(`GET`) || Method(`DELETE`)))\
-    \ || (PathPrefix(`/api/v1/auth/sessions/`) && Method(`DELETE`)) || Path(`/api/v1/auth/password`)\
-    \ || Path(`/api/v1/auth/email-change-requests`) || Path(`/api/v1/auth/email-changes/confirmations`)\
-    \ || Path(`/api/v1/auth/accounts/me/deletion-requests`) || PathPrefix(`/api/v1/auth/admin/`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: auth-service\r\n      priority:\
-    \ 200\r\n      middlewares:\r\n      - authenticated@file\r\n    cart-service:\r\
-    \n      rule: Path(`/api/v1/carts/mine`) || Path(`/api/v1/carts/mine/items`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: cart-service\r\n      middlewares:\r\
-    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    checkout-preview:\r\n      rule: Path(`/api/v1/checkout/preview`) && Method(`POST`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\n   \
-    \   priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n     \
-    \ - rate-limit-checkout-preview@file\r\n      - compress@file\r\n    checkout-submissions:\r\
-    \n      rule: PathRegexp(`^/api/v1/checkout/submissions/[0-9a-fA-F-]{36}$`) &&\
-    \ Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\
-    \n      priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n \
-    \     - rate-limit-api@file\r\n      - retry-connection-only@file\r\n      - compress@file\r\
-    \n    checkout-submit:\r\n      rule: Path(`/api/v1/checkout/submit`) && Method(`POST`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\n   \
-    \   priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n     \
-    \ - rate-limit-checkout-submit@file\r\n      - compress@file\r\n    checkout-voucher-options:\r\
-    \n      rule: PathRegexp(`^/api/v1/checkout/previews/[0-9a-fA-F-]{36}/voucher-options$`)\
-    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\
-    \n      priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n \
-    \     - rate-limit-checkout-voucher-options@file\r\n      - retry-connection-only@file\r\
-    \n      - compress@file\r\n    inventory-admin:\r\n      rule: Path(`/api/v1/admin/inventory`)\
-    \ || PathPrefix(`/api/v1/admin/inventory/`)\r\n      entryPoints:\r\n      - web\r\
-    \n      service: inventory-service\r\n      priority: 40\r\n      middlewares:\r\
-    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    notification-service:\r\n      rule: PathPrefix(`/api/v1/notifications`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: notification-service\r\n\
-    \      middlewares:\r\n      - authenticated@file\r\n    order:\r\n      rule:\
-    \ PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`)\
-    \ || PathPrefix(`/api/v1/payment-support-tickets/`)\r\n      entryPoints:\r\n\
-    \      - web\r\n      service: order-service\r\n      priority: 40\r\n      middlewares:\r\
-    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    order-admin:\r\n      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)\
-    \ || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: order-service\r\n      priority:\
-    \ 40\r\n      middlewares:\r\n      - authenticated@file\r\n      - rate-limit-api@file\r\
-    \n      - compress@file\r\n    payment-webhook:\r\n      rule: Path(`/v1/payments/webhook/stripe`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: payment-service\r\n    \
-    \  priority: 50\r\n    product-detail-bff:\r\n      rule: PathPrefix(`/api/v1/storefront/products/`)\
-    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: product-detail-bff\r\
-    \n      priority: 30\r\n      middlewares:\r\n      - strip-identity-headers@file\r\
-    \n      - retry-connection-only@file\r\n      - rate-limit-default@file\r\n  \
-    \    - compress@file\r\n    product-media:\r\n      rule: PathRegexp(`^/media/.+`)\
-    \ && (Method(`GET`) || Method(`HEAD`))\r\n      entryPoints:\r\n      - web\r\n\
-    \      service: product-media\r\n      priority: 20\r\n      middlewares:\r\n\
-    \      - strip-identity-headers@file\r\n      - product-media-path@file\r\n  \
-    \    - rate-limit-default@file\r\n    product-service:\r\n      rule: (Path(`/api/v1/products`)\
-    \ || PathPrefix(`/api/v1/products/`)) || (Path(`/api/v1/categories`) || PathPrefix(`/api/v1/categories/`))\
-    \ || (Path(`/api/v1/attributes`) || PathPrefix(`/api/v1/attributes/`))\r\n   \
-    \   entryPoints:\r\n      - web\r\n      service: product-service\r\n      priority:\
-    \ 30\r\n      middlewares:\r\n      - authenticated@file\r\n      - rate-limit-api@file\r\
-    \n      - compress@file\r\n    promotion-admin:\r\n      rule: PathPrefix(`/api/v1/admin/promotion-campaigns`)\
-    \ || PathPrefix(`/api/v1/admin/promotions`) || PathPrefix(`/api/v1/admin/markdown-rules`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: promotion-service\r\n  \
-    \    priority: 40\r\n      middlewares:\r\n      - authenticated@file\r\n    \
-    \  - rate-limit-api@file\r\n      - compress@file\r\n    promotion-discovery:\r\
-    \n      rule: Path(`/api/v1/promotion-discovery`)\r\n      entryPoints:\r\n  \
-    \    - web\r\n      service: promotion-service\r\n      priority: 35\r\n     \
-    \ middlewares:\r\n      - authenticated@file\r\n      - rate-limit-promotion-discovery@file\r\
-    \n      - compress@file\r\n    promotion-me:\r\n      rule: PathPrefix(`/api/v1/me/promotion-vouchers`)\
-    \ || Path(`/api/v1/me/promotion-voucher-suggestions`) || Path(`/api/v1/me/promotion-voucher-claims`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: promotion-service\r\n  \
-    \    priority: 30\r\n      middlewares:\r\n      - authenticated@file\r\n    \
-    \  - rate-limit-api@file\r\n      - compress@file\r\n    review-admin:\r\n   \
-    \   rule: PathPrefix(`/api/v1/admin/reviews`)\r\n      entryPoints:\r\n      -\
-    \ web\r\n      service: review-service\r\n      priority: 40\r\n      middlewares:\r\
-    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    review-public:\r\n      rule: (PathRegexp(`^/api/v1/reviews/products/[^/]+$`)\
-    \ || PathRegexp(`^/api/v1/reviews/products/[^/]+/aggregate$`)) && Method(`GET`)\r\
-    \n      entryPoints:\r\n      - web\r\n      service: review-service\r\n     \
-    \ priority: 40\r\n      middlewares:\r\n      - strip-identity-headers@file\r\n\
-    \      - rate-limit-default@file\r\n      - compress@file\r\n    review-service:\r\
-    \n      rule: PathPrefix(`/api/v1/reviews`)\r\n      entryPoints:\r\n      - web\r\
-    \n      service: review-service\r\n      priority: 30\r\n      middlewares:\r\n\
-    \      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    search-reindex:\r\n      rule: (Path(`/api/v2/search/reindex-runs`) || PathPrefix(`/api/v2/search/reindex-runs/`))\
-    \ && (Method(`GET`) || Method(`POST`))\r\n      entryPoints:\r\n      - web\r\n\
-    \      service: search-service\r\n      priority: 40\r\n      middlewares:\r\n\
-    \      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
-    \n    search-service:\r\n      rule: (Path(`/api/v2/search/products`) || Path(`/api/v2/search/suggestions`)\
-    \ || Path(`/api/v2/search/categories`) || PathRegexp(`^/api/v2/search/categories/[^/]+/facets$`))\
-    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: search-service\r\
-    \n      priority: 10\r\n      middlewares:\r\n      - strip-identity-headers@file\r\
-    \n      - rate-limit-default@file\r\n      - compress@file\r\n    user-service:\r\
-    \n      rule: PathPrefix(`/api/v1/users`)\r\n      entryPoints:\r\n      - web\r\
-    \n      service: user-service\r\n      middlewares:\r\n      - authenticated@file\r\
-    \n  services:\r\n    auth-service:\r\n      loadBalancer:\r\n        servers:\r\
-    \n        - url: http://auth-service.ecommerce.svc.cluster.local:8080\r\n    cart-service:\r\
-    \n      loadBalancer:\r\n        servers:\r\n        - url: http://cart-service.ecommerce.svc.cluster.local:8080\r\
-    \n    checkout-service:\r\n      loadBalancer:\r\n        servers:\r\n       \
-    \ - url: http://checkout-service.ecommerce.svc.cluster.local:8080\r\n        healthCheck:\r\
-    \n          path: /health/ready\r\n          interval: 10s\r\n          timeout:\
-    \ 5s\r\n        serversTransport: business-api@file\r\n    inventory-service:\r\
-    \n      loadBalancer:\r\n        servers:\r\n        - url: http://inventory-service.ecommerce.svc.cluster.local:8080\r\
-    \n        healthCheck:\r\n          path: /actuator/health\r\n          interval:\
-    \ 10s\r\n          timeout: 5s\r\n        serversTransport: business-api@file\r\
-    \n    notification-service:\r\n      loadBalancer:\r\n        servers:\r\n   \
-    \     - url: http://notification-service.ecommerce.svc.cluster.local:8080\r\n\
-    \    order-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
-    \ http://order-service.ecommerce.svc.cluster.local:8080\r\n        healthCheck:\r\
-    \n          path: /actuator/health\r\n          interval: 10s\r\n          timeout:\
-    \ 5s\r\n        serversTransport: business-api@file\r\n    payment-service:\r\n\
-    \      loadBalancer:\r\n        servers:\r\n        - url: http://payment-service.ecommerce.svc.cluster.local:8080\r\
-    \n    product-detail-bff:\r\n      loadBalancer:\r\n        servers:\r\n     \
-    \   - url: http://product-detail-bff.ecommerce.svc.cluster.local:8080\r\n    \
-    \    healthCheck:\r\n          path: /actuator/health/readiness\r\n          interval:\
-    \ 10s\r\n          timeout: 5s\r\n        serversTransport: product-detail-bff@file\r\
-    \n    product-media:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
-    \ http://minio.data.svc.cluster.local:9000\r\n    product-service:\r\n      loadBalancer:\r\
-    \n        servers:\r\n        - url: http://product-service.ecommerce.svc.cluster.local:8081\r\
-    \n        healthCheck:\r\n          path: /actuator/health/readiness\r\n     \
-    \     interval: 10s\r\n          timeout: 5s\r\n        serversTransport: business-api@file\r\
-    \n    promotion-service:\r\n      loadBalancer:\r\n        servers:\r\n      \
-    \  - url: http://promotion-service.ecommerce.svc.cluster.local:8085\r\n      \
-    \  healthCheck:\r\n          path: /actuator/health\r\n          interval: 10s\r\
-    \n          timeout: 5s\r\n        serversTransport: business-api@file\r\n   \
-    \ review-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
-    \ http://review-service.ecommerce.svc.cluster.local:8080\r\n    search-service:\r\
-    \n      loadBalancer:\r\n        servers:\r\n        - url: http://search-service.ecommerce.svc.cluster.local:8080\r\
-    \n    user-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
-    \ http://user-service.ecommerce.svc.cluster.local:8082\r\n"
+    ng s\u1EEDa tay: s\u1EEDa compose\n# (ho\u1EB7c b\u1EA3ng trong generate.py) r\u1ED3\
+    i ch\u1EA1y `python deploy/k8s/generate.py`.\nhttp:\n  routers:\n    auth-service:\n\
+    \      rule: PathPrefix(`/api/v1/auth`)\n      entryPoints:\n      - web\n   \
+    \   service: auth-service\n      middlewares:\n      - strip-identity-headers@file\n\
+    \      - rate-limit-auth@file\n    auth-service-protected:\n      rule: (Path(`/api/v1/auth/sessions`)\
+    \ && (Method(`GET`) || Method(`DELETE`))) || (PathPrefix(`/api/v1/auth/sessions/`)\
+    \ && Method(`DELETE`)) || Path(`/api/v1/auth/password`) || Path(`/api/v1/auth/email-change-requests`)\
+    \ || Path(`/api/v1/auth/email-changes/confirmations`) || Path(`/api/v1/auth/accounts/me/deletion-requests`)\
+    \ || PathPrefix(`/api/v1/auth/admin/`)\n      entryPoints:\n      - web\n    \
+    \  service: auth-service\n      priority: 200\n      middlewares:\n      - authenticated@file\n\
+    \    cart-service:\n      rule: Path(`/api/v1/carts/mine`) || Path(`/api/v1/carts/mine/items`)\n\
+    \      entryPoints:\n      - web\n      service: cart-service\n      middlewares:\n\
+    \      - authenticated@file\n      - rate-limit-api@file\n      - compress@file\n\
+    \    checkout-preview:\n      rule: Path(`/api/v1/checkout/preview`) && Method(`POST`)\n\
+    \      entryPoints:\n      - web\n      service: checkout-service\n      priority:\
+    \ 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-checkout-preview@file\n\
+    \      - compress@file\n    checkout-submissions:\n      rule: PathRegexp(`^/api/v1/checkout/submissions/[0-9a-fA-F-]{36}$`)\
+    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: checkout-service\n\
+    \      priority: 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - retry-connection-only@file\n      - compress@file\n    checkout-submit:\n\
+    \      rule: Path(`/api/v1/checkout/submit`) && Method(`POST`)\n      entryPoints:\n\
+    \      - web\n      service: checkout-service\n      priority: 50\n      middlewares:\n\
+    \      - authenticated@file\n      - rate-limit-checkout-submit@file\n      -\
+    \ compress@file\n    checkout-voucher-options:\n      rule: PathRegexp(`^/api/v1/checkout/previews/[0-9a-fA-F-]{36}/voucher-options$`)\
+    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: checkout-service\n\
+    \      priority: 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-checkout-voucher-options@file\n\
+    \      - retry-connection-only@file\n      - compress@file\n    inventory-admin:\n\
+    \      rule: Path(`/api/v1/admin/inventory`) || PathPrefix(`/api/v1/admin/inventory/`)\n\
+    \      entryPoints:\n      - web\n      service: inventory-service\n      priority:\
+    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    notification-service:\n      rule: PathPrefix(`/api/v1/notifications`)\n\
+    \      entryPoints:\n      - web\n      service: notification-service\n      middlewares:\n\
+    \      - authenticated@file\n    order:\n      rule: PathPrefix(`/api/v1/orders`)\
+    \ || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`)\
+    \ || PathPrefix(`/api/v1/payment-support-tickets/`)\n      entryPoints:\n    \
+    \  - web\n      service: order-service\n      priority: 40\n      middlewares:\n\
+    \      - authenticated@file\n      - rate-limit-api@file\n      - compress@file\n\
+    \    order-admin:\n      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)\
+    \ || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)\n\
+    \      entryPoints:\n      - web\n      service: order-service\n      priority:\
+    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    payment-webhook:\n      rule: Path(`/v1/payments/webhook/stripe`)\n\
+    \      entryPoints:\n      - web\n      service: payment-service\n      priority:\
+    \ 50\n    product-detail-bff:\n      rule: PathPrefix(`/api/v1/storefront/products/`)\
+    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: product-detail-bff\n\
+    \      priority: 30\n      middlewares:\n      - strip-identity-headers@file\n\
+    \      - retry-connection-only@file\n      - rate-limit-default@file\n      -\
+    \ compress@file\n    product-media:\n      rule: PathRegexp(`^/media/.+`) && (Method(`GET`)\
+    \ || Method(`HEAD`))\n      entryPoints:\n      - web\n      service: product-media\n\
+    \      priority: 20\n      middlewares:\n      - strip-identity-headers@file\n\
+    \      - product-media-path@file\n      - rate-limit-default@file\n    product-service:\n\
+    \      rule: (Path(`/api/v1/products`) || PathPrefix(`/api/v1/products/`)) ||\
+    \ (Path(`/api/v1/categories`) || PathPrefix(`/api/v1/categories/`)) || (Path(`/api/v1/attributes`)\
+    \ || PathPrefix(`/api/v1/attributes/`))\n      entryPoints:\n      - web\n   \
+    \   service: product-service\n      priority: 30\n      middlewares:\n      -\
+    \ authenticated@file\n      - rate-limit-api@file\n      - compress@file\n   \
+    \ promotion-admin:\n      rule: PathPrefix(`/api/v1/admin/promotion-campaigns`)\
+    \ || PathPrefix(`/api/v1/admin/promotions`) || PathPrefix(`/api/v1/admin/markdown-rules`)\n\
+    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
+    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    promotion-discovery:\n      rule: Path(`/api/v1/promotion-discovery`)\n\
+    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
+    \ 35\n      middlewares:\n      - authenticated@file\n      - rate-limit-promotion-discovery@file\n\
+    \      - compress@file\n    promotion-me:\n      rule: PathPrefix(`/api/v1/me/promotion-vouchers`)\
+    \ || Path(`/api/v1/me/promotion-voucher-suggestions`) || Path(`/api/v1/me/promotion-voucher-claims`)\n\
+    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
+    \ 30\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    review-admin:\n      rule: PathPrefix(`/api/v1/admin/reviews`)\n\
+    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
+    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    review-public:\n      rule: (PathRegexp(`^/api/v1/reviews/products/[^/]+$`)\
+    \ || PathRegexp(`^/api/v1/reviews/products/[^/]+/aggregate$`)) && Method(`GET`)\n\
+    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
+    \ 40\n      middlewares:\n      - strip-identity-headers@file\n      - rate-limit-default@file\n\
+    \      - compress@file\n    review-service:\n      rule: PathPrefix(`/api/v1/reviews`)\n\
+    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
+    \ 30\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    search-reindex:\n      rule: (Path(`/api/v2/search/reindex-runs`)\
+    \ || PathPrefix(`/api/v2/search/reindex-runs/`)) && (Method(`GET`) || Method(`POST`))\n\
+    \      entryPoints:\n      - web\n      service: search-service\n      priority:\
+    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
+    \      - compress@file\n    search-service:\n      rule: (Path(`/api/v2/search/products`)\
+    \ || Path(`/api/v2/search/suggestions`) || Path(`/api/v2/search/categories`) ||\
+    \ PathRegexp(`^/api/v2/search/categories/[^/]+/facets$`)) && Method(`GET`)\n \
+    \     entryPoints:\n      - web\n      service: search-service\n      priority:\
+    \ 10\n      middlewares:\n      - strip-identity-headers@file\n      - rate-limit-default@file\n\
+    \      - compress@file\n    user-service:\n      rule: PathPrefix(`/api/v1/users`)\n\
+    \      entryPoints:\n      - web\n      service: user-service\n      middlewares:\n\
+    \      - authenticated@file\n  services:\n    auth-service:\n      loadBalancer:\n\
+    \        servers:\n        - url: http://auth-service.ecommerce.svc.cluster.local:8080\n\
+    \    cart-service:\n      loadBalancer:\n        servers:\n        - url: http://cart-service.ecommerce.svc.cluster.local:8080\n\
+    \    checkout-service:\n      loadBalancer:\n        servers:\n        - url:\
+    \ http://checkout-service.ecommerce.svc.cluster.local:8080\n        healthCheck:\n\
+    \          path: /health/ready\n          interval: 30s\n          timeout: 5s\n\
+    \        serversTransport: business-api@file\n    inventory-service:\n      loadBalancer:\n\
+    \        servers:\n        - url: http://inventory-service.ecommerce.svc.cluster.local:8080\n\
+    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
+    \          timeout: 5s\n        serversTransport: business-api@file\n    notification-service:\n\
+    \      loadBalancer:\n        servers:\n        - url: http://notification-service.ecommerce.svc.cluster.local:8080\n\
+    \    order-service:\n      loadBalancer:\n        servers:\n        - url: http://order-service.ecommerce.svc.cluster.local:8080\n\
+    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
+    \          timeout: 5s\n        serversTransport: business-api@file\n    payment-service:\n\
+    \      loadBalancer:\n        servers:\n        - url: http://payment-service.ecommerce.svc.cluster.local:8080\n\
+    \    product-detail-bff:\n      loadBalancer:\n        servers:\n        - url:\
+    \ http://product-detail-bff.ecommerce.svc.cluster.local:8080\n        healthCheck:\n\
+    \          path: /actuator/health/readiness\n          interval: 10s\n       \
+    \   timeout: 5s\n        serversTransport: product-detail-bff@file\n    product-media:\n\
+    \      loadBalancer:\n        servers:\n        - url: http://minio.data.svc.cluster.local:9000\n\
+    \    product-service:\n      loadBalancer:\n        servers:\n        - url: http://product-service.ecommerce.svc.cluster.local:8081\n\
+    \        healthCheck:\n          path: /actuator/health/readiness\n          interval:\
+    \ 10s\n          timeout: 5s\n        serversTransport: business-api@file\n  \
+    \  promotion-service:\n      loadBalancer:\n        servers:\n        - url: http://promotion-service.ecommerce.svc.cluster.local:8085\n\
+    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
+    \          timeout: 5s\n        serversTransport: business-api@file\n    review-service:\n\
+    \      loadBalancer:\n        servers:\n        - url: http://review-service.ecommerce.svc.cluster.local:8080\n\
+    \    search-service:\n      loadBalancer:\n        servers:\n        - url: http://search-service.ecommerce.svc.cluster.local:8080\n\
+    \    user-service:\n      loadBalancer:\n        servers:\n        - url: http://user-service.ecommerce.svc.cluster.local:8082\n"
 kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: api-gateway-etc-traefik-dynamic-g2d9gbfdfd
+  name: api-gateway-etc-traefik-dynamic-mct7mf68cm
   namespace: edge
 ---
 apiVersion: v1
@@ -3486,6 +3913,17 @@ metadata:
   namespace: ecommerce
 spec:
   externalName: postgres.data.svc.cluster.local
+  type: ExternalName
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/part-of: ecommerce
+  name: postgres-ops
+  namespace: ecommerce
+spec:
+  externalName: postgres-ops.data.svc.cluster.local
   type: ExternalName
 ---
 apiVersion: v1
@@ -3756,7 +4194,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: AUTH_DATABASE_HOST
           value: postgres
         - name: AUTH_DATABASE_PORT
@@ -3785,6 +4223,10 @@ spec:
           value: auth-service-local-dev
         - name: AUTH_KEYS_MASTER_KEY
           value: CU5K/J8X8Ys5MfXuFncgDtQ2YOSgDTnDqcQzj+IBpj0=
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-auth-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -3874,9 +4316,9 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: APP_ENV
-          value: development
+          value: production
         - name: CART_REDIS_ADDRS
           value: redis:6379
         - name: CART_REDIS_PASSWORD
@@ -3896,7 +4338,11 @@ spec:
         - name: CART_MEDIA_REQUIRE_HTTPS
           value: 'false'
         - name: CART_LOGGING_LEVEL
-          value: debug
+          value: info
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-cart-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -3912,7 +4358,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -3925,7 +4371,7 @@ spec:
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -3938,7 +4384,7 @@ spec:
       volumes:
       - configMap:
           defaultMode: 493
-          name: cart-service-app-configs-474ff7668d
+          name: cart-service-app-configs-49f4ff2ct6
         name: app-configs
 ---
 apiVersion: apps/v1
@@ -3975,7 +4421,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: local
         - name: SERVER_PORT
@@ -4008,6 +4454,22 @@ spec:
           value: http://localhost:8088/media/placeholder/product.svg
         - name: CHECKOUT_MEDIA_REQUIRE_HTTPS
           value: 'false'
+        - name: CHECKOUT_REDIS_TIMEOUT
+          value: 500ms
+        - name: CHECKOUT_CB_MINIMUM_CALLS
+          value: '40'
+        - name: CHECKOUT_CB_SLOW_CALL_RATE_THRESHOLD
+          value: '80'
+        - name: CHECKOUT_CB_SLOW_CALL_TIMEOUT_RATIO
+          value: '0.9'
+        - name: CHECKOUT_CB_OPEN_DURATION
+          value: 5s
+        - name: JAVA_OPTS
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         - name: CHECKOUT_CLIENT_WARMUP_TIMEOUT
           value: 120s
         image: ecommerce-staging-local-checkout-service:latest
@@ -4033,7 +4495,7 @@ spec:
           limits:
             memory: 1Gi
           requests:
-            cpu: 50m
+            cpu: 150m
             memory: 512Mi
         startupProbe:
           failureThreshold: 120
@@ -4087,11 +4549,11 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: DB_URL
-          value: jdbc:postgresql://postgres:5432/inventory_service
+          value: jdbc:postgresql://postgres-ops:5432/inventory_service
         - name: DB_USERNAME
           value: inventory_service
         - name: DB_PASSWORD
@@ -4100,6 +4562,8 @@ spec:
           value: 'false'
         - name: WORKERS_ENABLED
           value: 'true'
+        - name: INVENTORY_WORKERS_PROJECTOR_INTERVAL
+          value: PT0.25S
         - name: INVENTORY_OUTBOX_VERIFIER_ENABLED
           value: 'true'
         - name: KAFKA_BROKERS
@@ -4109,7 +4573,11 @@ spec:
         - name: KAFKA_SASL_PASSWORD
           value: inventory-service-local-dev
         - name: JAVA_OPTS
-          value: -Xms256m -Xmx768m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-inventory-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4133,7 +4601,7 @@ spec:
           limits:
             memory: 1280Mi
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 512Mi
         startupProbe:
           failureThreshold: 120
@@ -4311,13 +4779,13 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: NOTIFICATION_APP_ENV
           value: development
         - name: NOTIFICATION_APP_ROLE
           value: all
         - name: NOTIFICATION_DATABASE_HOST
-          value: postgres
+          value: postgres-ops
         - name: NOTIFICATION_DATABASE_NAME
           value: notification_db
         - name: NOTIFICATION_DATABASE_USERNAME
@@ -4358,6 +4826,10 @@ spec:
           value: http://localhost:3000
         - name: NOTIFICATION_OUTBOX_PUBLISHER
           value: poller
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-notification-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4402,7 +4874,7 @@ spec:
         - migrate
         - up
         - --dsn
-        - postgres://postgres:postgres@postgres:5432/notification_db?sslmode=disable
+        - postgres://postgres:postgres@postgres-ops:5432/notification_db?sslmode=disable
         command:
         - /app/notifctl
         image: ecommerce-staging-local-notification-service:latest
@@ -4412,7 +4884,7 @@ spec:
       volumes:
       - configMap:
           defaultMode: 493
-          name: notification-service-app-configs-5fgc2mh6c4
+          name: notification-service-app-configs-2kcb6k868h
         name: app-configs
 ---
 apiVersion: apps/v1
@@ -4449,11 +4921,11 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: DB_URL
-          value: jdbc:postgresql://postgres:5432/order_service
+          value: jdbc:postgresql://postgres-ops:5432/order_service
         - name: DB_USERNAME
           value: order_service
         - name: DB_PASSWORD
@@ -4481,7 +4953,11 @@ spec:
         - name: ORDER_FRONTEND_BASE_URL
           value: http://localhost:3000
         - name: JAVA_OPTS
-          value: -Xms256m -Xmx768m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-order-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4505,7 +4981,7 @@ spec:
           limits:
             memory: 1280Mi
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 512Mi
         startupProbe:
           failureThreshold: 120
@@ -4551,11 +5027,11 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: dev
         - name: PAYMENT_DATABASE_URL
-          value: jdbc:postgresql://postgres:5432/payment_service
+          value: jdbc:postgresql://postgres-ops:5432/payment_service
         - name: PAYMENT_DATABASE_USERNAME
           value: payment_service
         - name: DB_PASSWORD
@@ -4585,6 +5061,10 @@ spec:
           value: 2026-08-26.dahlia
         - name: PAYMENT_CRYPTO_LOCAL_KEY
           value: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-payment-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4600,7 +5080,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -4613,7 +5093,7 @@ spec:
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -4647,7 +5127,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SERVER_PORT
           value: '8080'
         - name: PDP_PRODUCT_BASE_URL
@@ -4660,11 +5140,47 @@ spec:
           value: 'true'
         - name: PDP_REVIEW_BASE_URL
           value: http://review-service:8080
+        - name: PDP_PROJECTION_ENABLED
+          value: 'true'
+        - name: PDP_PROJECTION_KAFKA_ENABLED
+          value: 'true'
+        - name: PDP_CATALOG_CACHE_TTL
+          value: 60s
+        - name: PDP_CATALOG_L2_TTL
+          value: 600s
+        - name: PDP_INVENTORY_L1_TTL
+          value: 60s
+        - name: PDP_INVENTORY_L2_TTL
+          value: 300s
+        - name: PDP_REVIEW_L1_TTL
+          value: 60s
+        - name: PDP_REVIEW_L2_TTL
+          value: 300s
+        - name: REDIS_HOST
+          value: redis
+        - name: REDIS_PORT
+          value: '6379'
+        - name: REDIS_PASSWORD
+          value: local-dev-redis-password
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: PDP_KAFKA_SECURITY_PROTOCOL
+          value: SASL_PLAINTEXT
+        - name: KAFKA_SASL_USERNAME
+          value: product-detail-bff
+        - name: KAFKA_SASL_PASSWORD
+          value: product-detail-bff-local-dev
         - name: PDP_MEDIA_CDN_BASE_URL
           value: http://localhost:8088/media
         - name: PDP_MEDIA_PLACEHOLDER_URL
           value: http://localhost:8088/media/placeholder/product.svg
         - name: PDP_MEDIA_REQUIRE_HTTPS
+          value: 'false'
+        - name: JAVA_OPTS
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
           value: 'false'
         image: ecommerce-staging-local-product-detail-bff:latest
         imagePullPolicy: Never
@@ -4689,7 +5205,7 @@ spec:
           limits:
             memory: 1Gi
           requests:
-            cpu: 50m
+            cpu: 150m
             memory: 512Mi
         startupProbe:
           failureThreshold: 120
@@ -4735,7 +5251,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: prod,local
         - name: SERVER_PORT
@@ -4748,6 +5264,14 @@ spec:
           value: product_service
         - name: DB_PASSWORD
           value: product-service-local-dev
+        - name: PRODUCT_REDIS_CACHE_ENABLED
+          value: 'true'
+        - name: REDIS_HOST
+          value: redis
+        - name: REDIS_PORT
+          value: '6379'
+        - name: REDIS_PASSWORD
+          value: local-dev-redis-password
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: kafka:9092
         - name: KAFKA_SASL_USERNAME
@@ -4761,7 +5285,11 @@ spec:
         - name: EXPORT_CURSOR_SECRET
           value: dev-export-cursor-secret
         - name: JAVA_OPTS
-          value: -Xms512m -Xmx1024m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-product-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4787,7 +5315,7 @@ spec:
           limits:
             memory: 1536Mi
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 768Mi
         startupProbe:
           failureThreshold: 120
@@ -4833,7 +5361,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: prod
         - name: SERVER_PORT
@@ -4863,7 +5391,11 @@ spec:
         - name: PRODUCT_BASE_URL
           value: http://product-service:8081
         - name: JAVA_OPTS
-          value: -Xms512m -Xmx1024m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-promotion-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4879,7 +5411,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -4887,12 +5419,12 @@ spec:
           limits:
             memory: 1536Mi
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 768Mi
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -4933,7 +5465,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: SPRING_PROFILES_ACTIVE
           value: prod,local
         - name: SERVER_PORT
@@ -4965,7 +5497,11 @@ spec:
         - name: REVIEW_S3_SECRET_KEY
           value: review-service-local-dev
         - name: JAVA_OPTS
-          value: -Xms512m -Xmx1024m -XX:+UseG1GC
+          value: -Xms256m -Xmx640m -XX:+UseZGC -XX:+ZGenerational -XX:+ExitOnOutOfMemoryError
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-review-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -4981,7 +5517,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -4994,7 +5530,7 @@ spec:
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /actuator/health/liveness
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -5046,7 +5582,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           value: http://otel-collector:4318/v1/traces
         - name: TRACING_SAMPLING_PROBABILITY
-          value: '1.0'
+          value: '0.1'
         - name: KAFKA_BOOTSTRAP
           value: kafka:9092
         - name: KAFKA_SASL_USERNAME
@@ -5065,6 +5601,10 @@ spec:
           value: 01a13593-dab1-784a-83d0-ab76356e93ab,01a138bb-5015-74f4-a226-96e89528ccab,01a13e2f-2fb3-7de8-9890-7702b4231d97,01a1401f-b961-7dc9-abc0-97fae3fd0750,01a1402d-0981-7c79-a275-1cdb918316d7
         - name: SEARCH_STOREFRONT_EXCLUDED_CATEGORY_IDS
           value: 01a1402d-08cb-7584-b7eb-3ae9b9c633b7
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-search-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -5080,7 +5620,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -5093,7 +5633,7 @@ spec:
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -5133,9 +5673,9 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: USER_APP_ENV
-          value: development
+          value: production
         - name: USER_DATABASE_HOST
           value: postgres
         - name: USER_DATABASE_NAME
@@ -5156,6 +5696,10 @@ spec:
           value: user-service-local-dev
         - name: REDIS_PASSWORD
           value: local-dev-redis-password
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-user-service:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -5302,7 +5846,7 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: http://otel-collector:4318
         - name: OTEL_TRACES_SAMPLER_ARG
-          value: '1.0'
+          value: '0.1'
         - name: AUTH_JWT_ISSUER
           value: https://auth.ecommerce.local
         - name: AUTH_JWT_AUDIENCE
@@ -5313,6 +5857,10 @@ spec:
           value: http://auth-service:8080/.well-known/jwks.json
         - name: AUTH_REVOCATION_REDIS_URL
           value: redis://:local-dev-redis-password@redis:6379/0
+        - name: OTEL_SDK_DISABLED
+          value: 'true'
+        - name: MANAGEMENT_TRACING_ENABLED
+          value: 'false'
         image: ecommerce-staging-local-gateway-auth:latest
         imagePullPolicy: Never
         livenessProbe:
@@ -5328,7 +5876,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 5
@@ -5336,12 +5884,12 @@ spec:
           limits:
             memory: 256Mi
           requests:
-            cpu: 50m
+            cpu: 100m
             memory: 32Mi
         startupProbe:
           failureThreshold: 120
           httpGet:
-            path: /health/live
+            path: /health/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 5
@@ -5398,7 +5946,7 @@ spec:
           limits:
             memory: 256Mi
           requests:
-            cpu: 50m
+            cpu: 150m
             memory: 64Mi
         securityContext:
           allowPrivilegeEscalation: false
@@ -5420,11 +5968,11 @@ spec:
       volumes:
       - configMap:
           defaultMode: 493
-          name: api-gateway-etc-traefik-7bt4g8hh66
+          name: api-gateway-etc-traefik-86d55cb6hg
         name: etc-traefik
       - configMap:
           defaultMode: 493
-          name: api-gateway-etc-traefik-dynamic-g2d9gbfdfd
+          name: api-gateway-etc-traefik-dynamic-mct7mf68cm
         name: etc-traefik-dynamic
 ---
 apiVersion: batch/v1
@@ -5486,7 +6034,7 @@ spec:
         name: scripts
       - configMap:
           defaultMode: 493
-          name: kafka-connect-init-connectors-g6k96m6ftt
+          name: kafka-connect-init-connectors-d7hcm4ckh7
         name: connectors
       serviceAccountName: kafka-connect-init
       automountServiceAccountToken: false

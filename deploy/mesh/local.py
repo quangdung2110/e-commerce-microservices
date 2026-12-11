@@ -7,6 +7,7 @@ Requires kubectl, PyYAML, and the pinned Windows tools under .tools/mesh (see RE
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import hashlib
 import json
 import shutil
@@ -42,8 +43,8 @@ def tool(name):
     return next((str(p) for p in candidates.get(name, []) if p.is_file()), None) or shutil.which(name) or name
 
 
-def kube(*args, capture=False, input=None):
-    return run([tool("kubectl"), "--kubeconfig", CONFIG, "--context", CONTEXT, *args],
+def kube(*args, capture=False, input=None, config=CONFIG, context=CONTEXT):
+    return run([tool("kubectl"), "--kubeconfig", config, "--context", context, *args],
                capture=capture, input=input)
 
 
@@ -64,10 +65,10 @@ def load_image(image):
                             "--platform", "linux/amd64", "--digests", "-"], stdin=stream, check=True)
 
 
-def guard():
-    current = run([tool("kubectl"), "--kubeconfig", CONFIG, "config", "current-context"], capture=True).strip()
-    if current != CONTEXT:
-        raise RuntimeError(f"Refusing context {current!r}; expected {CONTEXT!r}")
+def guard(config=CONFIG, context=CONTEXT):
+    current = run([tool("kubectl"), "--kubeconfig", config, "config", "current-context"], capture=True).strip()
+    if current != context:
+        raise RuntimeError(f"Refusing context {current!r}; expected {context!r}")
 
 
 def fetch_charts():
@@ -112,40 +113,43 @@ def create():
          "--kubeconfig", CONFIG, "--wait", "120s"])
 
 
-def install():
-    guard()
+def install(config=CONFIG, context=CONTEXT, tools_dir=TOOLS):
+    guard(config, context)
+    cluster = partial(kube, config=config, context=context)
     run([sys.executable, MESH / "generate.py", "--check"])
     run([sys.executable, ROOT / "deploy/k8s/generate.py", "--check"])
     version = VERSIONS["istio"]["version"]
-    charts = TOOLS / f"istio-{version}/manifests/charts"
+    charts = tools_dir / f"istio-{version}/manifests/charts"
     if not charts.exists():
         raise RuntimeError("Run local.py bootstrap first (official release bundle includes the pinned Helm charts).")
-    kube("apply", "--server-side", "-f", f"https://github.com/kubernetes-sigs/gateway-api/releases/download/"
+    cluster("apply", "--server-side", "-f", f"https://github.com/kubernetes-sigs/gateway-api/releases/download/"
          f"{VERSIONS['gateway_api']['version']}/standard-install.yaml")
     paths = {"base": "base", "istiod": "istio-control/istio-discovery", "cni": "istio-cni", "ztunnel": "ztunnel"}
+    helm = tools_dir / "windows-amd64/helm.exe"
+    helm = helm if helm.is_file() else tool("helm")
     for chart, relative in paths.items():
         release = {"base": "istio-base", "cni": "istio-cni"}.get(chart, chart)
         print(f"Installing {release} {version}", flush=True)
-        run([tool("helm"), "upgrade", "--install", release, charts / relative, "--kubeconfig", CONFIG,
-             "--kube-context", CONTEXT, "-n", "istio-system", "--create-namespace", "--wait", "--timeout", "5m",
+        run([helm, "upgrade", "--install", release, charts / relative, "--kubeconfig", config,
+             "--kube-context", context, "-n", "istio-system", "--create-namespace", "--wait", "--timeout", "5m",
              "-f", MESH / f"helm/{chart}.values.yaml"])
     # Establish enforcement before any application workload is deployed.
     for filename in ("00-namespaces.yaml", "10-serviceaccounts.yaml", "20-peerauthentication.yaml",
                      "30-waypoint.yaml", "40-authorizationpolicies-l4.yaml", "41-authorizationpolicies-ecommerce.yaml",
                      "61-egress-authorizationpolicies.yaml"):
-        kube("apply", "-f", MESH / "generated" / filename)
-    kube("-n", "ecommerce", "rollout", "status", "deployment/ecommerce-waypoint", "--timeout=180s")
+        cluster("apply", "-f", MESH / "generated" / filename)
+    cluster("-n", "ecommerce", "rollout", "status", "deployment/ecommerce-waypoint", "--timeout=180s")
     # HPA needs a metrics-server to scale; keep the required minimum even without one on kind.
-    kube("-n", "ecommerce", "scale", "deployment/ecommerce-waypoint", "--replicas=2")
+    cluster("-n", "ecommerce", "scale", "deployment/ecommerce-waypoint", "--replicas=2")
     egress_waypoint = yaml.safe_load((MESH / "topology.yaml").read_text(encoding="utf-8"))["egress_waypoint"]
-    kube("-n", "ecommerce", "wait", "--for=condition=Programmed", f"gateway/{egress_waypoint}", "--timeout=180s")
-    kube("-n", "ecommerce", "rollout", "status", f"deployment/{egress_waypoint}", "--timeout=180s")
+    cluster("-n", "ecommerce", "wait", "--for=condition=Programmed", f"gateway/{egress_waypoint}", "--timeout=180s")
+    cluster("-n", "ecommerce", "rollout", "status", f"deployment/{egress_waypoint}", "--timeout=180s")
     # Remove obsolete generated entries without touching ServiceEntries managed by other tooling.
-    kube("-n", "ecommerce", "apply", "-f", MESH / "generated/60-serviceentries.yaml", "--prune",
+    cluster("-n", "ecommerce", "apply", "-f", MESH / "generated/60-serviceentries.yaml", "--prune",
          "-l", "app.kubernetes.io/managed-by=deploy-mesh-generate", "--prune-allowlist=networking.istio.io/v1/ServiceEntry")
-    kube("apply", "-f", MESH / "generated/80-networkpolicies.yaml")
+    cluster("apply", "-f", MESH / "generated/80-networkpolicies.yaml")
     for name in ("50-virtualservices.yaml", "51-destinationrules.yaml", "70-telemetry.yaml"):
-        kube("apply", "-f", MESH / "generated" / name)
+        cluster("apply", "-f", MESH / "generated" / name)
 
 
 def stack(image_project=None):

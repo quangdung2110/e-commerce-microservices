@@ -57,7 +57,10 @@ def render(stack, target, images, revision, release):
                     raise ValueError("Payment must use the kind sandbox secret")
         for init in pod.get("initContainers", []):
             if init["image"].startswith("ecommerce-staging-local-"):
-                init["image"] = init["image"].replace("ecommerce-staging-local-", "ecommerce-cd-verification-", 1)
+                if init["name"] != "notification-migrate" or key != ("ecommerce", "notification-service"):
+                    raise ValueError("Unexpected local-only migration image in the rehearsal bundle")
+                init["image"] = images["notification-service"]["reference"]
+                init["imagePullPolicy"] = "IfNotPresent"
         spec["replicas"] = 1
         spec["strategy"] = {"type": "Recreate"}
         deployments[key] = obj
