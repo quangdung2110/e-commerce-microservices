@@ -46,8 +46,9 @@ def request(method, url, payload=None, token=None, key=None, form=False, headers
 
 
 class Scenario:
-    def __init__(self, environ=None, *, cart_retry_delays=()):
+    def __init__(self, environ=None, *, cart_retry_delays=(), require_provider_webhook=False):
         self.cart_retry_delays = cart_retry_delays
+        self.require_provider_webhook = require_provider_webhook
         self.env = dict(os.environ if environ is None else environ)
         if self.env.get("DEPLOYMENT_ENVIRONMENT") != "staging":
             raise ValueError("Mutating E2E is permitted only in staging")
@@ -142,6 +143,9 @@ class Scenario:
         if provider.get("livemode") is not False:
             raise RuntimeError("Refusing to mutate a live PaymentIntent")
         self.stripe("POST", f"payment_intents/{intent}/confirm", {"payment_method": "pm_card_visa", "return_url": self.env["STOREFRONT_URL"] + f"/orders/{order}/payment/complete"}, key=str(uuid.uuid4()))
+        if self.require_provider_webhook:
+            # Let Stripe's delivery finish before replaying the event fetched via its API.
+            self.poll(order, lambda d: d["payment_status"] == "PAID")
         self.replay_webhook(intent)
         paid = self.poll(order, lambda d: d["payment_status"] == "PAID")
         if paid["payment"]["active_attempt_number"] != 1:

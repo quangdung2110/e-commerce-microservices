@@ -314,7 +314,7 @@ def verify(gitops, candidate, output, revision=None):
             continue
         if ready(app, managed, candidate, revision):
             print(f"Argo CD is Synced / Healthy at {revision}; starting Stripe sandbox E2E", flush=True)
-            scenario = Scenario(cart_retry_delays=(1, 2))
+            scenario = Scenario(cart_retry_delays=(1, 2), require_provider_webhook=True)
             if scenario.stripe("GET", "balance").get("livemode") is not False:
                 raise ValueError("Rehearsal requires a verified Stripe sandbox key")
             scenario.run()
