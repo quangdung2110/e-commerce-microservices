@@ -52,7 +52,9 @@ stripe-sandbox-local từ Stripe sandbox. Giữ hai file Secret ngoài Git.
    cấu hình từ source, kiểm tra probe của Traefik với quyền Istio và kiểm tra
    JDBC của sáu ứng dụng khớp nguồn connector. Sau đó nó cài mesh, dữ liệu,
    ConfigMap, Secret, Service và Argo CD.
-2. Sau khi GitOps main chứa bundle đã duyệt, chạy bootstrap-kind.py release
+2. Dispatch CD Staging Rehearsal với ci_run_id và prepare_only=true để
+   tạo PR chứa bundle từ release-manifest đã xác minh. Merge PR GitOps đã
+   duyệt, rồi chạy bootstrap-kind.py release
    với cùng kubeconfig và context. Argo triển khai image digest đã duyệt.
    Job kafka-connect-init nạp các connector từ ConfigMap, kể cả Inventory,
    Order và Payment trên postgres-ops. Sau khi Job hoàn tất, script đọc
