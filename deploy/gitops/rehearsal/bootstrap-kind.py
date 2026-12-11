@@ -46,7 +46,8 @@ def read_secret(path, namespace, keys=None):
 
 
 def base(kube, args, public, private):
-    local.install(config=args.kubeconfig, context=args.context, tools_dir=args.mesh_tools)
+    local.install(config=args.kubeconfig, context=args.context, tools_dir=args.mesh_tools,
+                  manifests=args.mesh_manifests)
     subprocess.run([sys.executable, ROOT / "deploy/k8s/data_credentials.py",
                     "--kubeconfig", args.kubeconfig, "--context", args.context], check=True)
     stripe = read_secret(args.stripe_secret, "ecommerce",
@@ -88,6 +89,7 @@ def main():
     parser.add_argument("--kubeconfig", type=Path, required=True)
     parser.add_argument("--context", required=True)
     parser.add_argument("--mesh-tools", type=Path, default=local.TOOLS)
+    parser.add_argument("--mesh-manifests", type=Path, help="Directory with the four manifests rendered from pinned Istio charts")
     parser.add_argument("--stripe-secret", type=Path)
     parser.add_argument("--argo-install", type=Path)
     parser.add_argument("--gitops-secret", type=Path)

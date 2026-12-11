@@ -113,26 +113,36 @@ def create():
          "--kubeconfig", CONFIG, "--wait", "120s"])
 
 
-def install(config=CONFIG, context=CONTEXT, tools_dir=TOOLS):
+def install(config=CONFIG, context=CONTEXT, tools_dir=TOOLS, manifests=None):
     guard(config, context)
     cluster = partial(kube, config=config, context=context)
     run([sys.executable, MESH / "generate.py", "--check"])
     run([sys.executable, ROOT / "deploy/k8s/generate.py", "--check"])
     version = VERSIONS["istio"]["version"]
     charts = tools_dir / f"istio-{version}/manifests/charts"
-    if not charts.exists():
+    if manifests is None and not charts.exists():
         raise RuntimeError("Run local.py bootstrap first (official release bundle includes the pinned Helm charts).")
     cluster("apply", "--server-side", "-f", f"https://github.com/kubernetes-sigs/gateway-api/releases/download/"
          f"{VERSIONS['gateway_api']['version']}/standard-install.yaml")
-    paths = {"base": "base", "istiod": "istio-control/istio-discovery", "cni": "istio-cni", "ztunnel": "ztunnel"}
-    helm = tools_dir / "windows-amd64/helm.exe"
-    helm = helm if helm.is_file() else tool("helm")
-    for chart, relative in paths.items():
-        release = {"base": "istio-base", "cni": "istio-cni"}.get(chart, chart)
-        print(f"Installing {release} {version}", flush=True)
-        run([helm, "upgrade", "--install", release, charts / relative, "--kubeconfig", config,
-             "--kube-context", context, "-n", "istio-system", "--create-namespace", "--wait", "--timeout", "5m",
-             "-f", MESH / f"helm/{chart}.values.yaml"])
+    if manifests is not None:
+        cluster("apply", "-f", "-", input="apiVersion: v1\nkind: Namespace\nmetadata:\n  name: istio-system\n")
+        for chart in ("base", "istiod", "cni", "ztunnel"):
+            manifest = manifests / f"istio-{chart}.yaml"
+            if not manifest.is_file():
+                raise ValueError(f"Missing rendered mesh manifest: {manifest}")
+            cluster("-n", "istio-system", "apply", "--server-side", "-f", manifest)
+        for workload in ("deployment/istiod", "daemonset/istio-cni-node", "daemonset/ztunnel"):
+            cluster("-n", "istio-system", "rollout", "status", workload, "--timeout=300s")
+    else:
+        paths = {"base": "base", "istiod": "istio-control/istio-discovery", "cni": "istio-cni", "ztunnel": "ztunnel"}
+        helm = tools_dir / "windows-amd64/helm.exe"
+        helm = helm if helm.is_file() else tool("helm")
+        for chart, relative in paths.items():
+            release = {"base": "istio-base", "cni": "istio-cni"}.get(chart, chart)
+            print(f"Installing {release} {version}", flush=True)
+            run([helm, "upgrade", "--install", release, charts / relative, "--kubeconfig", config,
+                 "--kube-context", context, "-n", "istio-system", "--create-namespace", "--wait", "--timeout", "5m",
+                 "-f", MESH / f"helm/{chart}.values.yaml"])
     # Establish enforcement before any application workload is deployed.
     for filename in ("00-namespaces.yaml", "10-serviceaccounts.yaml", "20-peerauthentication.yaml",
                      "30-waypoint.yaml", "40-authorizationpolicies-l4.yaml", "41-authorizationpolicies-ecommerce.yaml",
