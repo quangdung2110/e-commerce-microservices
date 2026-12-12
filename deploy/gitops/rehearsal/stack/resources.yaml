@@ -5070,6 +5070,8 @@ spec:
           value: 'true'
         - name: MANAGEMENT_TRACING_ENABLED
           value: 'false'
+        - name: JAVA_OPTS
+          value: -Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError
         image: ecommerce-staging-local-payment-service:latest
         imagePullPolicy: Never
         livenessProbe:

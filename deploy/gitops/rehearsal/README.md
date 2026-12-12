@@ -63,7 +63,9 @@ stripe-sandbox-local từ Stripe sandbox. Giữ hai file Secret ngoài Git.
    endpoint rehearsal. Chạy kind_preflight.py với cùng kubeconfig và
    context ngay trước khi dispatch chế độ verify-only.
 
-Dùng release-manifest từ cùng source đã render ConfigMap của bundle. Các
+Dùng release-manifest từ cùng source đã render ConfigMap của bundle. Trên
+Windows, đặt `core.autocrlf=false` trước khi checkout source cho bootstrap để
+Kustomize tính cùng hash ConfigMap với runner Linux. Các
 image private cần quyền pull hoặc phải được nạp sẵn theo digest. Init
 container thông báo dùng image của chính Notification từ release-manifest.
 
