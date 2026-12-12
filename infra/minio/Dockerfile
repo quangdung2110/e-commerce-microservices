@@ -7,7 +7,8 @@ WORKDIR /src
 # Keep the upstream server release while applying fixes to dependencies in its binary.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     go get github.com/apache/thrift@v0.24.0 github.com/buger/jsonparser@v1.1.2 \
-        github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 \
+        github.com/go-jose/go-jose/v4@v4.1.6 github.com/go-openapi/swag/yamlutils@v0.27.1 \
+        github.com/klauspost/compress@v1.20.2 \
         github.com/prometheus/prometheus@v0.311.3 github.com/rabbitmq/amqp091-go@v1.13.0 \
         go.opentelemetry.io/otel/sdk@v1.44.0 golang.org/x/crypto@v0.58.0 \
         golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 google.golang.org/grpc@v1.83.2 \
