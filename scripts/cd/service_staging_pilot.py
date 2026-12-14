@@ -39,7 +39,11 @@ class Database:
 
     def migration_env(self, password):
         if self.engine == "flyway":
-            return {"FLYWAY_URL": self.dsn, "FLYWAY_USER": self.owner, "FLYWAY_PASSWORD": password}
+            return {
+                "FLYWAY_URL": self.dsn, "FLYWAY_USER": self.owner, "FLYWAY_PASSWORD": password,
+                # Match the application's history even when its schema does not exist yet.
+                "FLYWAY_DEFAULT_SCHEMA": self.schema, "FLYWAY_SCHEMAS": self.schema,
+            }
         return {"MIGRATE_DATABASE_URL": (
             f"postgres://{quote(self.owner, safe='')}:{quote(password, safe='')}"
             f"@{self.host}:5432/{self.name}?sslmode=disable"
@@ -280,21 +284,23 @@ def snapshot(kube, databases):
     expected_jobs = {f"{WORKLOADS[component][0]}/migration-{component}" for component in databases}
     if expected_jobs != {name for name, job in jobs.items() if job["migration"] and job["complete"]}:
         raise ValueError("Incorrect set of completed staging migration Jobs")
-    histories = {}
-    for component, db in databases.items():
-        if db.engine == "flyway":
-            sql = (f"SELECT version, script, checksum, success FROM {db.schema}.flyway_schema_history "
-                   "ORDER BY installed_rank")
-            expected = "t"
-        else:
-            sql, expected = "SELECT version, dirty FROM public.schema_migrations", "f"
-        history = kube("-n", "data", "exec", f"{db.host}-0", "--", "psql", "-XAt",
-                       "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db.name, "-c", sql,
-                       capture=True).splitlines()
-        if not history or any(row.rsplit("|", 1)[-1] != expected for row in history):
-            raise ValueError(f"Invalid staging migration history for {component}")
-        histories[component] = history
+    histories = {component: migration_history(kube, component, db) for component, db in databases.items()}
     return {"workloads": workloads, "jobs": jobs, "migration_histories": histories}
+
+
+def migration_history(kube, component, db):
+    command = ("-n", "data", "exec", f"{db.host}-0", "--", "psql", "-XAt",
+               "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db.name)
+    if db.engine == "flyway":
+        sql = (f"SELECT version, script, checksum, success FROM {db.schema}.flyway_schema_history "
+               "ORDER BY installed_rank")
+        expected = "t"
+    else:
+        sql, expected = "SELECT version, dirty FROM public.schema_migrations", "f"
+    history = kube(*command, "-c", sql, capture=True).splitlines()
+    if not history or any(row.rsplit("|", 1)[-1] != expected for row in history):
+        raise ValueError(f"Invalid staging migration history for {component}")
+    return {"schema": db.schema, "rows": history}
 
 
 def owned_by(resource, owners):
@@ -441,10 +447,10 @@ def deploy(args, kube, bootstrap, directory):
     apply(kube, [application(component) for component in sorted(WORKLOADS)])
     bootstrap["create_connector_job"](kube, public)
     baseline_sync = wait_sync(kube, baseline_git, WORKLOADS.keys())
+    write_json(args.evidence / "baseline-sync.json", baseline_sync)
     bootstrap["wait_connectors"](kube)
     before = snapshot(kube, databases)
     write_json(args.evidence / "before.json", before)
-    write_json(args.evidence / "baseline-sync.json", baseline_sync)
     proof = {
         "kind": "isolated-staging-rehearsal", "baseline_ci_run": args.baseline_run,
         "baseline_source": revision, "baseline_gitops_revision": baseline_git,

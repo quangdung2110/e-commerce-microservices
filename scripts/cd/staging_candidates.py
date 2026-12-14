@@ -1,4 +1,4 @@
-"""Build three single-source-change images for the service staging rehearsal."""
+"""Build single-source-change images for the service staging rehearsal."""
 
 import argparse
 import filecmp
@@ -20,6 +20,10 @@ CASES = {
     "product-service": (
         "java/services/product-service/src/main/java/com/platform/productservice/ProductServiceApplication.java",
         "        SpringApplication.run(ProductServiceApplication.class, args);",
+    ),
+    "review-service": (
+        "java/services/review-service/src/main/java/com/ecommerce/review/ReviewServiceApplication.java",
+        "        SpringApplication.run(ReviewServiceApplication.class, args);",
     ),
     "notification-service": ("go/services/notification-service/cmd/server/main.go", "func main() {"),
     "cart-service": ("go/services/cart-service/cmd/server/main.go", "func main() {"),
