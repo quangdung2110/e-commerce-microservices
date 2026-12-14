@@ -1,14 +1,16 @@
 """Build three single-source-change images for the service staging rehearsal."""
 
 import argparse
+import filecmp
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
-from common import ROOT, run, write_json
+from common import ROOT, write_json
 
 sys.path.insert(0, str(ROOT / "scripts/ci"))
 from plan import plan
@@ -24,9 +26,7 @@ CASES = {
 }
 
 
-def build_image(directory, source, item, image):
-    dockerfile = source / item["dockerfile"]
-    context = source / item["context"]
+def build_image(directory, context, dockerfile, item, image):
     command = ["docker", "build", "--progress", "plain", "-t", image]
     saw_central = saw_throttle = False
     with subprocess.Popen(
@@ -52,8 +52,16 @@ def build_image(directory, source, item, image):
     subprocess.run([*command, "-f", fallback, "--secret", f"id=maven-settings,src={settings}", context], check=True)
 
 
-def candidate(directory, source, component, relative, entrypoint):
-    path = source / relative
+def candidate(directory, component, relative, entrypoint):
+    selected = plan(ROOT, [relative])["images"]["include"]
+    if [item["name"] for item in selected] != [component]:
+        raise ValueError(f"Expected only the {component} image to be selected")
+    item, = selected
+    original_context = ROOT / item["context"]
+    context = directory / component
+    shutil.copytree(original_context, context)
+    changed_path = (ROOT / relative).relative_to(original_context)
+    path = context / changed_path
     original = path.read_text(encoding="utf-8")
     if original.count(entrypoint) != 1:
         raise ValueError(f"Expected one startup entrypoint for {component}")
@@ -63,17 +71,17 @@ def candidate(directory, source, component, relative, entrypoint):
     else:
         replacement = f'{entrypoint}\n\tprintln("{marker}")'
     path.write_text(original.replace(entrypoint, replacement), encoding="utf-8")
-    try:
-        changed = run(["git", "diff", "--name-only"], cwd=source).splitlines()
-        selected = plan(source, changed)["images"]["include"]
-        if changed != [relative] or [item["name"] for item in selected] != [component]:
-            raise ValueError(f"Expected only the {component} image to be selected")
-        image = f"staging-pilot-{component}:{os.environ['GITHUB_SHA'][:12]}-{os.environ['GITHUB_RUN_ATTEMPT']}"
-        build_image(directory, source, selected[0], image)
-        return {"component": component, "image": image, "source": relative, "marker": marker}
-    finally:
-        # This is the temporary test checkout, never the user's working tree.
-        run(["git", "restore", "--", relative], cwd=source)
+    original_files = {p.relative_to(original_context) for p in original_context.rglob("*") if p.is_file()}
+    copied_files = {p.relative_to(context) for p in context.rglob("*") if p.is_file()}
+    changed = {name for name in original_files | copied_files
+               if name not in original_files or name not in copied_files
+               or not filecmp.cmp(original_context / name, context / name, shallow=False)}
+    if changed != {changed_path}:
+        raise ValueError(f"Expected exactly one changed source file for {component}: {sorted(changed)}")
+    image = f"staging-pilot-{component}:{os.environ['GITHUB_SHA'][:12]}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+    dockerfile = context / (ROOT / item["dockerfile"]).relative_to(original_context)
+    build_image(directory, context, dockerfile, item, image)
+    return {"component": component, "image": image, "source": relative, "marker": marker}
 
 
 def main():
@@ -82,14 +90,9 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="staging-candidates-") as name:
         directory = Path(name)
-        source = directory / "source"
-        run(["git", "worktree", "add", "--quiet", "--detach", source, "HEAD"], cwd=ROOT)
-        try:
-            cases = [candidate(directory, source, component, relative, entrypoint)
-                     for component, (relative, entrypoint) in CASES.items()]
-            write_json(args.output, cases)
-        finally:
-            run(["git", "worktree", "remove", source], cwd=ROOT)
+        cases = [candidate(directory, component, relative, entrypoint)
+                 for component, (relative, entrypoint) in CASES.items()]
+        write_json(args.output, cases)
 
 
 if __name__ == "__main__":
