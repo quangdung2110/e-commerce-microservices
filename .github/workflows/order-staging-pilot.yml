@@ -52,6 +52,21 @@ jobs:
             tar -xz -C "$pilot_tools"
           curl --retry 3 -fsSL https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml -o "$pilot_tools/argocd-install.yaml"
           echo "22b404352546b3bd000cd8354de793e8ca748fc8f3b2798cefe397dc4cafef27  $pilot_tools/argocd-install.yaml" | sha256sum -c -
+          if ! /usr/bin/openssl pkcs12 -help 2>&1 | grep -- '-jdktrust'; then
+            docker build -t order-pilot-openssl - <<'DOCKERFILE'
+          FROM alpine:3.23
+          RUN apk add --no-cache openssl
+          DOCKERFILE
+            docker run --rm order-pilot-openssl openssl pkcs12 -help 2>&1 | grep -- '-jdktrust'
+            cat > "$pilot_tools/openssl" <<'SH'
+          #!/usr/bin/env bash
+          if [[ "${1:-}" != pkcs12 ]]; then
+            exec /usr/bin/openssl "$@"
+          fi
+          exec docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work order-pilot-openssl openssl "$@"
+          SH
+            chmod +x "$pilot_tools/openssl"
+          fi
       - name: Build an Order image with exactly one Java source change
         shell: bash
         run: |
@@ -84,7 +99,15 @@ jobs:
           node="$(python -c "import yaml; print(yaml.safe_load(open('deploy/mesh/kind.yaml'))['nodes'][0]['image'])")"
           kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" --image "$node" --wait 180s
           docker build -t ecommerce-elasticsearch:8.11.0-icu -f loadtest/search-bench/Dockerfile.es loadtest/search-bench
-          docker build -t ecommerce-minio:RELEASE.2025-10-15T17-29-55Z infra/minio
+          gh run download "$BASELINE_RUN" --name release-manifest --dir "$RUNNER_TEMP/order-pilot-baseline"
+          release="$RUNNER_TEMP/order-pilot-baseline/release-manifest.json"
+          minio="$(jq -er '.images[] | select(.name == "minio") | .reference' "$release")"
+          revision="$(jq -er '.revision' "$release")"
+          gh attestation verify "oci://$minio" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml" \
+            --source-digest "$revision" --source-ref refs/heads/main --deny-self-hosted-runners
+          docker pull "$minio"
+          docker tag "$minio" ecommerce-minio:RELEASE.2025-10-15T17-29-55Z
           docker build -t ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z -f infra/minio/Dockerfile.mc infra/minio
           kind load docker-image --name "$CLUSTER" "$PILOT_CANDIDATE" ecommerce-elasticsearch:8.11.0-icu \
             ecommerce-minio:RELEASE.2025-10-15T17-29-55Z ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z
