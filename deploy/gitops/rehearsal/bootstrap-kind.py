@@ -93,11 +93,19 @@ def release(kube, public):
 
 
 def start_connectors(kube, public):
+    create_connector_job(kube, public)
+    wait_connectors(kube)
+
+
+def create_connector_job(kube, public):
     job, = [obj for obj in public if obj["kind"] == "Job" and obj["metadata"]["name"] == "kafka-connect-init"]
     # Allow Argo and the migrations to initialize the outbox tables on a cold cluster.
     container = job["spec"]["template"]["spec"]["containers"][0]
     next(item for item in container["env"] if item["name"] == "TIMEOUT_SECONDS")["value"] = "1500"
     apply(kube, [job])
+
+
+def wait_connectors(kube):
     kube("-n", "data", "wait", "--for=condition=complete", "job/kafka-connect-init", "--timeout=27m")
     preflight(lambda *arguments: kube(*arguments, capture=True))
 
