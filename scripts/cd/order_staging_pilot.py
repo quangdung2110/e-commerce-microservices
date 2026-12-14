@@ -137,24 +137,27 @@ def publish(git, directory, message):
     with tarfile.open(fileobj=archive, mode="w:gz") as tar:
         tar.add(bare, arcname="pilot.git")
     subprocess.run(["kubectl", "--context", CONTEXT, "-n", "argocd", "exec", "-i",
-                    "deployment/order-pilot-git", "--", "tar", "-xz", "-C", "/git"],
+                    "deployment/order-pilot-git", "--", "tar", "-xz", "-f", "-", "-C", "/git"],
                    input=archive.getvalue(), check=True)
     return revision
 
 
-def wait_sync(kube, name, revision):
+def wait_sync(kube, name, revision, rollout=True):
     kube("-n", "argocd", "annotate", "application", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
     until = time.monotonic() + 720
     while time.monotonic() < until:
         item = json.loads(kube("-n", "argocd", "get", "application", name, "-o", "json", capture=True))
         status = item.get("status", {})
         operation = status.get("operationState", {})
-        if operation.get("syncResult", {}).get("revision") == revision:
+        operation_revision = operation.get("syncResult", {}).get("revision")
+        if operation_revision == revision:
             if operation.get("phase") in {"Failed", "Error"}:
                 raise RuntimeError(f"{name} failed to sync: {operation.get('message')}")
-            if (operation.get("phase") == "Succeeded" and status["sync"]["status"] == "Synced"
-                    and status["health"]["status"] == "Healthy"):
-                return operation
+        sync = status.get("sync", {})
+        healthy = status.get("health", {}).get("status") == "Healthy"
+        deployed = operation_revision == revision and operation.get("phase") == "Succeeded"
+        if sync.get("revision") == revision and sync.get("status") == "Synced" and healthy and (deployed or not rollout):
+            return operation
         time.sleep(5)
     raise TimeoutError(f"{name} did not finish sync of {revision}")
 
@@ -225,6 +228,21 @@ def verify(before, after, operation):
         raise ValueError("A code-only update changed or skipped the baseline Flyway history")
 
 
+def fit_rehearsal_node(resources):
+    # Keep limits and probes from the staging rehearsal. Its aggregate scheduler requests
+    # plus Istio and the kind control plane can exceed the four CPUs of a hosted runner.
+    for item in resources:
+        if item["kind"] not in {"Deployment", "StatefulSet"}:
+            continue
+        for container in item["spec"]["template"]["spec"]["containers"]:
+            requests = container.get("resources", {}).get("requests", {})
+            if "cpu" in requests:
+                cpu = str(requests["cpu"])
+                millicores = float(cpu[:-1]) if cpu.endswith("m") else float(cpu) * 1000
+                if millicores > 50:
+                    requests["cpu"] = "50m"
+
+
 def deploy(args, kube, bootstrap, directory):
     apply = bootstrap["apply"]
     revision, images = release_images(args.baseline_run, directory)
@@ -232,6 +250,7 @@ def deploy(args, kube, bootstrap, directory):
             "deploy/gitops/rehearsal/render-stack.py", "java/services/order-service"]):
         raise ValueError("Baseline CI must match the rehearsal manifests and unmodified Order source")
     public, private = runpy.run_path(str(REHEARSAL / "render-stack.py"))["render"]()
+    fit_rehearsal_node(public)
     git = bundles(public, directory, images, revision)
     run(["git", "init", "-q", "-b", "main", str(git)])
     run(["git", "config", "user.name", "Order staging pilot"], cwd=git)
@@ -286,10 +305,11 @@ def deploy(args, kube, bootstrap, directory):
         raise ValueError("The candidate changed a GitOps manifest outside Order")
     candidate_git = publish(git, directory, "Deploy the code-only Order candidate")
     operation = wait_sync(kube, ORDER_APP, candidate_git)
-    time.sleep(20)
+    peer_operation = wait_sync(kube, PEERS_APP, candidate_git, rollout=False)
     after = snapshot(kube)
     write_json(args.evidence / "after.json", after)
     write_json(args.evidence / "order-sync.json", operation)
+    write_json(args.evidence / "peer-sync.json", peer_operation)
     verify(before, after, operation)
     if MARKER not in kube("-n", ORDER[0], "logs", "deployment/order-service", capture=True):
         raise ValueError("The changed Java source was not observed in the new Order pod")
