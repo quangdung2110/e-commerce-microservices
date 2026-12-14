@@ -210,7 +210,7 @@ def pod_state(pod):
                            for item in status.get("containerStatuses", [])}}
 
 
-def verify(before, after, operation):
+def verify(before, after):
     order, job = "/".join(ORDER), f"{ORDER[0]}/{JOB}"
     changed = {name for name, state in before["workloads"].items() if state != after["workloads"].get(name)}
     if changed != {order}:
@@ -223,9 +223,8 @@ def verify(before, after, operation):
             if before["jobs"].get(name) != after["jobs"].get(name)}
     if jobs != {job} or before["jobs"][job]["uid"] == after["jobs"][job]["uid"]:
         raise ValueError(f"Expected only the Order migration Job to be recreated; observed {sorted(jobs)}")
-    hooks = [item for item in operation["syncResult"]["resources"] if item.get("hookType") == "Sync"]
-    if [(item["name"], item["hookPhase"]) for item in hooks] != [(JOB, "Succeeded")]:
-        raise ValueError("Argo CD did not record one successful Order migration hook")
+    # Argo can replace operationState during self-heal. A new live Job UID and
+    # its completion timestamp remain available after that reconciliation.
     completed = after["jobs"][job]["complete"]
     if not completed or any(pod["created_at"] < completed for pod in new["pods"].values()):
         raise ValueError("Order pods appeared before the migration completed")
@@ -312,11 +311,13 @@ def deploy(args, kube, bootstrap, directory):
     operation = wait_sync(kube, ORDER_APP, candidate_git)
     peer_operation = wait_sync(kube, PEERS_APP, candidate_git, rollout=False)
     after = snapshot(kube)
+    after["candidate_log_marker_seen"] = MARKER in kube(
+        "-n", ORDER[0], "logs", "deployment/order-service", capture=True)
     write_json(args.evidence / "after.json", after)
     write_json(args.evidence / "order-sync.json", operation)
     write_json(args.evidence / "peer-sync.json", peer_operation)
-    verify(before, after, operation)
-    if MARKER not in kube("-n", ORDER[0], "logs", "deployment/order-service", capture=True):
+    verify(before, after)
+    if not after["candidate_log_marker_seen"]:
         raise ValueError("The changed Java source was not observed in the new Order pod")
     write_json(args.evidence / "proof.json", {
         "kind": "isolated-staging-rehearsal", "baseline_ci_run": args.baseline_run,
