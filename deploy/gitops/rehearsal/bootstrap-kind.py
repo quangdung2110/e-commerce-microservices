@@ -89,6 +89,10 @@ def base(kube, args, public, private):
 
 def release(kube, public):
     kube("apply", "-f", str(HERE / "kind-staging-application.yaml"))
+    start_connectors(kube, public)
+
+
+def start_connectors(kube, public):
     job, = [obj for obj in public if obj["kind"] == "Job" and obj["metadata"]["name"] == "kafka-connect-init"]
     # Allow Argo and the migrations to initialize the outbox tables on a cold cluster.
     container = job["spec"]["template"]["spec"]["containers"][0]
