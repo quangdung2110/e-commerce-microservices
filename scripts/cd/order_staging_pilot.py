@@ -22,7 +22,7 @@ REHEARSAL = ROOT / "deploy/gitops/rehearsal"
 CONTEXT = "kind-ecommerce-rehearsal-order-pilot"
 ORDER = ("ecommerce", "order-service")
 JOB = "migration-order-service"
-GIT_URL = "http://order-pilot-git.argocd.svc.cluster.local/pilot.git"
+GIT_URL = "git://order-pilot-git.argocd.svc.cluster.local/pilot.git"
 ORDER_APP = "staging-pilot-order"
 PEERS_APP = "staging-pilot-peers"
 MARKER = "Order staging pilot candidate"
@@ -109,14 +109,17 @@ def git_server(kube, apply):
         resource("Deployment", "order-pilot-git", "argocd", {
             "replicas": 1, "selector": {"matchLabels": labels},
             "template": {"metadata": {"labels": labels}, "spec": {
+                "securityContext": {"fsGroup": 999},
                 "volumes": [{"name": "repositories", "emptyDir": {}}],
-                "containers": [{"name": "git-http", "image": "busybox:1.36",
-                                "args": ["httpd", "-f", "-p", "8080", "-h", "/git"],
+                "containers": [{"name": "git", "image": "quay.io/argoproj/argocd:v3.6.3",
+                                "command": ["git", "daemon", "--reuseaddr", "--export-all",
+                                            "--base-path=/git", "--listen=0.0.0.0", "/git"],
+                                "readinessProbe": {"tcpSocket": {"port": 9418}},
                                 "volumeMounts": [{"name": "repositories", "mountPath": "/git"}]}],
             }},
         }, "apps/v1"),
         resource("Service", "order-pilot-git", "argocd", {
-            "selector": labels, "ports": [{"port": 80, "targetPort": 8080}],
+            "selector": labels, "ports": [{"port": 9418, "targetPort": 9418}],
         }),
     ])
     kube("-n", "argocd", "rollout", "status", "deployment/order-pilot-git", "--timeout=180s")
@@ -131,13 +134,12 @@ def publish(git, directory, message):
         run(["git", "push", str(bare), "main"], cwd=git)
     else:
         run(["git", "clone", "--bare", str(git), str(bare)])
-    run(["git", "update-server-info"], cwd=bare)
     # Publish only the non-secret staging manifests. The Git directory stays inside kind.
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as tar:
         tar.add(bare, arcname="pilot.git")
     subprocess.run(["kubectl", "--context", CONTEXT, "-n", "argocd", "exec", "-i",
-                    "deployment/order-pilot-git", "--", "tar", "-xz", "-f", "-", "-C", "/git"],
+                    "deployment/order-pilot-git", "--", "tar", "-xz", "-f", "-", "--no-same-owner", "-C", "/git"],
                    input=archive.getvalue(), check=True)
     return revision
 
@@ -148,6 +150,9 @@ def wait_sync(kube, name, revision, rollout=True):
     while time.monotonic() < until:
         item = json.loads(kube("-n", "argocd", "get", "application", name, "-o", "json", capture=True))
         status = item.get("status", {})
+        for condition in status.get("conditions", []):
+            if condition["type"] in {"ComparisonError", "InvalidSpecError"}:
+                raise RuntimeError(f"{name}: {condition['message']}")
         operation = status.get("operationState", {})
         operation_revision = operation.get("syncResult", {}).get("revision")
         if operation_revision == revision:
@@ -290,8 +295,8 @@ def deploy(args, kube, bootstrap, directory):
     git_server(kube, apply)
     baseline_git = publish(git, directory, "Bootstrap Order and its peers")
     apply(kube, [application(PEERS_APP, "peers"), application(ORDER_APP, "order")])
-    bootstrap["start_connectors"](kube, public)
     wait_sync(kube, ORDER_APP, baseline_git)
+    bootstrap["start_connectors"](kube, public)
     wait_sync(kube, PEERS_APP, baseline_git)
     before = snapshot(kube)
     write_json(args.evidence / "before.json", before)
