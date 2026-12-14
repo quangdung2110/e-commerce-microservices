@@ -28,7 +28,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       BASELINE_RUN: ${{ inputs.baseline_run || '48922717406' }}
-      KUBECONFIG: ${{ runner.temp }}/order-pilot.kubeconfig
       CLUSTER: ecommerce-rehearsal-order-pilot
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -41,6 +40,7 @@ jobs:
       - name: Prepare the isolated staging tools
         shell: bash
         run: |
+          echo "KUBECONFIG=$RUNNER_TEMP/order-pilot.kubeconfig" >> "$GITHUB_ENV"
           python -m pip install -r deploy/checks/requirements.txt
           pilot_tools="$RUNNER_TEMP/order-pilot-tools"
           mkdir -p "$pilot_tools"
@@ -69,14 +69,17 @@ jobs:
           path.write_text(source.replace(startup, '        System.out.println("Order staging pilot candidate");\n' + startup),
                           encoding="utf-8")
           PY
-          changes="$(diff -qr java/services/order-service "$candidate_source" | cut -d ' ' -f 2)"
-          test "$changes" = java/services/order-service/src/main/java/com/ecommerce/order/OrderServiceApplication.java
+          diff_status=0
+          changes="$(diff -qr java/services/order-service "$candidate_source")" || diff_status=$?
+          test "$diff_status" = 1
+          test "$(cut -d ' ' -f 2 <<< "$changes")" = java/services/order-service/src/main/java/com/ecommerce/order/OrderServiceApplication.java
           candidate="order-staging-pilot:${GITHUB_SHA:0:12}-${GITHUB_RUN_ATTEMPT}"
           docker build -t "$candidate" "$candidate_source"
           echo "PILOT_CANDIDATE=$candidate" >> "$GITHUB_ENV"
       - name: Start kind and load rehearsal infrastructure images
         shell: bash
         run: |
+          sudo sysctl -w vm.max_map_count=262144
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           node="$(python -c "import yaml; print(yaml.safe_load(open('deploy/mesh/kind.yaml'))['nodes'][0]['image'])")"
           kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" --image "$node" --wait 180s

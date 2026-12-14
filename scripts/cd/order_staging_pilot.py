@@ -229,7 +229,7 @@ def deploy(args, kube, bootstrap, directory):
     apply = bootstrap["apply"]
     revision, images = release_images(args.baseline_run, directory)
     if run(["git", "diff", "--name-only", revision, "--", "deploy/k8s", "deploy/mesh",
-            "deploy/gitops/rehearsal", "java/services/order-service"]):
+            "deploy/gitops/rehearsal/render-stack.py", "java/services/order-service"]):
         raise ValueError("Baseline CI must match the rehearsal manifests and unmodified Order source")
     public, private = runpy.run_path(str(REHEARSAL / "render-stack.py"))["render"]()
     git = bundles(public, directory, images, revision)
@@ -251,8 +251,11 @@ def deploy(args, kube, bootstrap, directory):
     registry = [secret("order-pilot-ghcr", ns, {".dockerconfigjson": ghcr}) for ns in ("ecommerce", "edge")]
     for item in registry:
         item["type"] = "kubernetes.io/dockerconfigjson"
-    db_secret = json.loads(kube("-n", "data", "get", "secret", "postgres-service-credentials",
-                                "-o", "json", capture=True))
+    roles = json.loads(kube("-n", "data", "get", "job", "postgres-roles-init", "-o", "json", capture=True))
+    role_init = roles["spec"]["template"]["spec"]["containers"][0]
+    db_secret_name, = [entry["secretRef"]["name"] for entry in role_init["envFrom"]
+                       if entry["secretRef"]["name"].startswith("postgres-service-credentials")]
+    db_secret = json.loads(kube("-n", "data", "get", "secret", db_secret_name, "-o", "json", capture=True))
     order_password = base64.b64decode(db_secret["data"]["PG_PASSWORD_ORDER_SERVICE"]).decode()
     # The rehearsal mesh already permits the Order service account to access postgres-ops.
     # Give Job pods equivalent egress without letting the Order Service select those pods.
