@@ -421,11 +421,19 @@ def deploy(args, kube, bootstrap, directory):
     args.gitops_secret, args.stripe_secret = directory / "repo.yaml", directory / "stripe.yaml"
     args.gitops_secret.write_text(yaml.safe_dump(secret(GIT_SERVER, "argocd",
                                                         {"type": "git", "url": GIT_URL}, True)), encoding="utf-8")
-    args.stripe_secret.write_text(yaml.safe_dump(secret("stripe-sandbox-local", "ecommerce", {
-        "PAYMENT_STRIPE_SECRET_KEY": "sk_test_service_pilot",
-        "PAYMENT_STRIPE_PUBLISHABLE_KEY": "pk_test_service_pilot",
-        "PAYMENT_STRIPE_WEBHOOK_SECRETS": "whsec_service_pilot",
-    })), encoding="utf-8")
+    # Payment's dev startup guard accepts the repository's paired placeholders.
+    payment, = [item for item in yaml.safe_load_all(
+        (ROOT / "deploy/k8s/services/payment-service.yaml").read_text(encoding="utf-8"))
+        if item and item["kind"] == "Deployment"]
+    payment_env = {item["name"]: item.get("value")
+                   for item in payment["spec"]["template"]["spec"]["containers"][0]["env"]}
+    stripe = {name: payment_env[name] for name in
+              ("PAYMENT_STRIPE_SECRET_KEY", "PAYMENT_STRIPE_PUBLISHABLE_KEY", "PAYMENT_STRIPE_WEBHOOK_SECRETS")}
+    if payment_env["SPRING_PROFILES_ACTIVE"] != "dev" or not all(
+            value.endswith("_local_change_me") for value in stripe.values()):
+        raise ValueError("The isolated rollout rehearsal requires the paired local Stripe fixtures")
+    args.stripe_secret.write_text(yaml.safe_dump(secret("stripe-sandbox-local", "ecommerce", stripe)),
+                                  encoding="utf-8")
     bootstrap["base"](kube, args, public, private)
     apply(kube, workload_secrets(kube, databases))
     git_server(kube, apply)
