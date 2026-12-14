@@ -89,7 +89,15 @@ jobs:
           test "$diff_status" = 1
           test "$(cut -d ' ' -f 2 <<< "$changes")" = java/services/order-service/src/main/java/com/ecommerce/order/OrderServiceApplication.java
           candidate="order-staging-pilot:${GITHUB_SHA:0:12}-${GITHUB_RUN_ATTEMPT}"
-          docker build -t "$candidate" "$candidate_source"
+          build_log="$(mktemp)"
+          if ! docker build --progress plain -t "$candidate" "$candidate_source" 2>&1 | tee "$build_log"; then
+            grep -q 'repo.maven.apache.org/maven2' "$build_log"
+            grep -Eqi '(HTTP Status|status code): 429([^[:digit:]]|$)' "$build_log"
+            cp scripts/ci/maven-central-mirror.xml "$candidate_source/pilot-maven-settings.xml"
+            sed -i '/^COPY pom.xml /a COPY pilot-maven-settings.xml /app/pilot-maven-settings.xml' "$candidate_source/Dockerfile"
+            sed -i 's|^RUN mvn |RUN mvn --strict-checksums --settings /app/pilot-maven-settings.xml |' "$candidate_source/Dockerfile"
+            docker build --progress plain -t "$candidate" "$candidate_source"
+          fi
           echo "PILOT_CANDIDATE=$candidate" >> "$GITHUB_ENV"
       - name: Start kind and load rehearsal infrastructure images
         shell: bash
