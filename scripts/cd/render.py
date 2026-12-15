@@ -453,6 +453,15 @@ def bootstrap_resources(config):
         mesh_app["metadata"]["name"] = mesh_project["metadata"]["name"]
         mesh_app["spec"]["project"] = mesh_project["metadata"]["name"]
         mesh_app["spec"]["source"]["path"] = f"bootstrap/{environment}/mesh"
-        result[environment] = {"namespace": namespace, "argocd": [project, app, mesh_project, mesh_app],
+        apps = [app]
+        if environment == "staging":
+            from staging_layout import CHECKS, app_name, applications
+            apps = applications(app, catalog())
+            checks = project["metadata"]["name"] + "/" + app_name(CHECKS)
+            project["spec"]["roles"] = [{"name": "release-checks", "policies": [
+                f"p, proj:ecommerce-staging:release-checks, applications, {action}, {checks}, allow"
+                for action in ("get", "sync")
+            ]}]
+        result[environment] = {"namespace": namespace, "argocd": [project, *apps, mesh_project, mesh_app],
                                "mesh": transport.platform_resources(p)}
     return result

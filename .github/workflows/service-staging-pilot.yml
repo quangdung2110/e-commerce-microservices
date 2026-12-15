@@ -1,0 +1,121 @@
+name: Service staging isolation
+
+on:
+  push:
+    branches: [codex/order-staging-pilot]
+  workflow_dispatch:
+    inputs:
+      baseline_run:
+        description: Successful main CI run for the rehearsal baseline
+        type: string
+        required: true
+        default: '48922717406'
+
+permissions:
+  actions: read
+  attestations: read
+  contents: read
+  packages: read
+
+concurrency:
+  group: service-staging-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  staging-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_RUN: ${{ inputs.baseline_run || '48922717406' }}
+      CLUSTER: ecommerce-rehearsal-service-pilot
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare the isolated staging tools
+        shell: bash
+        run: |
+          echo "KUBECONFIG=$RUNNER_TEMP/service-pilot.kubeconfig" >> "$GITHUB_ENV"
+          python -m pip install -r deploy/checks/requirements.txt
+          pilot_tools="$RUNNER_TEMP/order-pilot-tools"
+          mkdir -p "$pilot_tools"
+          curl --retry 3 -fsSL https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 -o "$pilot_tools/kind"
+          chmod +x "$pilot_tools/kind"
+          echo "$pilot_tools" >> "$GITHUB_PATH"
+          istio_version="$(python -c "import yaml; print(yaml.safe_load(open('deploy/mesh/versions.yaml'))['istio']['version'])")"
+          curl --retry 3 -fsSL "https://github.com/istio/istio/releases/download/${istio_version}/istio-${istio_version}-linux-amd64.tar.gz" |
+            tar -xz -C "$pilot_tools"
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml -o "$pilot_tools/argocd-install.yaml"
+          echo "22b404352546b3bd000cd8354de793e8ca748fc8f3b2798cefe397dc4cafef27  $pilot_tools/argocd-install.yaml" | sha256sum -c -
+          if ! /usr/bin/openssl pkcs12 -help 2>&1 | grep -- '-jdktrust'; then
+            docker build -t order-pilot-openssl - <<'DOCKERFILE'
+          FROM alpine:3.23
+          RUN apk add --no-cache openssl
+          DOCKERFILE
+            docker run --rm order-pilot-openssl openssl pkcs12 -help 2>&1 | grep -- '-jdktrust'
+            cat > "$pilot_tools/openssl" <<'SH'
+          #!/usr/bin/env bash
+          if [[ "${1:-}" != pkcs12 ]]; then
+            exec /usr/bin/openssl "$@"
+          fi
+          exec docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work order-pilot-openssl openssl "$@"
+          SH
+            chmod +x "$pilot_tools/openssl"
+          fi
+      - name: Verify the staging delivery PR and guardrails
+        run: python -m unittest discover -s scripts/cd/tests -p 'test_service_staging.py'
+      - name: Build one code-only candidate per case using the CI planner
+        shell: bash
+        run: |
+          python -u scripts/cd/staging_candidates.py --output "$RUNNER_TEMP/service-pilot-candidates.json"
+      - name: Start kind and load rehearsal infrastructure images
+        shell: bash
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node="$(python -c "import yaml; print(yaml.safe_load(open('deploy/mesh/kind.yaml'))['nodes'][0]['image'])")"
+          kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" --image "$node" --wait 180s
+          docker build -t ecommerce-elasticsearch:8.11.0-icu -f loadtest/search-bench/Dockerfile.es loadtest/search-bench
+          gh run download "$BASELINE_RUN" --name release-manifest --dir "$RUNNER_TEMP/order-pilot-baseline"
+          release="$RUNNER_TEMP/order-pilot-baseline/release-manifest.json"
+          minio="$(jq -er '.images[] | select(.name == "minio") | .reference' "$release")"
+          revision="$(jq -er '.revision' "$release")"
+          gh attestation verify "oci://$minio" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml" \
+            --source-digest "$revision" --source-ref refs/heads/main --deny-self-hosted-runners
+          docker pull "$minio"
+          docker tag "$minio" ecommerce-minio:RELEASE.2025-10-15T17-29-55Z
+          docker build -t ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z -f infra/minio/Dockerfile.mc infra/minio
+          candidates="$(jq -er '.[].image' "$RUNNER_TEMP/service-pilot-candidates.json")"
+          mapfile -t images <<< "$candidates"
+          kind load docker-image --name "$CLUSTER" "${images[@]}" ecommerce-elasticsearch:8.11.0-icu \
+            ecommerce-minio:RELEASE.2025-10-15T17-29-55Z ecommerce-minio-mc:RELEASE.2025-08-13T08-35-41Z
+      - name: Verify independent service rollouts and migration Jobs
+        shell: bash
+        run: |
+          python -u scripts/cd/service_staging_pilot.py --kubeconfig "$KUBECONFIG" \
+            --mesh-tools "$RUNNER_TEMP/order-pilot-tools" --argo-install "$RUNNER_TEMP/order-pilot-tools/argocd-install.yaml" \
+            --baseline-run "$BASELINE_RUN" --candidates "$RUNNER_TEMP/service-pilot-candidates.json" \
+            --evidence "$RUNNER_TEMP/service-pilot-evidence"
+      - name: Show disposable cluster status on failure
+        if: failure()
+        shell: bash
+        run: |
+          if test -f "$KUBECONFIG"; then
+            kubectl --request-timeout=10s get nodes,pods,deployments,jobs -A -o wide || true
+            kubectl --request-timeout=10s get applications.argoproj.io -n argocd || true
+            kubectl --request-timeout=10s get events -A --field-selector type=Warning || true
+          fi
+      - name: Upload service rollout evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: service-staging-pilot
+          path: ${{ runner.temp }}/service-pilot-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 14
