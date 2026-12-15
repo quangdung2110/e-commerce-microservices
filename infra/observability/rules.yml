@@ -299,7 +299,7 @@ groups:
           runbook_url: 'http://localhost:3001/d/backend-observability'
           description: 'Source partition offset is intentionally held to prevent silent event loss (Step 2). Restore DLQ topic/ACL/broker availability. See docs/operations/kafka-runbooks.md#rb-02--dlq-publish-failure-offset-hold--manual-redrive.'
       - alert: KafkaOutboxReceiptLagHigh
-        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"payment-outbox-receipts|promotion-outbox-receipts"}) > 500
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"payment-outbox-receipts|promotion-outbox-receipts|product-outbox-receipts|review-outbox-receipts"}) > 500
         for: 10m
         labels: {severity: warning, owner: backend}
         annotations:

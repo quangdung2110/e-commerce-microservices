@@ -44,8 +44,8 @@ payment-service       group   Read    payment-webhook-processor
 payment-service       group   Read    payment-outbox-receipts
 
 # Describe: KafkaCatalogOffsetProvider đọc end offset của topic catalog cho phiên export.
-product-service       topic   Read    t.promotion.markdown.events
-product-service       group   Read    product-markdown-consumer
+product-service       topic   Read    t.promotion.markdown.events t.product.events t.category.events t.catalog.control.events
+product-service       group   Read    product-markdown-consumer product-outbox-receipts
 product-service       topic   Write   t.promotion.markdown.events.dlq
 product-service       topic   Describe   t.product.events t.category.events
 
@@ -54,7 +54,7 @@ promotion-service     group   Read    promotion-product-tombstone-consumer promo
 promotion-service     topic   Write   t.product.events.promotion.dlq
 
 review-service        topic   Read    t.order.events t.review.events t.auth.events
-review-service        group   Read    review-order-sync review-privacy-sync review-rating-aggregator
+review-service        group   Read    review-order-sync review-privacy-sync review-rating-aggregator review-outbox-receipts
 review-service        topic   Write   t.order.events.dlq t.review.events.dlq t.auth.events.dlq
 
 # search-reindex-<run>: consumer tạm của ReindexCatchUp.

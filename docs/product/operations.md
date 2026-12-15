@@ -100,7 +100,10 @@ hay local stock fallback.
 Product không có scheduled job. Promotion chịu trách nhiệm ghi ACTIVE full payload hoặc INACTIVE tombstone qua
 outbox tại logical campaign boundary và tự phục hồi schedule; Product theo dõi propagation
 delay. Product Consumer và runbook replay xử lý sự cố delivery. Outbox retention thuộc
-Platform/DB lifecycle và chưa được chạy trong Product application.
+Platform/DB lifecycle. Product ghi receipt sau khi đối chiếu ID, key, payload
+và topic đích với outbox. Cleanup bằng DELETE chỉ áp dụng cho event đã có
+receipt và đủ tuổi lưu trữ. Khi mất replication slot, dùng
+[runbook đối soát và replay CDC](../observability/outbox-receipt-recovery.md#product-và-review).
 
 
 ## Alerts và runbooks

@@ -133,9 +133,9 @@ late/replayed input from writing that direct identity back.
 - Entitlements exist only after Order publishes `ORDER_COMPLETED`, which Order does when every
   line was confirmed delivered by an Admin ([Order ADR-021](../order/decisions/ADR-021-admin-delivery-confirmation.md)).
   There is no Delivery service; an order stays `PROCESSING` until an Admin confirms delivery.
-- Review does not drop `review_outbox` partitions. Partition cleanup needs evidence from
-  Kafka Connect and the replication slot that a month has been fully published, which Review
-  cannot see, so it is an operator action ([operations.md](./operations.md#5-outbox-operational-rule)).
+- An operator can remove a closed `review_outbox` month after the retention window
+  using the cleanup function that requires a Kafka delivery receipt for every row
+  ([operations.md](./operations.md#5-outbox-operational-rule)).
 - The daily rating reconciliation can double-count a review whose event the aggregator has
   not yet processed at that instant; the next run corrects it
   ([ADR-005](./decisions/ADR-005-async-rating-aggregation.md)).

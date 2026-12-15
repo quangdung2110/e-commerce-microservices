@@ -30,9 +30,9 @@ Kafka Connect, source LSN/replication slot, retained WAL và end-to-end event ag
 Outbox partition theo tháng UTC. Initial schema tạo động tháng hiện tại và tháng sau;
 scheduler duy trì rolling window. Review **không tự drop partition**: dropping là thao tác
 của operator theo runbook ([operations.md mục 5](../operations.md#5-outbox-operational-rule)),
-và chỉ được làm khi connector/slot đã đi qua partition và thời gian giữ lại mà operator
-chọn đã hết. Review không có cấu hình retention cho outbox vì nó không thực thi retention đó;
-một knob không code nào đọc chỉ gợi ý một cleanup không tồn tại.
+và chỉ được làm sau cửa sổ lưu trữ đã chọn và khi từng row có receipt Kafka.
+Operator dùng hàm cleanup để kiểm tra receipt của cả partition. Review scheduler
+chỉ duy trì rolling window.
 
 ## Envelope và routing
 

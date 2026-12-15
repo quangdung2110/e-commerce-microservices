@@ -355,9 +355,8 @@ yet applied, is counted by the recount and then again by the late event, and the
 corrects it ([ADR-005](./decisions/ADR-005-async-rating-aggregation.md)). The run is at
 02:15 to keep that window small.
 
-Review never drops outbox partitions. Dropping one needs proof from Kafka Connect and the
-replication-slot telemetry that every change in its range was published, which Review cannot
-observe, so it is an operator action ([operations.md](./operations.md#5-outbox-operational-rule)).
+An operator removes a closed outbox month using the cleanup function that requires
+a Kafka delivery receipt for every row ([operations.md](./operations.md#5-outbox-operational-rule)).
 Review never counts old outbox rows as “unpublished backlog”.
 
 ## WF-REVIEW-012 — Takedown and PDP summary
