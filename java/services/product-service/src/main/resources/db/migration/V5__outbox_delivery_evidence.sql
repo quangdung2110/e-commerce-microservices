@@ -39,6 +39,8 @@ BEGIN
         RAISE EXCEPTION 'recovery request ID is required';
     END IF;
 
+    -- Wait before reading so a concurrent retry sees the replacement row and its request ID.
+    PERFORM pg_advisory_xact_lock(hashtextextended('product.outbox_replay:' || p_event_id::text, 0));
     SELECT * INTO pending FROM public.product_outbox_events
       WHERE event_id = p_event_id FOR UPDATE;
     IF NOT FOUND THEN

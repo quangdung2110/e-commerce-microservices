@@ -29,7 +29,7 @@ def drill(fixture, jar):
         "ORDER_KAFKA_LISTENER_CONCURRENCY": "1", "SPRING_THREADS_VIRTUAL_ENABLED": "false",
     }, ("-Xmx448m", "-jar", "/fixture/service.jar",
         "--order.workers.reconcile-interval=PT1H", "--order.outbox.trim-cron=*/3 * * * * *",
-        "--order.outbox.receipt-safety-delay=PT1S"), jar=jar)
+        "--order.outbox.receipt-safety-delay=PT5S"), jar=jar)
     until(lambda: sql("SELECT to_regprocedure('public.request_outbox_replay(uuid,uuid,uuid)')") != "",
           "Order replay migration", 300)
     print("order: replay migration applied", flush=True)
@@ -162,15 +162,14 @@ def drill(fixture, jar):
         original = snapshot(event_id)
         request = literal(uuid.uuid4())
         args = f"{literal(event_id)}, {request}"
-        outcomes = sql(f"""
-            BEGIN;
-            SELECT request_outbox_replay({args});
-            SELECT request_outbox_replay({args});
+        replay = f"SELECT request_outbox_replay({args})"
+        outcomes = fixture.interleaved_replay(DATABASE, f"""
+            {replay};
+            {replay};
             SELECT request_outbox_replay({literal(event_id)}, {literal(uuid.uuid4())});
             SELECT (to_jsonb(o) - 'cdc_replay_request_id') = {literal(original)}::jsonb
                 FROM outbox_events o WHERE event_id={literal(event_id)};
-            COMMIT;
-            """).splitlines()
+            """, replay)
         assert outcomes == ["BEGIN", "requested", "already_requested", "request_changed", "t", "COMMIT"], outcomes
         until(lambda: receipt(topic, event_id) == "2", f"{topic} replay receipt")
         record = fixture.broker("kafka-console-consumer", "--topic", topic, "--partition", "0", "--offset", "2",

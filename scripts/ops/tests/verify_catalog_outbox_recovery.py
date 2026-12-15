@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import secrets
+import subprocess
 import sys
 import uuid
 
@@ -35,7 +36,8 @@ class Fixture:
         for key, value in environment.items():
             args += ["-e", f"{key}={value}"]
         if jar:
-            args += ["--mount", f"type=bind,source={jar},target=/fixture/service.jar,readonly",
+            args += ["-e", "JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1",
+                     "--mount", f"type=bind,source={jar},target=/fixture/service.jar,readonly",
                      "--entrypoint", "java"]
         run(*args, image, *command)
         self.containers.append(name)
@@ -54,6 +56,7 @@ class Fixture:
             "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT",
             "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1", "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
             "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0", "KAFKA_HEAP_OPTS": "-Xms192m -Xmx384m",
+            "JAVA_TOOL_OPTIONS": "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1",
         })
         self.connect = self.start("connect", "debezium/connect:3.0.0.Final", {
             "BOOTSTRAP_SERVERS": "kafka:9092", "GROUP_ID": self.prefix,
@@ -61,15 +64,52 @@ class Fixture:
             "STATUS_STORAGE_TOPIC": "connect.status", "CONFIG_STORAGE_REPLICATION_FACTOR": "1",
             "OFFSET_STORAGE_REPLICATION_FACTOR": "1", "STATUS_STORAGE_REPLICATION_FACTOR": "1",
             "CONNECT_OFFSET_FLUSH_INTERVAL_MS": "1000", "HEAP_OPTS": "-Xms256m -Xmx512m",
+            "JAVA_TOOL_OPTIONS": "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1",
         })
         until(lambda: self.sql("postgres", "SELECT 1") == "1", "PostgreSQL")
-        until(lambda: isinstance(self.api("connectors"), list), "Kafka Connect", 180)
+        until(lambda: isinstance(self.api("connectors"), list), "Kafka Connect", 360)
         for topic in topics:
             self.broker("kafka-topics", "--create", "--topic", topic, "--partitions", "1", "--replication-factor", "1")
 
+    def psql(self, database):
+        return ("exec", "-i", self.postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
+                "-U", "postgres", "-d", database, "-At")
+
     def sql(self, database, statement):
-        return run("exec", "-i", self.postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
-                   "-U", "postgres", "-d", database, "-At", payload=statement).stdout.strip()
+        return run(*self.psql(database), payload=statement).stdout.strip()
+
+    def interleaved_replay(self, database, statements, retry):
+        """Start the retry before the first replay commits the replacement row."""
+        def session():
+            return subprocess.Popen(
+                ["docker", *self.psql(database)], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            )
+
+        with session() as first, session() as second:
+            try:
+                first.stdin.write(f"SET application_name='replay-first';\nBEGIN;\n{statements}\n")
+                first.stdin.flush()
+                until(lambda: self.sql(database, """
+                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+                      AND application_name='replay-first' AND state='idle in transaction'
+                      AND xact_start IS NOT NULL)
+                    """) == "t", "first replay holds transaction")
+                second.stdin.write(f"SET application_name='replay-retry';\n{retry};\n")
+                second.stdin.flush()
+                until(lambda: self.sql(database, """
+                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+                      AND application_name='replay-retry' AND wait_event_type='Lock')
+                    """) == "t", "concurrent replay is blocked")
+                first_output, first_error = first.communicate("COMMIT;\n", timeout=30)
+                second_output, second_error = second.communicate(timeout=30)
+                assert first.returncode == second.returncode == 0, (first_error, second_error)
+                assert second_output.strip().splitlines()[-1] in ("already_requested", "already_observed"), second_output
+                return first_output.strip().splitlines()[1:]
+            finally:
+                for process in (first, second):
+                    if process.poll() is None:
+                        process.kill()
 
     def api(self, path, method="GET", body=None):
         args = ["exec", "-i", self.connect, "curl", "-fsS", "--max-time", "45", "-X", method,
@@ -117,15 +157,15 @@ def drill(fixture, service, jar):
         "REVIEW_S3_ACCESS_KEY": "fixture", "REVIEW_S3_SECRET_KEY": secrets.token_hex(16),
     }, ("-Xmx448m", "-jar", "/fixture/service.jar"), jar=jar)
     until(lambda: sql(f"SELECT to_regclass('{schema}.outbox_delivery_receipts')") != "",
-          f"{service} migrations", 180)
+          f"{service} migrations", 360)
     print(f"{service}: receipt migration applied", flush=True)
 
     if review:
         sql("""
             CREATE TABLE review.review_outbox_y2024m01 PARTITION OF review.review_outbox
-                FOR VALUES FROM ('2024-01-01 00:00Z') TO ('2024-02-01 00:00Z');
+                FOR VALUES FROM ('2024-01-01 08:00Z') TO ('2024-02-01 08:00Z');
             CREATE TABLE review.review_outbox_y2024m02 PARTITION OF review.review_outbox
-                FOR VALUES FROM ('2024-02-01 00:00Z') TO ('2024-03-01 00:00Z');
+                FOR VALUES FROM ('2024-02-01 08:00Z') TO ('2024-03-01 08:00Z');
             """)
     resource = ("debezium/review-postgres-connector.json" if review
                 else "kafka/debezium-connector-product-outbox.json")
@@ -170,8 +210,8 @@ def drill(fixture, service, jar):
     fixture.api("connectors", "POST", connector)
     until(running, f"{service} CDC start")
     kind = "reply-notification-requested" if review else "product-deleted"
-    known, _, _ = event(kind, "2024-01-10T00:00:00Z", 1)
-    until(lambda: receipt(known) == f"{topic}:0", f"{service} initial receipt")
+    known, _, _ = event(kind, "2024-02-01T02:00:00Z" if review else "2024-01-10T00:00:00Z", 1)
+    until(lambda: receipt(known) == f"{topic}:0", f"{service} initial receipt", 300)
     if not review:
         for event_kind, expected_topic in (("category-upserted", "t.category.events"),
                                            ("reindex-requested", "t.catalog.control.events")):
@@ -212,13 +252,12 @@ def drill(fixture, service, jar):
     request_id, other_id = uuid.uuid4(), uuid.uuid4()
     arguments = literal(missing) + (f", {literal(missed_at)}" if review else "")
     replay = f"{schema}.request_outbox_replay"
-    outcomes = sql(f"""
-        BEGIN;
-        SELECT {replay}({arguments}, {literal(request_id)});
-        SELECT {replay}({arguments}, {literal(request_id)});
+    request = f"SELECT {replay}({arguments}, {literal(request_id)})"
+    outcomes = fixture.interleaved_replay(database, f"""
+        {request};
+        {request};
         SELECT {replay}({arguments}, {literal(other_id)});
-        COMMIT;
-        """).splitlines()
+        """, request)
     assert outcomes == ["BEGIN", "requested", "already_requested", "request_changed", "COMMIT"], outcomes
     until(lambda: receipt(missing) == f"{topic}:2", f"{service} replay receipt")
     assert sql(f"SELECT {replay}({arguments}, {literal(request_id)})") == "already_observed"

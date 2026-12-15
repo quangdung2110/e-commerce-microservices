@@ -80,6 +80,8 @@ theo cửa sổ lưu trữ qua quy trình Platform để trigger kiểm tra rece
 
 Review dùng `event_id` và `created_at` để xác định chính xác row nguồn trong
 `review_service`. Đối chiếu cả hai cột khi xác định event còn thiếu receipt.
+Giữ Connect offset khi thay slot. Nếu offset cũng mất, xác định phạm vi snapshot
+của connector Review trước khi phát lại để tránh gửi lại cả lịch sử outbox.
 
 ```sql
 SELECT o.event_id, o.created_at
@@ -119,3 +121,5 @@ Bài thử giữ event được tạo khi CDC dừng, tạo lại slot, kiểm t
 thử cleanup và đối chiếu bản replay với event gốc. Bài Product/Review còn kiểm
 tra receipt của Product đúng topic và Review chỉ dọn partition đã có đủ receipt.
 Bài Order kiểm tra cả hai topic, receipt sai đích, cleanup và ledger Notification.
+Các bài thử Product, Review và Order cũng cho hai phiên yêu cầu replay đồng thời
+để kiểm tra việc retry cùng request ID.

@@ -32,6 +32,8 @@ BEGIN
         RAISE EXCEPTION 'recovery request ID is required';
     END IF;
 
+    -- Wait before reading so a concurrent retry sees the replacement row and its request ID.
+    PERFORM pg_advisory_xact_lock(hashtextextended('"${flyway:defaultSchema}".outbox_replay:' || p_event_id::text, 0));
     -- The receipt observer takes a key-share lock on this same source row.
     SELECT * INTO pending FROM "${flyway:defaultSchema}".outbox_events
       WHERE event_id = p_event_id FOR UPDATE;

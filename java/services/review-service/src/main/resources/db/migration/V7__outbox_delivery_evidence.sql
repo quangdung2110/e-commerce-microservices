@@ -11,8 +11,6 @@ CREATE TABLE review.outbox_delivery_receipts (
     FOREIGN KEY (event_id, created_at) REFERENCES review.review_outbox(event_id, created_at) ON DELETE CASCADE
 );
 
-CREATE INDEX outbox_delivery_receipts_created_at_idx ON review.outbox_delivery_receipts(created_at);
-
 CREATE FUNCTION review.protect_unobserved_outbox() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -41,6 +39,8 @@ BEGIN
         RAISE EXCEPTION 'source timestamp and recovery request ID are required';
     END IF;
 
+    -- Wait before reading so a concurrent retry sees the replacement row and its request ID.
+    PERFORM pg_advisory_xact_lock(hashtextextended('review.outbox_replay:' || p_event_id::text, 0));
     SELECT * INTO pending FROM review.review_outbox
       WHERE event_id = p_event_id AND created_at = p_created_at FOR UPDATE;
     IF NOT FOUND THEN
@@ -72,15 +72,14 @@ $$;
 CREATE FUNCTION review.drop_verified_outbox_partition(p_month DATE) RETURNS TEXT
 LANGUAGE plpgsql AS $$
 DECLARE
-    lower_bound TIMESTAMPTZ;
     upper_bound TIMESTAMPTZ;
     relation_name TEXT;
     has_unobserved BOOLEAN;
+    has_rows_in_open_month BOOLEAN;
 BEGIN
     IF p_month IS NULL OR EXTRACT(DAY FROM p_month) <> 1 THEN
         RAISE EXCEPTION 'partition month must be the first day of a UTC month';
     END IF;
-    lower_bound := p_month::timestamp AT TIME ZONE 'UTC';
     upper_bound := (p_month + INTERVAL '1 month') AT TIME ZONE 'UTC';
     IF upper_bound > CURRENT_TIMESTAMP THEN
         RETURN 'month_open';
@@ -94,6 +93,12 @@ BEGIN
         RETURN 'not_found';
     END IF;
     EXECUTE format('LOCK TABLE review.%I IN ACCESS EXCLUSIVE MODE', relation_name);
+    -- Older partitions could have been defined using the session time zone.
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM review.%I WHERE created_at >= $1)', relation_name)
+        INTO has_rows_in_open_month USING date_trunc('month', CURRENT_TIMESTAMP, 'UTC');
+    IF has_rows_in_open_month THEN
+        RETURN 'month_open';
+    END IF;
     EXECUTE format(
         'SELECT EXISTS (SELECT 1 FROM review.%I o WHERE NOT EXISTS (
              SELECT 1 FROM review.outbox_delivery_receipts r
@@ -103,7 +108,10 @@ BEGIN
         RETURN 'unobserved_events';
     END IF;
 
-    DELETE FROM review.outbox_delivery_receipts WHERE created_at >= lower_bound AND created_at < upper_bound;
+    EXECUTE format(
+        'DELETE FROM review.outbox_delivery_receipts r USING review.%I o
+         WHERE r.event_id = o.event_id AND r.created_at = o.created_at', relation_name
+    );
     EXECUTE format('ALTER TABLE review.review_outbox DETACH PARTITION review.%I', relation_name);
     EXECUTE format('DROP TABLE review.%I', relation_name);
     RETURN 'dropped';
