@@ -124,6 +124,17 @@ def legacy_product(f):
     f.sql("SELECT script, success FROM flyway_schema_history;", expected="V1__initial_schema.sql|t")
 
 
+def verify_outbox_recovery_schema(f, schema, outbox, replay_argument_types):
+    f.sql(f"""
+        SELECT EXISTS (
+            SELECT FROM information_schema.columns
+            WHERE table_schema = '{schema}' AND table_name = '{outbox}'
+              AND column_name = 'cdc_replay_request_id' AND data_type = 'uuid'
+        ), to_regclass('{schema}.outbox_delivery_receipts') IS NOT NULL,
+           to_regprocedure('{schema}.request_outbox_replay({replay_argument_types})') IS NOT NULL;
+    """, expected="t|t|t")
+
+
 def order_upgrade(f, start):
     f.old_flyway("order-service", start)
     f.run("order-service", failure="order-service: pending migration is incompatible")
@@ -160,6 +171,7 @@ def order_upgrade(f, start):
         WHERE id = 2 AND fulfillment_status = 'DISPATCHED'
         RETURNING delivery_reference, delivery_confirmation_legacy, delivery_confirmed_by IS NOT NULL;
     """, expected="new-confirmation|f|t")
+    verify_outbox_recovery_schema(f, "public", "outbox_events", "uuid,uuid,uuid")
 
 
 def notification_upgrade(f, start):
@@ -281,6 +293,7 @@ def review_upgrade(f, start):
         SELECT content_edited_at = date_trunc('day', now()) + interval '1 second'
         FROM review.reviews WHERE id = '00000000-0000-0000-0000-000000000001';
     """, expected="t")
+    verify_outbox_recovery_schema(f, "review", "review_outbox", "uuid,timestamptz,uuid,uuid")
 
 
 def review_backfill(f):
@@ -383,6 +396,7 @@ def product_tombstone_upgrade(f, start):
         UPDATE product_markdown_projection SET inactive_reason = 'ADMIN_DISABLED', source_revision = 9
         WHERE state = 'INACTIVE' RETURNING inactive_reason, source_revision;
     """, expected="ADMIN_DISABLED|9")
+    verify_outbox_recovery_schema(f, "public", "product_outbox_events", "uuid,uuid,uuid")
 
 
 def inventory_readiness_upgrade(f, start):
@@ -460,11 +474,11 @@ UPGRADE_CASES = {
     "auth-service": (1, 1, "repeat", auth_existing_accounts),
     "inventory-service": (6, 10, "rolling-sql", inventory_readiness_upgrade),
     "notification-service": (3, 6, "maintenance", notification_upgrade),
-    "order-service": (1, 8, "maintenance", order_upgrade),
+    "order-service": (1, 9, "maintenance", order_upgrade),
     "payment-service": (2, 6, "rolling-sql", payment_signed_reconciliation_upgrade),
-    "product-service": (1, 4, "maintenance", product_tombstone_upgrade),
+    "product-service": (1, 5, "maintenance", product_tombstone_upgrade),
     "promotion-service": (1, 7, "maintenance", promotion_receipts),
-    "review-service": (5, 6, "rolling-sql", review_upgrade),
+    "review-service": (5, 7, "rolling-sql", review_upgrade),
     "user-service": (1, 3, "maintenance", user_consent_upgrade),
 }
 ADDITIONAL_CASES = (legacy_user, legacy_product, review_lock_timeout, review_backfill, review_conflict)
