@@ -15,6 +15,7 @@ from transport_evidence import load_report, timestamp
 
 from common import ROOT, SHA, catalog, read_json, sha, tree_sha, validate_manifest
 from render import validate_config
+from staging_layout import validate_staging
 
 FILES = {"resources.yaml", "state.json", "profile.json", "kustomization.yaml"}
 ALLOWED = {"ServiceAccount", "Service", "ConfigMap", "Deployment", "Job", "PodDisruptionBudget", "Ingress", "NetworkPolicy", "ExternalSecret"}
@@ -200,12 +201,13 @@ def validate(root, base=None, author=None, same_repository=True):
                 "The platform namespace must enroll in ambient and enforce Restricted Pod Security")
         require(documents(platform / "mesh/resources.yaml") == transport.platform_resources(profile),
                 "Bootstrap mesh resources differ from the reviewed platform profile")
+    paths = []
     if base:
         paths = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", base, "HEAD"], cwd=root, text=True).splitlines()
         for path in paths:
             if path.startswith("transport-evidence/"):
                 require(git_bytes(root, base, path) is None, "Previously reviewed transport evidence is immutable")
-            if path.startswith("candidates/"):
+            if path.startswith(("candidates/", "staging-releases/")) and path != "staging-releases/.gitkeep":
                 # Once any candidate directory exists at base, every byte is immutable.
                 prefix = "/".join(path.split("/")[:2])
                 existed = subprocess.check_output(["git", "ls-tree", base, "--", prefix], cwd=root)
@@ -213,6 +215,7 @@ def validate(root, base=None, author=None, same_repository=True):
         production_changed = any(p.startswith("environments/production/") for p in paths)
         if production_changed and author is not None:
             require(same_repository and author == config["gitops_bot_login"], "Production bundles must originate from the delivery GitHub App PR")
+    validate_staging(root, config, base, paths, author, same_repository)
     candidates = {}
     for path in sorted((root / "candidates").glob("*")):
         require(path.is_dir() and not path.is_symlink(), "Invalid candidate directory")

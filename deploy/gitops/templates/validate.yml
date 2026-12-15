@@ -39,4 +39,4 @@ jobs:
             -ignore-filename-pattern '(state|profile|metadata|kustomization)\.(json|yaml)$' \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            /repo/candidates /repo/environments /repo/bootstrap/staging /repo/bootstrap/production
+            /repo/candidates /repo/environments /repo/staging-releases /repo/bootstrap/staging /repo/bootstrap/production

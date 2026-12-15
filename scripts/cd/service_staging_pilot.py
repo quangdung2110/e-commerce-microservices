@@ -19,6 +19,7 @@ import yaml
 
 from common import ROOT, catalog, read_json, run, sha, write_json
 from rehearse_staging import WORKLOADS, release_images, render
+from staging_layout import LIVE, app_name, applications, bundle_text, group_path, write_group
 
 REHEARSAL = ROOT / "deploy/gitops/rehearsal"
 CONTEXT = "kind-ecommerce-rehearsal-service-pilot"
@@ -88,18 +89,18 @@ def resource(kind, name, namespace, spec, api="v1"):
     return {"apiVersion": api, "kind": kind, "metadata": {"name": name, "namespace": namespace}, "spec": spec}
 
 
-def app_name(component):
-    return f"staging-pilot-{component}"
-
-
-def application(component):
-    return resource("Application", app_name(component), "argocd", {
-        "project": "default",
-        "source": {"repoURL": GIT_URL, "targetRevision": "main", "path": f"services/{component}"},
-        "destination": {"server": "https://kubernetes.default.svc", "namespace": WORKLOADS[component][0]},
+def service_apps():
+    template = resource("Application", "staging-template", "argocd", {
+        "project": "default", "source": {"repoURL": GIT_URL, "targetRevision": "main"},
+        "destination": {"server": "https://kubernetes.default.svc"},
         "syncPolicy": {"automated": {"prune": True, "selfHeal": True},
                        "syncOptions": ["FailOnSharedResource=true"]},
     }, "argoproj.io/v1alpha1")
+    names = {app_name(component): namespace for component, (namespace, _) in WORKLOADS.items()}
+    apps = [app for app in applications(template, WORKLOADS) if app["metadata"]["name"] in names]
+    for app in apps:
+        app["spec"]["destination"]["namespace"] = names[app["metadata"]["name"]]
+    return apps
 
 
 def migration_job(component, deployment, image):
@@ -174,12 +175,7 @@ def bundles(public, directory, images, revision):
             egress["metadata"].setdefault("annotations", {})["argocd.argoproj.io/sync-wave"] = "-20"
             egress["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/name"] = f"migration-{component}"
             objects.extend((egress, migration_job(component, pod, images["database-migrations"]["reference"])))
-        folder = git / "services" / component
-        folder.mkdir(parents=True)
-        (folder / "resources.yaml").write_text(yaml.safe_dump_all(objects, sort_keys=False), encoding="utf-8")
-        (folder / "kustomization.yaml").write_text(
-            "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [resources.yaml]\n",
-            encoding="utf-8")
+        write_group(git / LIVE, component, objects)
     return git, databases
 
 
@@ -205,9 +201,10 @@ def git_server(kube, apply):
     kube("-n", "argocd", "rollout", "status", f"deployment/{GIT_SERVER}", "--timeout=180s")
 
 
-def publish(git, directory, message):
-    run(["git", "add", "."], cwd=git)
-    run(["git", "commit", "-qm", message], cwd=git)
+def publish(git, directory, message=None):
+    if message:
+        run(["git", "add", "."], cwd=git)
+        run(["git", "commit", "-qm", message], cwd=git)
     revision = run(["git", "rev-parse", "HEAD"], cwd=git)
     bare = directory / "pilot.git"
     if bare.exists():
@@ -378,15 +375,25 @@ def workload_secrets(kube, databases):
 def release_candidate(kube, git, directory, evidence, databases, before, candidate):
     component = candidate["component"]
     namespace, name = WORKLOADS[component]
-    relative = f"services/{component}/resources.yaml"
+    relative = (LIVE / group_path(component) / "resources.yaml").as_posix()
+    branch = "stage-" + component
+    base = run(["git", "rev-parse", "HEAD"], cwd=git)
+    run(["git", "switch", "-c", branch], cwd=git)
     manifest = git / relative
     objects = list(yaml.safe_load_all(manifest.read_text(encoding="utf-8")))
     deployment, = [item for item in objects if item["kind"] == "Deployment"]
     deployment["spec"]["template"]["spec"]["containers"][0]["image"] = candidate["image"]
-    manifest.write_text(yaml.safe_dump_all(objects, sort_keys=False), encoding="utf-8")
+    manifest.write_text(bundle_text(objects)["resources.yaml"], encoding="utf-8")
     if run(["git", "diff", "--name-only"], cwd=git) != relative:
         raise ValueError(f"The candidate changed a GitOps manifest outside {component}")
-    revision = publish(git, directory, f"Deploy the code-only {component} candidate")
+    # Review the candidate branch diff, then merge it to the branch Argo tracks.
+    run(["git", "add", "--", relative], cwd=git)
+    run(["git", "commit", "-qm", f"Stage the code-only {component} candidate"], cwd=git)
+    if run(["git", "diff", "--name-only", base, "HEAD"], cwd=git) != relative:
+        raise ValueError("Staging release branch changes more than the selected service")
+    run(["git", "switch", "main"], cwd=git)
+    run(["git", "merge", "--no-ff", "-qm", f"Deploy the code-only {component} candidate", branch], cwd=git)
+    revision = publish(git, directory)
     write_json(evidence / f"{component}-sync.json", wait_sync(kube, revision, {component}))
     after = snapshot(kube, databases)
     after["candidate_log_marker_seen"] = candidate["marker"] in kube(
@@ -444,7 +451,7 @@ def deploy(args, kube, bootstrap, directory):
     apply(kube, workload_secrets(kube, databases))
     git_server(kube, apply)
     baseline_git = publish(git, directory, "Bootstrap one staging application per service")
-    apply(kube, [application(component) for component in sorted(WORKLOADS)])
+    apply(kube, service_apps())
     bootstrap["create_connector_job"](kube, public)
     baseline_sync = wait_sync(kube, baseline_git, WORKLOADS.keys())
     write_json(args.evidence / "baseline-sync.json", baseline_sync)

@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from common import ROOT, write_json
+from stage_services import scope_changes
 
 sys.path.insert(0, str(ROOT / "scripts/ci"))
 from plan import plan
@@ -60,6 +61,9 @@ def candidate(directory, component, relative, entrypoint):
     selected = plan(ROOT, [relative])["images"]["include"]
     if [item["name"] for item in selected] != [component]:
         raise ValueError(f"Expected only the {component} image to be selected")
+    services, migrations, checks = scope_changes(ROOT, [relative])
+    if services != {component} or migrations or checks:
+        raise ValueError(f"The staging pipeline would release more than {component}")
     item, = selected
     original_context = ROOT / item["context"]
     context = directory / component
