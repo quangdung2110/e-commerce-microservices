@@ -142,7 +142,7 @@ FROM pg_replication_slots
 ORDER BY pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) DESC;
 ```
 
-### 2. Hai luồng phục hồi chuẩn (đã kiểm chứng thực tế)
+### 2. Quy trình phục hồi theo service
 
 #### A. Payment (`payment_service`) và Promotion (`promotion_service`)
 Chi tiết đầy đủ ở [docs/observability/outbox-receipt-recovery.md](../observability/outbox-receipt-recovery.md). Tóm tắt quy trình an toàn (đã diễn tập Drill 9.6):
@@ -176,6 +176,12 @@ Chi tiết đầy đủ ở [docs/observability/runbook.md §Inventory outbox ve
    - **CẤM** tự ý `UPDATE export_retention SET kafka_verified_sequence = ...` để chế tạo bằng chứng giao nhận.
    - **CẤM** xóa tay `outbox_events` / `published_event` hoặc tắt trigger `trg_protect_unobserved_outbox`.
    - **CẤM** để `max_slot_wal_keep_size` vô hạn khi 1 slot chết quá lâu làm đầy ổ PG — theo dõi `retained_wal` và khôi phục/recreate slot theo đúng quy trình trên trước khi chạm ngưỡng đĩa.
+
+#### C. Order (`order_service`)
+
+Sau khi khôi phục `order_outbox_slot`, kiểm tra group `order-outbox-receipt-observer`
+trên cả hai topic. Dùng [runbook replay Order](../observability/outbox-receipt-recovery.md#order)
+để đối chiếu event theo `(event_id, destination_topic)` trước khi phát lại.
 
 ---
 

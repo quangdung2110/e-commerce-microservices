@@ -188,22 +188,16 @@ retained WAL and end-to-end event age measured at consumer.
 The scheduler must create current+next UTC partition; missing it fails every command
 transaction because all commands write outbox.
 
-Review never drops a partition. Old months accumulate until an operator removes them, once
-per month at most:
+The Review scheduler creates partitions. The operator removes closed months after the
+agreed source retention window. Use `review.drop_verified_outbox_partition(DATE 'YYYY-MM-01')`
+as the table owner. It checks each source row for a matching Kafka receipt before
+detaching and dropping the partition. It keeps the partition intact when it returns
+`unobserved_events`. This operation locks the outbox while it checks and removes the
+closed month, so schedule it in the maintenance window.
 
-1. Only a month that has ended can be dropped; writes land in the current month's partition.
-2. Record `SELECT pg_current_wal_lsn()` after the month ended, then wait until the connector
-   slot's `confirmed_flush_lsn` (`pg_replication_slots`, slot `review_outbox_slot`) is at or
-   beyond it and Kafka Connect reports the connector `RUNNING`. Every change to that partition
-   is older than the recorded LSN, so the connector has then published all of them.
-3. Decide how long to keep it: Review itself never reads the table back, so this is only the
-   window in which an operator may want to re-publish from the outbox. Keeping it for at
-   least the 14-day retention of `t.review.events` is a sensible floor.
-4. `ALTER TABLE review.review_outbox DETACH PARTITION review.review_outbox_yYYYYmMM;` then
-   `DROP TABLE review.review_outbox_yYYYYmMM;`.
-
-Never drop the current or the next month, and never drop one while the connector is
-`FAILED`/`PAUSED` or the slot has not caught up.
+Use slot and connector status to investigate CDC progress. After slot replacement, use
+the [receipt audit and replay procedure](../observability/outbox-receipt-recovery.md#product-và-review)
+for any unobserved event before retrying cleanup.
 
 ## 6. Runbooks
 
@@ -270,7 +264,7 @@ existing object is invalid; retry only a transient signer/metadata-read failure.
 | Frequency | Work |
 |---|---|
 | 5 minutes | Expire eligibility/export sessions; enqueue expired unattached `ISSUED`/`VERIFIED` assets as `DELETE_PENDING(UNATTACHED_EXPIRED)`; refresh the gauges (privacy overdue, pending media, active sessions, missing partition); ensure the current and next outbox partition |
-| Daily (02:15) | Process every `DELETE_PENDING` asset (object-not-found is success), privacy purge (`FAILED` requests are retried), aggregate reconciliation, and deletion of event receipts older than `REVIEW_EVENT_RECEIPT_RETENTION_DAYS`. Each sweep pages through its whole backlog; none of them drops an outbox partition |
+| Daily (02:15) | Process every `DELETE_PENDING` asset (object-not-found is success), retry privacy purge, reconcile aggregates, and delete inbound `review_event_receipts` older than `REVIEW_EVENT_RECEIPT_RETENTION_DAYS`. Each sweep pages through its whole backlog. Operators manage outbox partition cleanup |
 | Continuous | Debezium, order consumer, privacy consumer, idempotent rating aggregator; Notification consumes Review request types independently |
 
 ## Request ID, trace ID and caller deadline

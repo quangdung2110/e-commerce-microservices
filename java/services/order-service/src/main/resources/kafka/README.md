@@ -40,6 +40,7 @@ Cấu hình đã được smoke test với `debezium/connect:3.0.0.Final` + `cp-
 vẹn, header `id`, `ce_type`, `order_message_class`.
 
 Receipt observer (`order-outbox-receipt-observer`) đọc lại cả hai topic và ghi
-`outbox_delivery_receipts(event_id,destination_topic)`; trimmer chỉ xoá row quá 15 ngày khi
-đã có receipt khớp chính xác và qua safety delay. Connector hoặc observer dừng thì row được
-giữ lại (rò rỉ dung lượng an toàn), không mất event.
+`outbox_delivery_receipts(event_id,destination_topic)` khi tìm thấy event gốc với
+key và payload khớp. Trimmer chỉ xoá row quá 15 ngày khi đã có receipt đúng đích
+và qua safety delay. Sau khi mất slot, phát lại event chưa gửi theo
+[runbook replay Order](../../../../../../../docs/observability/outbox-receipt-recovery.md#order).

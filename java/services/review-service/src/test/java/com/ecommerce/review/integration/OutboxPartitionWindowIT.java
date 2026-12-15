@@ -44,15 +44,15 @@ class OutboxPartitionWindowIT extends AbstractReviewIT {
         String current = jdbc.sql(CURRENT_PARTITION).query(String.class).single();
         jdbc.sql("CREATE TABLE review.review_outbox_y2020m01 PARTITION OF review.review_outbox "
                 + "FOR VALUES FROM ('2020-01-01') TO ('2020-02-01')").update();
-        jdbc.sql("DROP TABLE review." + current).update();
         try {
+            removeEmptyPartition(current);
             assertThat(outbox.partitionNames()).hasSizeGreaterThanOrEqualTo(2);
             assertThat(outbox.windowState().currentExists()).isFalse();
             assertThat(outbox.windowState().complete()).isFalse();
             assertThat(readiness.health().getStatus()).isEqualTo(Status.DOWN);
         } finally {
             outbox.ensureMonthlyPartitions();
-            jdbc.sql("DROP TABLE IF EXISTS review.review_outbox_y2020m01").update();
+            removeEmptyPartition("review_outbox_y2020m01");
         }
 
         assertThat(outbox.windowState().complete()).isTrue();
@@ -66,8 +66,8 @@ class OutboxPartitionWindowIT extends AbstractReviewIT {
                               to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month', 'YYYY'),
                               to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month', 'MM'))
                 """).query(String.class).single();
-        jdbc.sql("DROP TABLE review." + next).update();
         try {
+            removeEmptyPartition(next);
             assertThat(outbox.windowState().currentExists()).isTrue();
             assertThat(outbox.windowState().nextExists()).isFalse();
             assertThat(outbox.windowState().complete()).isFalse();
@@ -77,5 +77,11 @@ class OutboxPartitionWindowIT extends AbstractReviewIT {
             outbox.ensureMonthlyPartitions();
         }
         assertThat(outbox.windowState().complete()).isTrue();
+    }
+
+    private void removeEmptyPartition(String name) {
+        // Detaching an empty partition removes the receipt foreign key's dependency on it.
+        jdbc.sql("ALTER TABLE review.review_outbox DETACH PARTITION review." + name).update();
+        jdbc.sql("DROP TABLE review." + name).update();
     }
 }

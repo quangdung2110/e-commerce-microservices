@@ -540,32 +540,34 @@ data:
     \   Read    t.payment.events.v2\r\npayment-service       group   Read    payment-webhook-processor\r\
     \npayment-service       group   Read    payment-outbox-receipts\r\n\r\n# Describe:\
     \ KafkaCatalogOffsetProvider \u0111\u1ECDc end offset c\u1EE7a topic catalog cho\
-    \ phi\xEAn export.\r\nproduct-service       topic   Read    t.promotion.markdown.events\r\
-    \nproduct-service       group   Read    product-markdown-consumer\r\nproduct-service\
-    \       topic   Write   t.promotion.markdown.events.dlq\r\nproduct-service   \
-    \    topic   Describe   t.product.events t.category.events\r\n\r\npromotion-service\
+    \ phi\xEAn export.\r\nproduct-service       topic   Read    t.promotion.markdown.events\
+    \ t.product.events t.category.events t.catalog.control.events\r\nproduct-service\
+    \       group   Read    product-markdown-consumer product-outbox-receipts\r\n\
+    product-service       topic   Write   t.promotion.markdown.events.dlq\r\nproduct-service\
+    \       topic   Describe   t.product.events t.category.events\r\n\r\npromotion-service\
     \     topic   Read    t.product.events t.promotion.markdown.events\r\npromotion-service\
     \     group   Read    promotion-product-tombstone-consumer promotion-outbox-receipts\r\
     \npromotion-service     topic   Write   t.product.events.promotion.dlq\r\n\r\n\
     review-service        topic   Read    t.order.events t.review.events t.auth.events\r\
     \nreview-service        group   Read    review-order-sync review-privacy-sync\
-    \ review-rating-aggregator\r\nreview-service        topic   Write   t.order.events.dlq\
-    \ t.review.events.dlq t.auth.events.dlq\r\n\r\n# search-reindex-<run>: consumer\
-    \ t\u1EA1m c\u1EE7a ReindexCatchUp.\r\nsearch-service        topic   Read    t.product.events\
-    \ t.category.events t.catalog.control.events t.inventory.stock.events.v1 t.review.events\r\
-    \nsearch-service        group   Read    search-indexer\r\nsearch-service     \
-    \   group-prefixed   Read   search-reindex-\r\n\r\n# Event-driven PDP Read Model\
-    \ (L1 invalidation + L2 projection): per-pod unique group suffix.\r\nproduct-detail-bff\
-    \    topic   Read    t.product.events t.inventory.stock.events.v1 t.review.events\r\
-    \nproduct-detail-bff    group-prefixed   Read   pdp-bff-projection\r\n\r\n# \u2500\
-    \u2500 Kafka Connect + Debezium \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \ review-rating-aggregator review-outbox-receipts\r\nreview-service        topic\
+    \   Write   t.order.events.dlq t.review.events.dlq t.auth.events.dlq\r\n\r\n#\
+    \ search-reindex-<run>: consumer t\u1EA1m c\u1EE7a ReindexCatchUp.\r\nsearch-service\
+    \        topic   Read    t.product.events t.category.events t.catalog.control.events\
+    \ t.inventory.stock.events.v1 t.review.events\r\nsearch-service        group \
+    \  Read    search-indexer\r\nsearch-service        group-prefixed   Read   search-reindex-\r\
+    \n\r\n# Event-driven PDP Read Model (L1 invalidation + L2 projection): per-pod\
+    \ unique group suffix.\r\nproduct-detail-bff    topic   Read    t.product.events\
+    \ t.inventory.stock.events.v1 t.review.events\r\nproduct-detail-bff    group-prefixed\
+    \   Read   pdp-bff-projection\r\n\r\n# \u2500\u2500 Kafka Connect + Debezium \u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
     \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
-    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\r\n# Worker: group\
-    \ c\u1EE7a cluster Connect v\xE0 ba topic n\u1ED9i b\u1ED9 (Connect t\u1EF1 t\u1EA1\
-    o khi ch\u01B0a c\xF3).\r\nkafka-connect         group   Read    product-service-connect-cluster\r\
-    \nkafka-connect         topic   Read,Write,Create,DescribeConfigs   product-service-connect-configs\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\r\n# Worker: group c\u1EE7a cluster Connect v\xE0 ba\
+    \ topic n\u1ED9i b\u1ED9 (Connect t\u1EF1 t\u1EA1o khi ch\u01B0a c\xF3).\r\nkafka-connect\
+    \         group   Read    product-service-connect-cluster\r\nkafka-connect   \
+    \      topic   Read,Write,Create,DescribeConfigs   product-service-connect-configs\
     \ product-service-connect-offsets product-service-connect-status\r\n\r\n# M\u1ED7\
     i connector produce b\u1EB1ng principal ri\xEAng (producer.override.sasl.jaas.config),\
     \ g\u1ED3m c\u1EA3 topic\r\n# heartbeat __debezium-heartbeat.<topic.prefix>.\r\
@@ -785,7 +787,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: kafka-topics-429k9kd86b
+  name: kafka-topics-f2952hfgh8
   namespace: data
 ---
 apiVersion: v1
@@ -2323,7 +2325,7 @@ spec:
       restartPolicy: OnFailure
       volumes:
       - configMap:
-          name: kafka-topics-429k9kd86b
+          name: kafka-topics-f2952hfgh8
         name: scripts
       serviceAccountName: kafka-topics-init
       automountServiceAccountToken: false
@@ -3573,128 +3575,141 @@ data:
     \ntcp:\r\n  services:\r\n    # Redis TCP service\r\n    redis-tcp:\r\n      loadBalancer:\r\
     \n        servers:\r\n          - address: \"redis:6379\"\r\n"
   routes.yml: "# GENERATED by deploy/k8s/generate.py t\u1EEB docker-compose.yml. Kh\xF4\
-    ng s\u1EEDa tay: s\u1EEDa compose\n# (ho\u1EB7c b\u1EA3ng trong generate.py) r\u1ED3\
-    i ch\u1EA1y `python deploy/k8s/generate.py`.\nhttp:\n  routers:\n    auth-service:\n\
-    \      rule: PathPrefix(`/api/v1/auth`)\n      entryPoints:\n      - web\n   \
-    \   service: auth-service\n      middlewares:\n      - strip-identity-headers@file\n\
-    \      - rate-limit-auth@file\n    auth-service-protected:\n      rule: (Path(`/api/v1/auth/sessions`)\
-    \ && (Method(`GET`) || Method(`DELETE`))) || (PathPrefix(`/api/v1/auth/sessions/`)\
-    \ && Method(`DELETE`)) || Path(`/api/v1/auth/password`) || Path(`/api/v1/auth/email-change-requests`)\
-    \ || Path(`/api/v1/auth/email-changes/confirmations`) || Path(`/api/v1/auth/accounts/me/deletion-requests`)\
-    \ || PathPrefix(`/api/v1/auth/admin/`)\n      entryPoints:\n      - web\n    \
-    \  service: auth-service\n      priority: 200\n      middlewares:\n      - authenticated@file\n\
-    \    cart-service:\n      rule: Path(`/api/v1/carts/mine`) || Path(`/api/v1/carts/mine/items`)\n\
-    \      entryPoints:\n      - web\n      service: cart-service\n      middlewares:\n\
-    \      - authenticated@file\n      - rate-limit-api@file\n      - compress@file\n\
-    \    checkout-preview:\n      rule: Path(`/api/v1/checkout/preview`) && Method(`POST`)\n\
-    \      entryPoints:\n      - web\n      service: checkout-service\n      priority:\
-    \ 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-checkout-preview@file\n\
-    \      - compress@file\n    checkout-submissions:\n      rule: PathRegexp(`^/api/v1/checkout/submissions/[0-9a-fA-F-]{36}$`)\
-    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: checkout-service\n\
-    \      priority: 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - retry-connection-only@file\n      - compress@file\n    checkout-submit:\n\
-    \      rule: Path(`/api/v1/checkout/submit`) && Method(`POST`)\n      entryPoints:\n\
-    \      - web\n      service: checkout-service\n      priority: 50\n      middlewares:\n\
-    \      - authenticated@file\n      - rate-limit-checkout-submit@file\n      -\
-    \ compress@file\n    checkout-voucher-options:\n      rule: PathRegexp(`^/api/v1/checkout/previews/[0-9a-fA-F-]{36}/voucher-options$`)\
-    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: checkout-service\n\
-    \      priority: 50\n      middlewares:\n      - authenticated@file\n      - rate-limit-checkout-voucher-options@file\n\
-    \      - retry-connection-only@file\n      - compress@file\n    inventory-admin:\n\
-    \      rule: Path(`/api/v1/admin/inventory`) || PathPrefix(`/api/v1/admin/inventory/`)\n\
-    \      entryPoints:\n      - web\n      service: inventory-service\n      priority:\
-    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    notification-service:\n      rule: PathPrefix(`/api/v1/notifications`)\n\
-    \      entryPoints:\n      - web\n      service: notification-service\n      middlewares:\n\
-    \      - authenticated@file\n    order:\n      rule: PathPrefix(`/api/v1/orders`)\
-    \ || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`)\
-    \ || PathPrefix(`/api/v1/payment-support-tickets/`)\n      entryPoints:\n    \
-    \  - web\n      service: order-service\n      priority: 40\n      middlewares:\n\
-    \      - authenticated@file\n      - rate-limit-api@file\n      - compress@file\n\
-    \    order-admin:\n      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)\
-    \ || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)\n\
-    \      entryPoints:\n      - web\n      service: order-service\n      priority:\
-    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    payment-webhook:\n      rule: Path(`/v1/payments/webhook/stripe`)\n\
-    \      entryPoints:\n      - web\n      service: payment-service\n      priority:\
-    \ 50\n    product-detail-bff:\n      rule: PathPrefix(`/api/v1/storefront/products/`)\
-    \ && Method(`GET`)\n      entryPoints:\n      - web\n      service: product-detail-bff\n\
-    \      priority: 30\n      middlewares:\n      - strip-identity-headers@file\n\
-    \      - retry-connection-only@file\n      - rate-limit-default@file\n      -\
-    \ compress@file\n    product-media:\n      rule: PathRegexp(`^/media/.+`) && (Method(`GET`)\
-    \ || Method(`HEAD`))\n      entryPoints:\n      - web\n      service: product-media\n\
-    \      priority: 20\n      middlewares:\n      - strip-identity-headers@file\n\
-    \      - product-media-path@file\n      - rate-limit-default@file\n    product-service:\n\
-    \      rule: (Path(`/api/v1/products`) || PathPrefix(`/api/v1/products/`)) ||\
-    \ (Path(`/api/v1/categories`) || PathPrefix(`/api/v1/categories/`)) || (Path(`/api/v1/attributes`)\
-    \ || PathPrefix(`/api/v1/attributes/`))\n      entryPoints:\n      - web\n   \
-    \   service: product-service\n      priority: 30\n      middlewares:\n      -\
-    \ authenticated@file\n      - rate-limit-api@file\n      - compress@file\n   \
-    \ promotion-admin:\n      rule: PathPrefix(`/api/v1/admin/promotion-campaigns`)\
-    \ || PathPrefix(`/api/v1/admin/promotions`) || PathPrefix(`/api/v1/admin/markdown-rules`)\n\
-    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
-    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    promotion-discovery:\n      rule: Path(`/api/v1/promotion-discovery`)\n\
-    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
-    \ 35\n      middlewares:\n      - authenticated@file\n      - rate-limit-promotion-discovery@file\n\
-    \      - compress@file\n    promotion-me:\n      rule: PathPrefix(`/api/v1/me/promotion-vouchers`)\
-    \ || Path(`/api/v1/me/promotion-voucher-suggestions`) || Path(`/api/v1/me/promotion-voucher-claims`)\n\
-    \      entryPoints:\n      - web\n      service: promotion-service\n      priority:\
-    \ 30\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    review-admin:\n      rule: PathPrefix(`/api/v1/admin/reviews`)\n\
-    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
-    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    review-public:\n      rule: (PathRegexp(`^/api/v1/reviews/products/[^/]+$`)\
-    \ || PathRegexp(`^/api/v1/reviews/products/[^/]+/aggregate$`)) && Method(`GET`)\n\
-    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
-    \ 40\n      middlewares:\n      - strip-identity-headers@file\n      - rate-limit-default@file\n\
-    \      - compress@file\n    review-service:\n      rule: PathPrefix(`/api/v1/reviews`)\n\
-    \      entryPoints:\n      - web\n      service: review-service\n      priority:\
-    \ 30\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    search-reindex:\n      rule: (Path(`/api/v2/search/reindex-runs`)\
-    \ || PathPrefix(`/api/v2/search/reindex-runs/`)) && (Method(`GET`) || Method(`POST`))\n\
-    \      entryPoints:\n      - web\n      service: search-service\n      priority:\
-    \ 40\n      middlewares:\n      - authenticated@file\n      - rate-limit-api@file\n\
-    \      - compress@file\n    search-service:\n      rule: (Path(`/api/v2/search/products`)\
-    \ || Path(`/api/v2/search/suggestions`) || Path(`/api/v2/search/categories`) ||\
-    \ PathRegexp(`^/api/v2/search/categories/[^/]+/facets$`)) && Method(`GET`)\n \
-    \     entryPoints:\n      - web\n      service: search-service\n      priority:\
-    \ 10\n      middlewares:\n      - strip-identity-headers@file\n      - rate-limit-default@file\n\
-    \      - compress@file\n    user-service:\n      rule: PathPrefix(`/api/v1/users`)\n\
-    \      entryPoints:\n      - web\n      service: user-service\n      middlewares:\n\
-    \      - authenticated@file\n  services:\n    auth-service:\n      loadBalancer:\n\
-    \        servers:\n        - url: http://auth-service.ecommerce.svc.cluster.local:8080\n\
-    \    cart-service:\n      loadBalancer:\n        servers:\n        - url: http://cart-service.ecommerce.svc.cluster.local:8080\n\
-    \    checkout-service:\n      loadBalancer:\n        servers:\n        - url:\
-    \ http://checkout-service.ecommerce.svc.cluster.local:8080\n        healthCheck:\n\
-    \          path: /health/ready\n          interval: 30s\n          timeout: 5s\n\
-    \        serversTransport: business-api@file\n    inventory-service:\n      loadBalancer:\n\
-    \        servers:\n        - url: http://inventory-service.ecommerce.svc.cluster.local:8080\n\
-    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
-    \          timeout: 5s\n        serversTransport: business-api@file\n    notification-service:\n\
-    \      loadBalancer:\n        servers:\n        - url: http://notification-service.ecommerce.svc.cluster.local:8080\n\
-    \    order-service:\n      loadBalancer:\n        servers:\n        - url: http://order-service.ecommerce.svc.cluster.local:8080\n\
-    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
-    \          timeout: 5s\n        serversTransport: business-api@file\n    payment-service:\n\
-    \      loadBalancer:\n        servers:\n        - url: http://payment-service.ecommerce.svc.cluster.local:8080\n\
-    \    product-detail-bff:\n      loadBalancer:\n        servers:\n        - url:\
-    \ http://product-detail-bff.ecommerce.svc.cluster.local:8080\n        healthCheck:\n\
-    \          path: /actuator/health/readiness\n          interval: 10s\n       \
-    \   timeout: 5s\n        serversTransport: product-detail-bff@file\n    product-media:\n\
-    \      loadBalancer:\n        servers:\n        - url: http://minio.data.svc.cluster.local:9000\n\
-    \    product-service:\n      loadBalancer:\n        servers:\n        - url: http://product-service.ecommerce.svc.cluster.local:8081\n\
-    \        healthCheck:\n          path: /actuator/health/readiness\n          interval:\
-    \ 10s\n          timeout: 5s\n        serversTransport: business-api@file\n  \
-    \  promotion-service:\n      loadBalancer:\n        servers:\n        - url: http://promotion-service.ecommerce.svc.cluster.local:8085\n\
-    \        healthCheck:\n          path: /actuator/health\n          interval: 30s\n\
-    \          timeout: 5s\n        serversTransport: business-api@file\n    review-service:\n\
-    \      loadBalancer:\n        servers:\n        - url: http://review-service.ecommerce.svc.cluster.local:8080\n\
-    \    search-service:\n      loadBalancer:\n        servers:\n        - url: http://search-service.ecommerce.svc.cluster.local:8080\n\
-    \    user-service:\n      loadBalancer:\n        servers:\n        - url: http://user-service.ecommerce.svc.cluster.local:8082\n"
+    ng s\u1EEDa tay: s\u1EEDa compose\r\n# (ho\u1EB7c b\u1EA3ng trong generate.py)\
+    \ r\u1ED3i ch\u1EA1y `python deploy/k8s/generate.py`.\r\nhttp:\r\n  routers:\r\
+    \n    auth-service:\r\n      rule: PathPrefix(`/api/v1/auth`)\r\n      entryPoints:\r\
+    \n      - web\r\n      service: auth-service\r\n      middlewares:\r\n      -\
+    \ strip-identity-headers@file\r\n      - rate-limit-auth@file\r\n    auth-service-protected:\r\
+    \n      rule: (Path(`/api/v1/auth/sessions`) && (Method(`GET`) || Method(`DELETE`)))\
+    \ || (PathPrefix(`/api/v1/auth/sessions/`) && Method(`DELETE`)) || Path(`/api/v1/auth/password`)\
+    \ || Path(`/api/v1/auth/email-change-requests`) || Path(`/api/v1/auth/email-changes/confirmations`)\
+    \ || Path(`/api/v1/auth/accounts/me/deletion-requests`) || PathPrefix(`/api/v1/auth/admin/`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: auth-service\r\n      priority:\
+    \ 200\r\n      middlewares:\r\n      - authenticated@file\r\n    cart-service:\r\
+    \n      rule: Path(`/api/v1/carts/mine`) || Path(`/api/v1/carts/mine/items`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: cart-service\r\n      middlewares:\r\
+    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    checkout-preview:\r\n      rule: Path(`/api/v1/checkout/preview`) && Method(`POST`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\n   \
+    \   priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n     \
+    \ - rate-limit-checkout-preview@file\r\n      - compress@file\r\n    checkout-submissions:\r\
+    \n      rule: PathRegexp(`^/api/v1/checkout/submissions/[0-9a-fA-F-]{36}$`) &&\
+    \ Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\
+    \n      priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n \
+    \     - rate-limit-api@file\r\n      - retry-connection-only@file\r\n      - compress@file\r\
+    \n    checkout-submit:\r\n      rule: Path(`/api/v1/checkout/submit`) && Method(`POST`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\n   \
+    \   priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n     \
+    \ - rate-limit-checkout-submit@file\r\n      - compress@file\r\n    checkout-voucher-options:\r\
+    \n      rule: PathRegexp(`^/api/v1/checkout/previews/[0-9a-fA-F-]{36}/voucher-options$`)\
+    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: checkout-service\r\
+    \n      priority: 50\r\n      middlewares:\r\n      - authenticated@file\r\n \
+    \     - rate-limit-checkout-voucher-options@file\r\n      - retry-connection-only@file\r\
+    \n      - compress@file\r\n    inventory-admin:\r\n      rule: Path(`/api/v1/admin/inventory`)\
+    \ || PathPrefix(`/api/v1/admin/inventory/`)\r\n      entryPoints:\r\n      - web\r\
+    \n      service: inventory-service\r\n      priority: 40\r\n      middlewares:\r\
+    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    notification-service:\r\n      rule: PathPrefix(`/api/v1/notifications`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: notification-service\r\n\
+    \      middlewares:\r\n      - authenticated@file\r\n    order:\r\n      rule:\
+    \ PathPrefix(`/api/v1/orders`) || PathPrefix(`/api/v1/order-operations/`) || Path(`/api/v1/payment-support-tickets`)\
+    \ || PathPrefix(`/api/v1/payment-support-tickets/`)\r\n      entryPoints:\r\n\
+    \      - web\r\n      service: order-service\r\n      priority: 40\r\n      middlewares:\r\
+    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    order-admin:\r\n      rule: PathPrefix(`/api/v1/admin/orders`) || PathPrefix(`/api/v1/admin/order-operations/`)\
+    \ || Path(`/api/v1/admin/payment-support-tickets`) || PathPrefix(`/api/v1/admin/payment-support-tickets/`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: order-service\r\n      priority:\
+    \ 40\r\n      middlewares:\r\n      - authenticated@file\r\n      - rate-limit-api@file\r\
+    \n      - compress@file\r\n    payment-webhook:\r\n      rule: Path(`/v1/payments/webhook/stripe`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: payment-service\r\n    \
+    \  priority: 50\r\n    product-detail-bff:\r\n      rule: PathPrefix(`/api/v1/storefront/products/`)\
+    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: product-detail-bff\r\
+    \n      priority: 30\r\n      middlewares:\r\n      - strip-identity-headers@file\r\
+    \n      - retry-connection-only@file\r\n      - rate-limit-default@file\r\n  \
+    \    - compress@file\r\n    product-media:\r\n      rule: PathRegexp(`^/media/.+`)\
+    \ && (Method(`GET`) || Method(`HEAD`))\r\n      entryPoints:\r\n      - web\r\n\
+    \      service: product-media\r\n      priority: 20\r\n      middlewares:\r\n\
+    \      - strip-identity-headers@file\r\n      - product-media-path@file\r\n  \
+    \    - rate-limit-default@file\r\n    product-service:\r\n      rule: (Path(`/api/v1/products`)\
+    \ || PathPrefix(`/api/v1/products/`)) || (Path(`/api/v1/categories`) || PathPrefix(`/api/v1/categories/`))\
+    \ || (Path(`/api/v1/attributes`) || PathPrefix(`/api/v1/attributes/`))\r\n   \
+    \   entryPoints:\r\n      - web\r\n      service: product-service\r\n      priority:\
+    \ 30\r\n      middlewares:\r\n      - authenticated@file\r\n      - rate-limit-api@file\r\
+    \n      - compress@file\r\n    promotion-admin:\r\n      rule: PathPrefix(`/api/v1/admin/promotion-campaigns`)\
+    \ || PathPrefix(`/api/v1/admin/promotions`) || PathPrefix(`/api/v1/admin/markdown-rules`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: promotion-service\r\n  \
+    \    priority: 40\r\n      middlewares:\r\n      - authenticated@file\r\n    \
+    \  - rate-limit-api@file\r\n      - compress@file\r\n    promotion-discovery:\r\
+    \n      rule: Path(`/api/v1/promotion-discovery`)\r\n      entryPoints:\r\n  \
+    \    - web\r\n      service: promotion-service\r\n      priority: 35\r\n     \
+    \ middlewares:\r\n      - authenticated@file\r\n      - rate-limit-promotion-discovery@file\r\
+    \n      - compress@file\r\n    promotion-me:\r\n      rule: PathPrefix(`/api/v1/me/promotion-vouchers`)\
+    \ || Path(`/api/v1/me/promotion-voucher-suggestions`) || Path(`/api/v1/me/promotion-voucher-claims`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: promotion-service\r\n  \
+    \    priority: 30\r\n      middlewares:\r\n      - authenticated@file\r\n    \
+    \  - rate-limit-api@file\r\n      - compress@file\r\n    review-admin:\r\n   \
+    \   rule: PathPrefix(`/api/v1/admin/reviews`)\r\n      entryPoints:\r\n      -\
+    \ web\r\n      service: review-service\r\n      priority: 40\r\n      middlewares:\r\
+    \n      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    review-public:\r\n      rule: (PathRegexp(`^/api/v1/reviews/products/[^/]+$`)\
+    \ || PathRegexp(`^/api/v1/reviews/products/[^/]+/aggregate$`)) && Method(`GET`)\r\
+    \n      entryPoints:\r\n      - web\r\n      service: review-service\r\n     \
+    \ priority: 40\r\n      middlewares:\r\n      - strip-identity-headers@file\r\n\
+    \      - rate-limit-default@file\r\n      - compress@file\r\n    review-service:\r\
+    \n      rule: PathPrefix(`/api/v1/reviews`)\r\n      entryPoints:\r\n      - web\r\
+    \n      service: review-service\r\n      priority: 30\r\n      middlewares:\r\n\
+    \      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    search-reindex:\r\n      rule: (Path(`/api/v2/search/reindex-runs`) || PathPrefix(`/api/v2/search/reindex-runs/`))\
+    \ && (Method(`GET`) || Method(`POST`))\r\n      entryPoints:\r\n      - web\r\n\
+    \      service: search-service\r\n      priority: 40\r\n      middlewares:\r\n\
+    \      - authenticated@file\r\n      - rate-limit-api@file\r\n      - compress@file\r\
+    \n    search-service:\r\n      rule: (Path(`/api/v2/search/products`) || Path(`/api/v2/search/suggestions`)\
+    \ || Path(`/api/v2/search/categories`) || PathRegexp(`^/api/v2/search/categories/[^/]+/facets$`))\
+    \ && Method(`GET`)\r\n      entryPoints:\r\n      - web\r\n      service: search-service\r\
+    \n      priority: 10\r\n      middlewares:\r\n      - strip-identity-headers@file\r\
+    \n      - rate-limit-default@file\r\n      - compress@file\r\n    user-service:\r\
+    \n      rule: PathPrefix(`/api/v1/users`)\r\n      entryPoints:\r\n      - web\r\
+    \n      service: user-service\r\n      middlewares:\r\n      - authenticated@file\r\
+    \n  services:\r\n    auth-service:\r\n      loadBalancer:\r\n        servers:\r\
+    \n        - url: http://auth-service.ecommerce.svc.cluster.local:8080\r\n    cart-service:\r\
+    \n      loadBalancer:\r\n        servers:\r\n        - url: http://cart-service.ecommerce.svc.cluster.local:8080\r\
+    \n    checkout-service:\r\n      loadBalancer:\r\n        servers:\r\n       \
+    \ - url: http://checkout-service.ecommerce.svc.cluster.local:8080\r\n        healthCheck:\r\
+    \n          path: /health/ready\r\n          interval: 30s\r\n          timeout:\
+    \ 5s\r\n        serversTransport: business-api@file\r\n    inventory-service:\r\
+    \n      loadBalancer:\r\n        servers:\r\n        - url: http://inventory-service.ecommerce.svc.cluster.local:8080\r\
+    \n        healthCheck:\r\n          path: /actuator/health\r\n          interval:\
+    \ 30s\r\n          timeout: 5s\r\n        serversTransport: business-api@file\r\
+    \n    notification-service:\r\n      loadBalancer:\r\n        servers:\r\n   \
+    \     - url: http://notification-service.ecommerce.svc.cluster.local:8080\r\n\
+    \    order-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
+    \ http://order-service.ecommerce.svc.cluster.local:8080\r\n        healthCheck:\r\
+    \n          path: /actuator/health\r\n          interval: 30s\r\n          timeout:\
+    \ 5s\r\n        serversTransport: business-api@file\r\n    payment-service:\r\n\
+    \      loadBalancer:\r\n        servers:\r\n        - url: http://payment-service.ecommerce.svc.cluster.local:8080\r\
+    \n    product-detail-bff:\r\n      loadBalancer:\r\n        servers:\r\n     \
+    \   - url: http://product-detail-bff.ecommerce.svc.cluster.local:8080\r\n    \
+    \    healthCheck:\r\n          path: /actuator/health/readiness\r\n          interval:\
+    \ 10s\r\n          timeout: 5s\r\n        serversTransport: product-detail-bff@file\r\
+    \n    product-media:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
+    \ http://minio.data.svc.cluster.local:9000\r\n    product-service:\r\n      loadBalancer:\r\
+    \n        servers:\r\n        - url: http://product-service.ecommerce.svc.cluster.local:8081\r\
+    \n        healthCheck:\r\n          path: /actuator/health/readiness\r\n     \
+    \     interval: 10s\r\n          timeout: 5s\r\n        serversTransport: business-api@file\r\
+    \n    promotion-service:\r\n      loadBalancer:\r\n        servers:\r\n      \
+    \  - url: http://promotion-service.ecommerce.svc.cluster.local:8085\r\n      \
+    \  healthCheck:\r\n          path: /actuator/health\r\n          interval: 30s\r\
+    \n          timeout: 5s\r\n        serversTransport: business-api@file\r\n   \
+    \ review-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
+    \ http://review-service.ecommerce.svc.cluster.local:8080\r\n    search-service:\r\
+    \n      loadBalancer:\r\n        servers:\r\n        - url: http://search-service.ecommerce.svc.cluster.local:8080\r\
+    \n    user-service:\r\n      loadBalancer:\r\n        servers:\r\n        - url:\
+    \ http://user-service.ecommerce.svc.cluster.local:8082\r\n"
 kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: ecommerce
-  name: api-gateway-etc-traefik-dynamic-mct7mf68cm
+  name: api-gateway-etc-traefik-dynamic-5m9hbc2k99
   namespace: edge
 ---
 apiVersion: v1
@@ -5979,7 +5994,7 @@ spec:
         name: etc-traefik
       - configMap:
           defaultMode: 493
-          name: api-gateway-etc-traefik-dynamic-mct7mf68cm
+          name: api-gateway-etc-traefik-dynamic-5m9hbc2k99
         name: etc-traefik-dynamic
 ---
 apiVersion: batch/v1

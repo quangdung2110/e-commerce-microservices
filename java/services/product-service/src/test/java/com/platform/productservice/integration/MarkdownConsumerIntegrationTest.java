@@ -35,7 +35,8 @@ class MarkdownConsumerIntegrationTest extends AbstractCatalogIntegrationTest {
 
     @Test
     void markdownListenerUsesConfiguredConcurrency() {
-        assertThat(listeners.getListenerContainers()).hasSize(1)
+        assertThat(listeners.getListenerContainers())
+                .filteredOn(container -> "product-markdown-consumer".equals(container.getGroupId()))
                 .extracting(container -> ((ConcurrentMessageListenerContainer<?, ?>) container).getConcurrency())
                 .containsExactly(3);
     }
