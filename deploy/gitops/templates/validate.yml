@@ -36,7 +36,7 @@ jobs:
       - name: Validate Kubernetes and controller resource schemas
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/yannh/kubeconform:v0.6.7@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -strict -summary \
-            -ignore-filename-pattern '(state|profile|metadata|kustomization)\.(json|yaml)$' \
+            -ignore-filename-pattern '(state|profile|manifest|metadata|kustomization)\.(json|yaml)$' \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             /repo/candidates /repo/environments /repo/staging-releases /repo/bootstrap/staging /repo/bootstrap/production

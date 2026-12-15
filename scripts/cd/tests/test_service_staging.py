@@ -1,7 +1,10 @@
+import io
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -11,6 +14,7 @@ from delivery import bootstrap
 from stage_services import prepare_services
 from staging_layout import CHECKS, LIVE, STATE, app_name, group_path, read_group
 from validate_gitops import validate
+from verify_service_staging import sync_checks
 
 
 class ServiceStagingTests(unittest.TestCase):
@@ -90,6 +94,20 @@ class ServiceStagingTests(unittest.TestCase):
         self.commit("Unexpected legacy staging write")
         with self.assertRaisesRegex(ValueError, "legacy staging"):
             validate(self.repo, baseline, self.config["gitops_bot_login"])
+
+    def test_staging_checks_use_the_tracking_branch_without_revision_override(self):
+        revision = "a" * 40
+        response = {"operation": {"sync": {"revision": revision}}}
+        with patch("verify_service_staging.urllib.request.urlopen",
+                   return_value=io.BytesIO(json.dumps(response).encode())) as send:
+            sync_checks("https://argocd.example.invalid", "token", revision)
+        request = send.call_args.args[0]
+        self.assertTrue(request.full_url.endswith("/ecommerce-staging-checks/sync"))
+        self.assertNotIn("revision", json.loads(request.data))
+        with patch("verify_service_staging.urllib.request.urlopen",
+                   return_value=io.BytesIO(json.dumps(response).encode())):
+            with self.assertRaisesRegex(RuntimeError, "unexpected GitOps revision"):
+                sync_checks("https://argocd.example.invalid", "token", "b" * 40)
 
     def test_bootstrap_has_one_owner_per_service_and_manual_staging_checks(self):
         def apps(environment):

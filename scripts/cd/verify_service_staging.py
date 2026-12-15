@@ -47,13 +47,16 @@ def sync_checks(base, token, revision):
     name = app_name(CHECKS)
     request = urllib.request.Request(
         base.rstrip("/") + "/api/v1/applications/" + name + "/sync",
-        data=json.dumps({"revision": revision, "prune": True}).encode(),
+        # Sync the configured branch using the project's sync-only token.
+        data=json.dumps({"prune": True, "project": "ecommerce-staging"}).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=20):
-            return
+        with urllib.request.urlopen(request, timeout=20) as response:
+            operation = json.load(response).get("operation", {}).get("sync", {})
+            if operation.get("revision") != revision:
+                raise RuntimeError("Staging checks started at an unexpected GitOps revision")
     except urllib.error.HTTPError as error:
         raise RuntimeError(f"Staging checks sync request failed with HTTP {error.code}") from None
 
@@ -150,6 +153,10 @@ def verify(config, gitops, candidate):
     wait_ready(base, token, gitops, {SHARED, *components}, revision, changed, hooks, deadline)
     require_platform(config, "staging")
 
+    repo = config["gitops_repository"]
+    ref = json.loads(run(["gh", "api", f"repos/{repo}/git/ref/heads/main"], env=gitops_environment()))
+    if ref["object"]["sha"] != revision:
+        raise RuntimeError("GitOps main moved before staging checks; the release cannot be proven")
     checks_token = os.environ["ARGOCD_STAGING_CHECKS_TOKEN"]
     sync_checks(base, checks_token, revision)
     wait_ready(base, checks_token, gitops, {CHECKS}, revision, {CHECKS}, {CHECKS: state["verification_job"]}, deadline)

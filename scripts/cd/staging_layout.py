@@ -89,9 +89,9 @@ def state_hash(state):
 def validate_staging(root, config, base, paths, author, same_repository):
     live = root / LIVE
     if not live.exists():
-        if any(path.startswith((LIVE.as_posix() + "/", HISTORY.as_posix() + "/")) for path in paths):
-            if paths != [(HISTORY / ".gitkeep").as_posix()]:
-                raise ValueError("Staging release history requires an active staging state")
+        if any(path.startswith((LIVE.as_posix() + "/", HISTORY.as_posix() + "/"))
+               and path != (HISTORY / ".gitkeep").as_posix() for path in paths):
+            raise ValueError("Staging release history requires an active staging state")
         return
     if live.is_symlink() or any(path.startswith("environments/staging/") for path in paths):
         raise ValueError("The legacy staging bundle is frozen after switching to split staging")
