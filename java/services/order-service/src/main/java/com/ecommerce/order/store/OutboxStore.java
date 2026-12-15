@@ -52,13 +52,18 @@ public class OutboxStore {
                 .addValue("payload", payloadJson).addValue("sha", payloadSha256));
     }
 
-    /** Idempotent receipt insert by the observer (exact event/topic). */
-    public void recordReceipt(UUID eventId, String topic, int partition, long offset) {
+    /** Observe a matching source row before making it eligible for cleanup. */
+    public void recordReceipt(UUID eventId, String topic, String key, String payloadJson, int partition, long offset) {
         jdbc.update("""
                 INSERT INTO outbox_delivery_receipts (event_id, destination_topic, kafka_partition, kafka_offset)
-                VALUES (:event, :topic, :partition, :offset)
+                SELECT event_id, destination_topic, :partition, :offset
+                FROM outbox_events
+                WHERE event_id = :event AND destination_topic = :topic AND partition_key = :key
+                  AND jsonb_strip_nulls(payload) = jsonb_strip_nulls(CAST(:payload AS jsonb))
+                FOR KEY SHARE
                 ON CONFLICT (event_id, destination_topic) DO NOTHING
                 """, new MapSqlParameterSource().addValue("event", eventId).addValue("topic", topic)
+                .addValue("key", key).addValue("payload", payloadJson)
                 .addValue("partition", partition).addValue("offset", offset));
     }
 

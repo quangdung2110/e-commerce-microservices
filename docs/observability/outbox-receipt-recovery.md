@@ -6,10 +6,11 @@
 | Promotion / `promotion_service` | `promotion_outbox_events` | `t.promotion.markdown.events` | `promotion-outbox-receipts` |
 | Product / `product_service` | `public.product_outbox_events` | `t.product.events`, `t.category.events`, `t.catalog.control.events` | `product-outbox-receipts` |
 | Review / `review_service` | `review.review_outbox` | `t.review.events` | `review-outbox-receipts` |
+| Order / `order_service` | `public.outbox_events` | `t.order.events`, `t.notification.transactional.v1` | `order-outbox-receipt-observer` |
 
 Consumer đọc record đã commit trên topic Kafka của service. Nó đối chiếu event ID, partition key và payload với outbox rồi lưu `outbox_delivery_receipts` gồm topic, partition, offset và thời điểm quan sát. Các trường object null được chuẩn hóa vì Debezium EventRouter có thể bỏ chúng trên wire. Batch chỉ tiến offset sau khi giao dịch ghi receipt hoàn tất. Receipt chứng minh event đã tới Kafka. Kiểm tra riêng kết quả xử lý ở consumer nghiệp vụ.
 
-Trigger giữ các bản ghi chưa có receipt khi cleanup chạy DELETE. Receipt được dọn cùng bản ghi nguồn. Khi rollout, áp dụng migration của service, cấp quyền đọc đúng topic và group rồi xác minh consumer có assignment. Local Compose và Kubernetes dùng [ACL chung](../../infra/kafka/acls.txt). Staging và production cần áp cùng quyền trên broker thực tế. Quyền ghi topic nghiệp vụ thuộc Debezium.
+Trigger giữ các bản ghi chưa có receipt khi cleanup chạy DELETE. Khi rollout, áp dụng migration của service, cấp quyền đọc đúng topic và group rồi xác minh consumer có assignment. Local Compose và Kubernetes dùng [ACL chung](../../infra/kafka/acls.txt). Staging và production cần áp cùng quyền trên broker thực tế. Quyền ghi topic nghiệp vụ thuộc Debezium.
 
 ## Xác định phạm vi thiếu event
 
@@ -49,7 +50,27 @@ SELECT public.request_outbox_replay(
 | `request_changed` | Request đang lưu khác request mà thao tác này dự kiến thay thế. Đọc lại trạng thái đang lưu. |
 | `not_found` | Outbox không còn row cho ID này. Tra Kafka và bằng chứng nghiệp vụ để xác nhận trạng thái. |
 
-Chỉ khi có bằng chứng yêu cầu trước cũng bị mất qua sự cố CDC mới dùng UUID yêu cầu mới và truyền UUID cũ vào `previous_request_id`. Kiểm tra event ID, key và offset tại Kafka, sau đó xác nhận Order đã áp dụng payment fact hoặc Product đã áp dụng revision tương ứng. Nếu trimmer đã dọn outbox, receipt cũng đã được dọn. Dùng bản ghi Kafka và kết quả phía nhận để hoàn tất đối soát.
+Chỉ khi có bằng chứng yêu cầu trước cũng bị mất qua sự cố CDC mới dùng UUID yêu cầu mới và truyền UUID cũ vào `previous_request_id`. Kiểm tra event ID, key và offset tại Kafka rồi đối soát tác động ở consumer đích. Order lưu receipt theo chính sách hiện có sau khi dọn row nguồn. Các service còn lại dọn receipt cùng bản ghi outbox, nên khi cần hãy dùng bằng chứng từ Kafka và consumer.
+
+## Order
+
+Trong `order_service`, xác định các event thiếu receipt theo đúng đích gửi.
+
+```sql
+SELECT o.event_id, o.destination_topic, o.aggregate_id, o.created_at
+FROM public.outbox_events o
+WHERE NOT EXISTS (
+    SELECT 1 FROM public.outbox_delivery_receipts r
+    WHERE r.event_id = o.event_id AND r.destination_topic = o.destination_topic
+)
+ORDER BY o.created_at, o.event_id
+LIMIT 100;
+```
+
+Sau khi xác nhận event thiếu, gọi `public.request_outbox_replay` như ví dụ ở trên.
+Hàm phát lại row với đích Kafka, sequence và dedup key gốc. Với command Notification,
+đối soát riêng inbox hoặc kết quả gửi thông báo. Thời hạn xử lý trong payload vẫn
+tính theo command gốc.
 
 ## Product và Review
 
@@ -85,14 +106,16 @@ Kafka đã hết hạn, cần đối soát nghiệp vụ trước khi replay ho�
 
 ## Kiểm tra cô lập
 
-Build JAR của hai service được chọn rồi chạy từ root repo.
+Build JAR của các service trong bài thử rồi chạy từ root repo.
 
 ```powershell
 py scripts/ops/tests/verify_outbox_retention.py
 py scripts/ops/tests/verify_catalog_outbox_recovery.py
+py scripts/ops/tests/verify_order_outbox_recovery.py
 ```
 
-Hai bài thử dùng PostgreSQL, Kafka, Connect và service thật trong mạng Docker riêng.
+Các bài thử dùng PostgreSQL, Kafka, Connect và service thật trong mạng Docker riêng.
 Bài thử giữ event được tạo khi CDC dừng, tạo lại slot, kiểm tra marker mới,
 thử cleanup và đối chiếu bản replay với event gốc. Bài Product/Review còn kiểm
 tra receipt của Product đúng topic và Review chỉ dọn partition đã có đủ receipt.
+Bài Order kiểm tra cả hai topic, receipt sai đích, cleanup và ledger Notification.

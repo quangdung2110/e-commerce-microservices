@@ -246,8 +246,9 @@ escalation owner. Tối thiểu phải có:
    Payment initiation. `IN_PROGRESS` cần mọi received unit final-inspected; `REGISTERED`
    zero receipt dùng cancel. Timer không tự đóng; unresolved decision chặn Payment.
    Case chỉ `CLOSED_INCOMPLETE` và reconciliation chỉ đóng sau Inventory receipt.
-4. CDC/outbox backlog: dừng trimmer, kiểm tra connector/WAL/offset/topic, resume,
-   xác minh sequence/duplicate downstream.
+4. Với CDC/outbox backlog, kiểm tra connector, WAL, offset và lag theo từng đích.
+   Khi mất slot, dùng [runbook replay Order](../observability/outbox-receipt-recovery.md#order)
+   để phát lại event đã xác nhận thiếu trên topic gốc và đối soát downstream.
 5. Redis corruption/outage: đánh giá request replay hit/miss và DB fallback,
    không flush broad keyspace, khôi phục rồi theo dõi replay/error rate.
 6. DB pool/deadlock: xác định query/lock holder, giảm concurrency, không kill

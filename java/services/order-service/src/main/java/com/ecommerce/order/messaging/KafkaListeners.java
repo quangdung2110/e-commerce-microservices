@@ -60,7 +60,8 @@ public class KafkaListeners {
         if (event != null && "/services/order".equals(event.path("source").asText())) {
             try {
                 UUID eventId = UUID.fromString(event.path("id").asText());
-                outbox.recordReceipt(eventId, record.topic(), record.partition(), record.offset());
+                outbox.recordReceipt(eventId, record.topic(), record.key(), record.value(),
+                        record.partition(), record.offset());
             } catch (IllegalArgumentException ignored) {
                 // Not an Order outbox identity; nothing to record.
             }

@@ -11,13 +11,20 @@ from verify_outbox_relay import ROOT, run, until
 from verify_outbox_retention import without_null_fields
 
 
+CATALOG_TOPICS = (
+    "t.product.events", "t.category.events", "t.catalog.control.events", "t.review.events",
+    "t.promotion.markdown.events", "t.order.events", "t.auth.events",
+    "__debezium-heartbeat.product-db", "__debezium-heartbeat.review",
+)
+
+
 def literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
 class Fixture:
-    def __init__(self):
-        self.prefix = "catalog-outbox-" + uuid.uuid4().hex[:10]
+    def __init__(self, name="catalog-outbox"):
+        self.prefix = name + "-" + uuid.uuid4().hex[:10]
         self.password = secrets.token_hex(20)
         self.containers = []
 
@@ -34,7 +41,7 @@ class Fixture:
         self.containers.append(name)
         return name
 
-    def boot(self):
+    def boot(self, topics=CATALOG_TOPICS):
         run("network", "create", "--internal", self.prefix)
         self.postgres = self.start("postgres", "postgres:16-alpine", {"POSTGRES_PASSWORD": self.password},
                                    ("postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=6"))
@@ -57,9 +64,7 @@ class Fixture:
         })
         until(lambda: self.sql("postgres", "SELECT 1") == "1", "PostgreSQL")
         until(lambda: isinstance(self.api("connectors"), list), "Kafka Connect", 180)
-        for topic in ("t.product.events", "t.category.events", "t.catalog.control.events", "t.review.events",
-                      "t.promotion.markdown.events", "t.order.events", "t.auth.events",
-                      "__debezium-heartbeat.product-db", "__debezium-heartbeat.review"):
+        for topic in topics:
             self.broker("kafka-topics", "--create", "--topic", topic, "--partitions", "1", "--replication-factor", "1")
 
     def sql(self, database, statement):
