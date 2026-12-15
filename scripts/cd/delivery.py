@@ -165,7 +165,7 @@ def gitops_environment():
     return env
 
 
-def open_pr(config, gitops, branch, title, body):
+def open_pr(config, gitops, branch, title, body, paths=("candidates", "environments", "operations")):
     env = gitops_environment()
     base = run(["git", "rev-parse", "HEAD"], cwd=gitops)
     run(["git", "config", "credential.helper", "!gh auth git-credential"], cwd=gitops)
@@ -175,7 +175,7 @@ def open_pr(config, gitops, branch, title, body):
     run(["git", "switch", "-c", branch], cwd=gitops)
     run(["git", "config", "user.name", config["gitops_bot_login"]], cwd=gitops)
     run(["git", "config", "user.email", "delivery@users.noreply.github.com"], cwd=gitops)
-    run(["git", "add", "candidates", "environments", "operations"], cwd=gitops)
+    run(["git", "add", "--", *paths], cwd=gitops)
     run(["git", "commit", "-m", title], cwd=gitops)
     run(["git", "push", "origin", "HEAD:" + branch], cwd=gitops, env=env)
     body_file = Path(gitops).parent / "delivery-pr-body.md"
@@ -215,7 +215,7 @@ def bootstrap(config, output):
         target = output / "environments" / environment
         target.mkdir(parents=True)
         (target / "kustomization.yaml").write_text("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n", encoding="utf-8", newline="\n")
-    for file in ("common.py", "render.py", "observe.py", "validate_gitops.py", "progressive.py", "slo.py", "transport.py", "transport_evidence.py"):
+    for file in ("common.py", "render.py", "observe.py", "validate_gitops.py", "progressive.py", "slo.py", "transport.py", "transport_evidence.py", "staging_layout.py"):
         target = output / "tools/cd" / file
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / "scripts/cd" / file, target)
@@ -227,6 +227,8 @@ def bootstrap(config, output):
     shutil.copyfile(ROOT / "deploy/gitops/argocd-health.patch.yaml", output / "bootstrap/argocd-health.patch.yaml")
     (output / "operations").mkdir()
     (output / "candidates").mkdir()
+    (output / "staging-releases").mkdir()
+    (output / "staging-releases/.gitkeep").touch()
     (output / ".github/CODEOWNERS").write_text("* " + " ".join(config["production_owners"]) + "\n", encoding="utf-8", newline="\n")
     (output / "README.md").write_text("# E-Commerce GitOps\n\nBootstrap instructions: " +
         "https://github.com/" + config["source_repository"] + "/blob/main/docs/cicd/phase-2.md\n\n" +
@@ -235,7 +237,7 @@ def bootstrap(config, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("bootstrap", "preflight", "stage", "promote", "rollback"))
+    parser.add_argument("operation", choices=("bootstrap", "preflight", "stage", "stage-services", "promote", "rollback"))
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--gitops", type=Path)
     parser.add_argument("--run-id")
@@ -259,7 +261,7 @@ def main():
     if config != read_json(args.gitops / "config.json"):
         raise ValueError("Source and GitOps configuration differ; review and synchronize configuration first")
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.operation == "stage":
+    if args.operation in {"stage", "stage-services"}:
         ci = github_run(config["source_repository"], args.run_id, ".github/workflows/ci.yml", ("push", "workflow_dispatch"))
         download(config["source_repository"], args.run_id, "release-manifest", args.output)
         manifest = read_json(args.output / "release-manifest.json")
@@ -267,6 +269,22 @@ def main():
             raise ValueError("Artifact does not belong to the successful CI run")
         images = validate_manifest(manifest, config["source_repository"])
         verify_images(images, config["source_repository"])
+        if args.operation == "stage-services":
+            from stage_services import prepare_services
+            from staging_layout import HISTORY, LIVE
+            release_id = manifest["revision"][:12] + "-" + str(args.run_id) + "-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+            state = prepare_services(config, manifest, args.gitops, release_id,
+                                     run(["git", "rev-parse", "HEAD"], cwd=ROOT))
+            services = [name for name in state["changed_groups"] if name in state["services"]]
+            title = "Stage " + (", ".join(services) if len(services) <= 3 and services else "service release") + " " + release_id
+            body = ("Per-service staging release from CI run " + str(args.run_id) + ".\n\n"
+                    + "Changed workload bundles: " + (", ".join(services) or "none") + ".\n")
+            url = open_pr(config, args.gitops, "codex/stage-services-" + release_id, title, body,
+                          paths=(LIVE.as_posix(), HISTORY.as_posix()))
+            run(["gh", "pr", "merge", url, "--auto", "--squash"], env=gitops_environment())
+            print(url)
+            write_json(args.output / "service-candidate.json", {"state": state, "pull_request": url})
+            return
         previous = load_state(args.gitops, "staging")
         if previous:
             run(["git", "merge-base", "--is-ancestor", previous["source_revision"], manifest["revision"]], cwd=ROOT)

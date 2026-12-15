@@ -103,30 +103,32 @@ jobs:
           path: gitops-checkout
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify staging mesh prerequisites
+      - name: Verify staging mesh, Argo CD Applications and checks access
         env:
           ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
-        run: python scripts/cd/observe.py --config deploy/gitops/environments.json --environment staging --platform-only
-      - name: Prepare immutable candidate and staging PR
+          ARGOCD_STAGING_CHECKS_TOKEN: ${{ secrets.ARGOCD_STAGING_CHECKS_TOKEN }}
+        run: python scripts/cd/verify_service_staging.py --config deploy/gitops/environments.json --preflight
+      - name: Prepare a staging-only GitOps PR for changed services
         env:
           GH_TOKEN: ${{ github.token }}
           GITOPS_TOKEN: ${{ steps.app.outputs.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id || github.event.workflow_run.id }}
-        run: python scripts/cd/delivery.py stage --config deploy/gitops/environments.json --gitops gitops-checkout --run-id "$CI_RUN_ID"
+        run: python scripts/cd/delivery.py stage-services --config deploy/gitops/environments.json --gitops gitops-checkout --run-id "$CI_RUN_ID"
       - name: Require exact Argo rollout, contract checks and sandbox E2E
         env:
           GH_TOKEN: ${{ github.token }}
           GITOPS_TOKEN: ${{ steps.app.outputs.token }}
           ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+          ARGOCD_STAGING_CHECKS_TOKEN: ${{ secrets.ARGOCD_STAGING_CHECKS_TOKEN }}
           PROMETHEUS_AUTHORIZATION: ${{ secrets.PROMETHEUS_AUTHORIZATION }}
         run: >-
-          python scripts/cd/verify_staging.py --config deploy/gitops/environments.json
-          --gitops gitops-checkout --candidate ci-artifacts/delivery/candidate.json
-          --output ci-artifacts/delivery/staging-proof.json
+          python scripts/cd/verify_service_staging.py --config deploy/gitops/environments.json
+          --gitops gitops-checkout --candidate ci-artifacts/delivery/service-candidate.json
+          --output ci-artifacts/delivery/staging-rollout-proof.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: staging-proof
+          name: staging-rollout-proof
           overwrite: true
-          path: ci-artifacts/delivery/staging-proof.json
+          path: ci-artifacts/delivery/staging-rollout-proof.json
           if-no-files-found: error
           retention-days: 90
