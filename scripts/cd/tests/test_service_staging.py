@@ -123,4 +123,3 @@ class ServiceStagingTests(unittest.TestCase):
             self.assertEqual(spec["source"]["path"], (LIVE / group_path(name)).as_posix())
             self.assertIn("automated", spec["syncPolicy"])
         self.assertEqual(set(apps("production")), {"ecommerce-production", "ecommerce-production-mesh"})
-

@@ -194,4 +194,3 @@ def validate_staging(root, config, base, paths, author, same_repository):
                     or jobs[0]["metadata"]["annotations"].get("argocd.argoproj.io/hook") != "PostSync"
                     or jobs[0]["spec"]["template"]["spec"]["containers"][0]["image"] != state["checks_image"]):
                 raise ValueError("Incorrect staging verification Job")
-

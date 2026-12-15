@@ -354,12 +354,14 @@ def fit_rehearsal_node(resources):
                     requests["cpu"] = "50m"
 
 
-def workload_secrets(kube, databases):
-    ghcr = json.dumps({"auths": {"ghcr.io": {"auth": base64.b64encode(
-        f"{os.environ['GITHUB_ACTOR']}:{os.environ['GH_TOKEN']}".encode()).decode()}}})
-    registry = [secret(REGISTRY_SECRET, ns, {".dockerconfigjson": ghcr}) for ns in ("ecommerce", "edge")]
-    for item in registry:
-        item["type"] = "kubernetes.io/dockerconfigjson"
+def workload_secrets(kube, databases, registry_credentials=True):
+    registry = []
+    if registry_credentials:
+        ghcr = json.dumps({"auths": {"ghcr.io": {"auth": base64.b64encode(
+            f"{os.environ['GITHUB_ACTOR']}:{os.environ['GH_TOKEN']}".encode()).decode()}}})
+        registry = [secret(REGISTRY_SECRET, ns, {".dockerconfigjson": ghcr}) for ns in ("ecommerce", "edge")]
+        for item in registry:
+            item["type"] = "kubernetes.io/dockerconfigjson"
     roles = json.loads(kube("-n", "data", "get", "job", "postgres-roles-init", "-o", "json", capture=True))
     role_init = roles["spec"]["template"]["spec"]["containers"][0]
     db_secret_name, = [entry["secretRef"]["name"] for entry in role_init["envFrom"]

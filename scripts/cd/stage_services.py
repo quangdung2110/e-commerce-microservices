@@ -132,4 +132,3 @@ def prepare_services(config, manifest, gitops, release_id, configuration_revisio
     write_json(archive / STATE, state)
     write_json(gitops / LIVE / STATE, state)
     return state
-

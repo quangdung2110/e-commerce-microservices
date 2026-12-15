@@ -191,4 +191,3 @@ if __name__ == "__main__":
         write_json(args.output, verify(config, args.gitops, read_json(args.candidate)))
     else:
         parser.error("--gitops, --candidate and --output are required for verification")
-
